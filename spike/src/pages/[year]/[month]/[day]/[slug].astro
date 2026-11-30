@@ -1,0 +1,115 @@
+---
+// Episode posts at their old WordPress URLs: /YYYY/MM/DD/slug/
+// The path must match the one in the WordPress sitemap (src/data/legacy-paths.json).
+// Right slug, wrong date -> 301 to the right path. Anything else -> 404.
+import { getEmDashEntry, getSeoMeta, decodeSlug, getSiteSettings } from "emdash";
+import { PortableText } from "emdash/ui";
+import Base from "../../../../layouts/Base.astro";
+import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
+import { legacyPathFor } from "../../../../lib/legacy-paths";
+import { parseEpisode, audioUrl } from "../../../../lib/wp-episode";
+
+const { year, month, day } = Astro.params;
+const slug = decodeSlug(Astro.params.slug);
+
+const notFound = () => {
+	Astro.response.status = 404;
+	return Astro.rewrite("/404");
+};
+
+if (!slug || !/^\d{4}$/.test(year ?? "") || !/^\d{2}$/.test(month ?? "") || !/^\d{2}$/.test(day ?? "")) {
+	return notFound();
+}
+
+const { entry: post, cacheHint } = await getEmDashEntry("posts", slug);
+const legacyPath = legacyPathFor(slug);
+if (!post || post.data.status !== "published" || !legacyPath) return notFound();
+
+const requested = `/${year}/${month}/${day}/${slug}/`;
+if (requested !== legacyPath) {
+	return Astro.redirect(legacyPath + Astro.url.search, 301);
+}
+
+if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
+const seo = getSeoMeta(post, { siteTitle, siteUrl: Astro.url.origin, path: legacyPath });
+
+const ep = parseEpisode(post.data.content as any);
+const audio = audioUrl(post.data.enclosure);
+---
+
+<Base
+	title={seo.title}
+	pageTitle={seo.ogTitle}
+	description={seo.description}
+	canonical={seo.canonical}
+	image={seo.ogImage}
+	content={{ collection: "posts", id: post.data.id, slug }}
+>
+	<article class="episode">
+		<h1 {...post.edit.title}>{post.data.title}</h1>
+		{
+			post.data.publishedAt && (
+				<time datetime={post.data.publishedAt.toISOString()}>
+					{post.data.publishedAt.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
+				</time>
+			)
+		}
+
+		{audio && <audio class="player" controls preload="none" src={audio}></audio>}
+
+		<section class="notes">
+			<PortableText value={ep.notes} />
+		</section>
+
+		{
+			ep.links.length > 0 && (
+				<section class="links">
+					{ep.linksHeading ? <PortableText value={[ep.linksHeading]} /> : <h2>Links</h2>}
+					<PortableText value={ep.links} />
+				</section>
+			)
+		}
+
+		{ep.notesAfterLinks.length > 0 && <section class="notes-after"><PortableText value={ep.notesAfterLinks} /></section>}
+
+		{ep.photoCredit.length > 0 && <section class="credit"><PortableText value={ep.photoCredit} /></section>}
+
+		{
+			ep.transcript.length > 0 && (
+				<details class="transcript">
+					<summary>{ep.transcriptTitle || "Episode Transcript"}</summary>
+					<PortableText value={ep.transcript} />
+				</details>
+			)
+		}
+
+		{ep.other.length > 0 && <section class="other"><PortableText value={ep.other} /></section>}
+	</article>
+</Base>
+
+<style>
+	.episode {
+		max-width: 46rem;
+		margin: 0 auto;
+		line-height: 1.55;
+	}
+	.player {
+		display: block;
+		width: 100%;
+		margin: 1rem 0;
+	}
+	.links,
+	.credit,
+	.transcript {
+		margin-top: 1.5rem;
+	}
+	.credit {
+		font-size: 0.85em;
+		color: #555;
+	}
+	.transcript summary {
+		cursor: pointer;
+		font-weight: bold;
+	}
+</style>

@@ -2,21 +2,168 @@
 	"$schema": "https://emdashcms.com/seed.schema.json",
 	"version": "1",
 	"meta": {
-		"name": "Starter",
-		"description": "A minimal EmDash starter with posts and pages",
-		"author": "EmDash"
+		"name": "Exported Seed",
+		"description": "Exported from existing EmDash database"
 	},
 	"settings": {
-		"title": "My Site",
-		"tagline": "Built with EmDash"
+		"favicon": {
+			"mediaId": "01M8MNEF61828TQ1GPSCZX2AMT"
+		},
+		"tagline": "Five awesome people, an occasional guest, and drinks all around tackling the hottest digital analytics topics of the day.",
+		"title": "The Analytics Power Hour: Data and Analytics Podcast"
 	},
+	"blockTypes": [],
 	"collections": [
+		{
+			"slug": "pages",
+			"label": "Pages",
+			"labelSingular": "Page",
+			"supports": [
+				"drafts",
+				"revisions",
+				"preview",
+				"search",
+				"seo"
+			],
+			"urlPattern": "/{slug}",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true,
+					"searchable": true
+				},
+				{
+					"slug": "content",
+					"label": "Content",
+					"type": "portableText",
+					"searchable": true
+				},
+				{
+					"slug": "excerpt",
+					"label": "Excerpt",
+					"type": "text"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured Image",
+					"type": "image"
+				},
+				{
+					"slug": "swp_cache_timestamp",
+					"label": "Swp Cache Timestamp",
+					"type": "integer"
+				},
+				{
+					"slug": "gusta_header_sections_tab_gusta_header_sections",
+					"label": "Gusta Header Sections Tab Gusta Header Sections",
+					"type": "json"
+				},
+				{
+					"slug": "gusta_sticky_sections_tab",
+					"label": "Gusta Sticky Sections Tab",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_sticky_sections_tab_gusta_sticky_sections",
+					"label": "Gusta Sticky Sections Tab Gusta Sticky Sections",
+					"type": "json"
+				},
+				{
+					"slug": "gusta_footer_sections_tab",
+					"label": "Gusta Footer Sections Tab",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_footer_sections_tab_gusta_footer_sections",
+					"label": "Gusta Footer Sections Tab Gusta Footer Sections",
+					"type": "json"
+				},
+				{
+					"slug": "gusta_content_sections_tab",
+					"label": "Gusta Content Sections Tab",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_content_sections_tab_gusta_below_content_sections",
+					"label": "Gusta Content Sections Tab Gusta Below Content Sections",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_content_sections_tab_gusta_content_sections",
+					"label": "Gusta Content Sections Tab Gusta Content Sections",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_content_sections_tab_gusta_archive_sections",
+					"label": "Gusta Content Sections Tab Gusta Archive Sections",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_content_sections_tab_gusta_above_content_sections",
+					"label": "Gusta Content Sections Tab Gusta Above Content Sections",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_header_sections_tab",
+					"label": "Gusta Header Sections Tab",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_override_section_options",
+					"label": "Gusta Override Section Options",
+					"type": "string"
+				},
+				{
+					"slug": "swp_twitter_use_open_graph",
+					"label": "Swp Twitter Use Open Graph",
+					"type": "integer"
+				},
+				{
+					"slug": "swp_pin_browser_extension",
+					"label": "Swp Pin Browser Extension",
+					"type": "string"
+				},
+				{
+					"slug": "swp_pin_browser_extension_location",
+					"label": "Swp Pin Browser Extension Location",
+					"type": "string"
+				},
+				{
+					"slug": "swp_post_location",
+					"label": "Swp Post Location",
+					"type": "string"
+				},
+				{
+					"slug": "swp_float_location",
+					"label": "Swp Float Location",
+					"type": "string"
+				},
+				{
+					"slug": "snapli",
+					"label": "SnapLI",
+					"type": "json"
+				},
+				{
+					"slug": "snaptw",
+					"label": "SnapTW",
+					"type": "json"
+				}
+			]
+		},
 		{
 			"slug": "posts",
 			"label": "Posts",
 			"labelSingular": "Post",
+			"supports": [
+				"drafts",
+				"revisions",
+				"preview",
+				"search",
+				"seo"
+			],
 			"urlPattern": "/posts/{slug}",
-			"supports": ["drafts", "revisions", "preview", "search", "seo"],
 			"fields": [
 				{
 					"slug": "title",
@@ -40,70 +187,1374 @@
 					"slug": "excerpt",
 					"label": "Excerpt",
 					"type": "text"
-				}
-			]
-		},
-		{
-			"slug": "pages",
-			"label": "Pages",
-			"labelSingular": "Page",
-			"urlPattern": "/{slug}",
-			"supports": ["drafts", "revisions", "preview", "search", "seo"],
-			"fields": [
-				{
-					"slug": "title",
-					"label": "Title",
-					"type": "string",
-					"required": true,
-					"searchable": true
 				},
 				{
-					"slug": "content",
-					"label": "Content",
-					"type": "portableText",
-					"searchable": true
+					"slug": "swp_pin_browser_extension",
+					"label": "Swp Pin Browser Extension",
+					"type": "string"
+				},
+				{
+					"slug": "swp_cache_timestamp",
+					"label": "Swp Cache Timestamp",
+					"type": "integer"
+				},
+				{
+					"slug": "enclosure",
+					"label": "Enclosure",
+					"type": "text"
+				},
+				{
+					"slug": "gusta_sticky_sections_tab",
+					"label": "Gusta Sticky Sections Tab",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_sticky_sections_tab_gusta_sticky_sections",
+					"label": "Gusta Sticky Sections Tab Gusta Sticky Sections",
+					"type": "json"
+				},
+				{
+					"slug": "gusta_footer_sections_tab",
+					"label": "Gusta Footer Sections Tab",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_footer_sections_tab_gusta_footer_sections",
+					"label": "Gusta Footer Sections Tab Gusta Footer Sections",
+					"type": "json"
+				},
+				{
+					"slug": "gusta_content_sections_tab",
+					"label": "Gusta Content Sections Tab",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_content_sections_tab_gusta_below_content_sections",
+					"label": "Gusta Content Sections Tab Gusta Below Content Sections",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_content_sections_tab_gusta_content_sections",
+					"label": "Gusta Content Sections Tab Gusta Content Sections",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_content_sections_tab_gusta_archive_sections",
+					"label": "Gusta Content Sections Tab Gusta Archive Sections",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_content_sections_tab_gusta_above_content_sections",
+					"label": "Gusta Content Sections Tab Gusta Above Content Sections",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_header_sections_tab",
+					"label": "Gusta Header Sections Tab",
+					"type": "string"
+				},
+				{
+					"slug": "gusta_header_sections_tab_gusta_header_sections",
+					"label": "Gusta Header Sections Tab Gusta Header Sections",
+					"type": "json"
+				},
+				{
+					"slug": "gusta_override_section_options",
+					"label": "Gusta Override Section Options",
+					"type": "string"
+				},
+				{
+					"slug": "swp_float_location",
+					"label": "Swp Float Location",
+					"type": "string"
+				},
+				{
+					"slug": "swp_post_location",
+					"label": "Swp Post Location",
+					"type": "string"
+				},
+				{
+					"slug": "swp_pin_browser_extension_location",
+					"label": "Swp Pin Browser Extension Location",
+					"type": "string"
+				},
+				{
+					"slug": "swp_twitter_use_open_graph",
+					"label": "Swp Twitter Use Open Graph",
+					"type": "integer"
+				},
+				{
+					"slug": "cmb_thst_gallery_col",
+					"label": "Cmb Thst Gallery Col",
+					"type": "string"
+				},
+				{
+					"slug": "post_views_count",
+					"label": "Post Views Count",
+					"type": "number"
+				},
+				{
+					"slug": "snapedit",
+					"label": "SnapEdIT",
+					"type": "integer"
+				},
+				{
+					"slug": "snaptw",
+					"label": "SnapTW",
+					"type": "json"
+				},
+				{
+					"slug": "snapli",
+					"label": "SnapLI",
+					"type": "json"
+				},
+				{
+					"slug": "seo_description",
+					"label": "SEO Description",
+					"type": "text"
+				},
+				{
+					"slug": "legacy_path",
+					"label": "Old WordPress URL path",
+					"type": "string"
 				}
 			]
 		}
 	],
+	"defaultLocale": "en",
 	"taxonomies": [
 		{
+			"id": "tax:category",
 			"name": "category",
 			"label": "Categories",
 			"labelSingular": "Category",
 			"hierarchical": true,
-			"collections": ["posts"],
+			"collections": [
+				"posts"
+			],
 			"terms": [
 				{
+					"id": "term:category:general",
 					"slug": "general",
 					"label": "General"
 				},
 				{
-					"slug": "updates",
-					"label": "Updates"
+					"id": "term:category:podcast-episodes",
+					"slug": "podcast-episodes",
+					"label": "Podcast Episodes"
 				}
 			]
 		},
 		{
+			"id": "tax:episode_type",
+			"name": "episode_type",
+			"label": "Episode Type",
+			"labelSingular": "Episode Type",
+			"hierarchical": true,
+			"collections": [
+				"posts"
+			],
+			"terms": [
+				{
+					"id": "term:episode_type:bonus-episode",
+					"slug": "bonus-episode",
+					"label": "Bonus Episode"
+				},
+				{
+					"id": "term:episode_type:full-show",
+					"slug": "full-show",
+					"label": "Full Show"
+				},
+				{
+					"id": "term:episode_type:rebroadcast",
+					"slug": "rebroadcast",
+					"label": "Rebroadcast"
+				}
+			]
+		},
+		{
+			"id": "tax:guests",
+			"name": "guests",
+			"label": "Guests",
+			"labelSingular": "Guest",
+			"hierarchical": true,
+			"collections": [
+				"posts"
+			],
+			"terms": [
+				{
+					"id": "term:guests:aaron-dignan",
+					"slug": "aaron-dignan",
+					"label": "Aaron Dignan"
+				},
+				{
+					"id": "term:guests:adam-greco",
+					"slug": "adam-greco",
+					"label": "Adam Greco"
+				},
+				{
+					"id": "term:guests:adam-ribaudo",
+					"slug": "adam-ribaudo",
+					"label": "Adam Ribaudo"
+				},
+				{
+					"id": "term:guests:alban-zammit",
+					"slug": "alban-zammit",
+					"label": "Alban Zammit"
+				},
+				{
+					"id": "term:guests:albert-bellamy",
+					"slug": "albert-bellamy",
+					"label": "Albert Bellamy"
+				},
+				{
+					"id": "term:guests:aleya-harris",
+					"slug": "aleya-harris",
+					"label": "Aleya Harris"
+				},
+				{
+					"id": "term:guests:ali-vanderveld",
+					"slug": "ali-vanderveld",
+					"label": "Ali Vanderveld"
+				},
+				{
+					"id": "term:guests:alison-vorsatz",
+					"slug": "alison-vorsatz",
+					"label": "Alison Vorsatz"
+				},
+				{
+					"id": "term:guests:amy-sample",
+					"slug": "amy-sample",
+					"label": "Amy Sample"
+				},
+				{
+					"id": "term:guests:andrea-burbank",
+					"slug": "andrea-burbank",
+					"label": "Andrea Burbank"
+				},
+				{
+					"id": "term:guests:andrew-marritt",
+					"slug": "andrew-marritt",
+					"label": "Andrew Marritt"
+				},
+				{
+					"id": "term:guests:andy-cotgreave",
+					"slug": "andy-cotgreave",
+					"label": "Andy Cotgreave"
+				},
+				{
+					"id": "term:guests:angela-bassa",
+					"slug": "angela-bassa",
+					"label": "Angela Bassa"
+				},
+				{
+					"id": "term:guests:anna-lee",
+					"slug": "anna-lee",
+					"label": "Anna Lee"
+				},
+				{
+					"id": "term:guests:anthony-mandelli",
+					"slug": "anthony-mandelli",
+					"label": "Anthony Mandelli"
+				},
+				{
+					"id": "term:guests:arik-friedman",
+					"slug": "arik-friedman",
+					"label": "Arik Friedman"
+				},
+				{
+					"id": "term:guests:astrid-illum",
+					"slug": "astrid-illum",
+					"label": "Astrid Illum"
+				},
+				{
+					"id": "term:guests:aubrey-blanche",
+					"slug": "aubrey-blanche",
+					"label": "Aubrey Blanche"
+				},
+				{
+					"id": "term:guests:augustine-fou",
+					"slug": "augustine-fou",
+					"label": "Augustine Fou"
+				},
+				{
+					"id": "term:guests:aurelie-pols",
+					"slug": "aurelie-pols",
+					"label": "Aurélie Pols"
+				},
+				{
+					"id": "term:guests:austin-byrne",
+					"slug": "austin-byrne",
+					"label": "Austin Byrne"
+				},
+				{
+					"id": "term:guests:barr-moses",
+					"slug": "barr-moses",
+					"label": "Barr Moses"
+				},
+				{
+					"id": "term:guests:ben-gaines",
+					"slug": "ben-gaines",
+					"label": "Ben Gaines"
+				},
+				{
+					"id": "term:guests:ben-lindbergh",
+					"slug": "ben-lindbergh",
+					"label": "Ben Lindbergh"
+				},
+				{
+					"id": "term:guests:benn-stancil",
+					"slug": "benn-stancil",
+					"label": "Benn Stancil"
+				},
+				{
+					"id": "term:guests:blair-reeves",
+					"slug": "blair-reeves",
+					"label": "Blair Reeves"
+				},
+				{
+					"id": "term:guests:bob-morris",
+					"slug": "bob-morris",
+					"label": "Bob Morris"
+				},
+				{
+					"id": "term:guests:bradley-fay",
+					"slug": "bradley-fay",
+					"label": "Bradley Fay"
+				},
+				{
+					"id": "term:guests:brent-dykes",
+					"slug": "brent-dykes",
+					"label": "Brent Dykes"
+				},
+				{
+					"id": "term:guests:brett-hurt",
+					"slug": "brett-hurt",
+					"label": "Brett Hurt"
+				},
+				{
+					"id": "term:guests:brett-kennedy",
+					"slug": "brett-kennedy",
+					"label": "Brett Kennedy"
+				},
+				{
+					"id": "term:guests:capt-paul-lanzilotta",
+					"slug": "capt-paul-lanzilotta",
+					"label": "Capt. Paul Lanzilotta"
+				},
+				{
+					"id": "term:guests:career-development",
+					"slug": "career-development",
+					"label": "Career Development"
+				},
+				{
+					"id": "term:guests:cassie-kozyrkov",
+					"slug": "cassie-kozyrkov",
+					"label": "Cassie Kozyrkov"
+				},
+				{
+					"id": "term:guests:cedric-chin",
+					"slug": "cedric-chin",
+					"label": "Cedric Chin"
+				},
+				{
+					"id": "term:guests:chad-sanderson",
+					"slug": "chad-sanderson",
+					"label": "Chad Sanderson"
+				},
+				{
+					"id": "term:guests:chelsea-parlett-pelleriti",
+					"slug": "chelsea-parlett-pelleriti",
+					"label": "Chelsea Parlett-Pelleriti"
+				},
+				{
+					"id": "term:guests:chris-dalla-riva",
+					"slug": "chris-dalla-riva",
+					"label": "Chris Dalla Riva"
+				},
+				{
+					"id": "term:guests:chris-kocek",
+					"slug": "chris-kocek",
+					"label": "Chris Kocek"
+				},
+				{
+					"id": "term:guests:christian-sullivan",
+					"slug": "christian-sullivan",
+					"label": "Christian Sullivan"
+				},
+				{
+					"id": "term:guests:christopher-berry",
+					"slug": "christopher-berry",
+					"label": "Christopher Berry"
+				},
+				{
+					"id": "term:guests:cindi-howson",
+					"slug": "cindi-howson",
+					"label": "Cindi Howson"
+				},
+				{
+					"id": "term:guests:claire-carroll",
+					"slug": "claire-carroll",
+					"label": "Claire Carroll"
+				},
+				{
+					"id": "term:guests:cole-nussbaumer-knaflic",
+					"slug": "cole-nussbaumer-knaflic",
+					"label": "Cole Nussbaumer Knaflic"
+				},
+				{
+					"id": "term:guests:colin-zima",
+					"slug": "colin-zima",
+					"label": "Colin Zima"
+				},
+				{
+					"id": "term:guests:corry-prohens",
+					"slug": "corry-prohens",
+					"label": "Corry Prohens"
+				},
+				{
+					"id": "term:guests:cory-underwood",
+					"slug": "cory-underwood",
+					"label": "Cory Underwood"
+				},
+				{
+					"id": "term:guests:dan-mccarthy",
+					"slug": "dan-mccarthy",
+					"label": "Dan McCarthy"
+				},
+				{
+					"id": "term:guests:dan-white",
+					"slug": "dan-white",
+					"label": "Dan White"
+				},
+				{
+					"id": "term:guests:daniela-matinho",
+					"slug": "daniela-matinho",
+					"label": "Daniela Matinho"
+				},
+				{
+					"id": "term:guests:david-mcbride",
+					"slug": "david-mcbride",
+					"label": "David McBride"
+				},
+				{
+					"id": "term:guests:david-raab",
+					"slug": "david-raab",
+					"label": "David Raab"
+				},
+				{
+					"id": "term:guests:david-stella",
+					"slug": "david-stella",
+					"label": "David Stella"
+				},
+				{
+					"id": "term:guests:debbie-berebichez",
+					"slug": "debbie-berebichez",
+					"label": "Debbie Berebichez"
+				},
+				{
+					"id": "term:guests:dennis-mortensen",
+					"slug": "dennis-mortensen",
+					"label": "Dennis Mortensen"
+				},
+				{
+					"id": "term:guests:diana-lucaci",
+					"slug": "diana-lucaci",
+					"label": "Diana Lucaci"
+				},
+				{
+					"id": "term:guests:dj-rich",
+					"slug": "dj-rich",
+					"label": "DJ Rich"
+				},
+				{
+					"id": "term:guests:dr-brandeis-marshall",
+					"slug": "dr-brandeis-marshall",
+					"label": "Dr. Brandeis Marshall"
+				},
+				{
+					"id": "term:guests:dr-janet-bastiman",
+					"slug": "dr-janet-bastiman",
+					"label": "Dr. Janet Bastiman"
+				},
+				{
+					"id": "term:guests:dr-lewis-carpenter",
+					"slug": "dr-lewis-carpenter",
+					"label": "Dr. Lewis Carpenter"
+				},
+				{
+					"id": "term:guests:dr-nicholas-cifuentes-goodbody",
+					"slug": "dr-nicholas-cifuentes-goodbody",
+					"label": "Dr. Nicholas Cifuentes-Goodbody"
+				},
+				{
+					"id": "term:guests:dr-rebecca-goldin",
+					"slug": "dr-rebecca-goldin",
+					"label": "Dr. Rebecca Goldin"
+				},
+				{
+					"id": "term:guests:dr-tiffany-perkins-munn",
+					"slug": "dr-tiffany-perkins-munn",
+					"label": "Dr. Tiffany Perkins-Munn"
+				},
+				{
+					"id": "term:guests:dumky-de-wilde",
+					"slug": "dumky-de-wilde",
+					"label": "Dumky de Wilde"
+				},
+				{
+					"id": "term:guests:duncan-clark",
+					"slug": "duncan-clark",
+					"label": "Duncan Clark"
+				},
+				{
+					"id": "term:guests:dylan-lewis",
+					"slug": "dylan-lewis",
+					"label": "Dylan Lewis"
+				},
+				{
+					"id": "term:guests:elea-feit",
+					"slug": "elea-feit",
+					"label": "Elea Feit"
+				},
+				{
+					"id": "term:guests:els-aerts",
+					"slug": "els-aerts",
+					"label": "Els Aerts"
+				},
+				{
+					"id": "term:guests:emilie-schario",
+					"slug": "emilie-schario",
+					"label": "Emilie Schario"
+				},
+				{
+					"id": "term:guests:emily-oster",
+					"slug": "emily-oster",
+					"label": "Emily Oster"
+				},
+				{
+					"id": "term:guests:eric-goldsmith",
+					"slug": "eric-goldsmith",
+					"label": "Eric Goldsmith"
+				},
+				{
+					"id": "term:guests:eric-sandosham",
+					"slug": "eric-sandosham",
+					"label": "Eric Sandosham"
+				},
+				{
+					"id": "term:guests:eric-weber",
+					"slug": "eric-weber",
+					"label": "Eric Weber"
+				},
+				{
+					"id": "term:guests:erik-driessen",
+					"slug": "erik-driessen",
+					"label": "Erik Driessen"
+				},
+				{
+					"id": "term:guests:erika-olson",
+					"slug": "erika-olson",
+					"label": "Erika Olson"
+				},
+				{
+					"id": "term:guests:evan-lapointe",
+					"slug": "evan-lapointe",
+					"label": "Evan LaPointe"
+				},
+				{
+					"id": "term:guests:finn-lattimore",
+					"slug": "finn-lattimore",
+					"label": "Finn Lattimore"
+				},
+				{
+					"id": "term:guests:flynn-alexander",
+					"slug": "flynn-alexander",
+					"label": "Flynn Alexander"
+				},
+				{
+					"id": "term:guests:frances-sneddon",
+					"slug": "frances-sneddon",
+					"label": "Frances Sneddon"
+				},
+				{
+					"id": "term:guests:frederik-werner",
+					"slug": "frederik-werner",
+					"label": "Frederik Werner"
+				},
+				{
+					"id": "term:guests:g-elliott-morris",
+					"slug": "g-elliott-morris",
+					"label": "G. Elliott Morris"
+				},
+				{
+					"id": "term:guests:gary-angel",
+					"slug": "gary-angel",
+					"label": "Gary Angel"
+				},
+				{
+					"id": "term:guests:hayes-davis",
+					"slug": "hayes-davis",
+					"label": "Hayes Davis"
+				},
+				{
+					"id": "term:guests:helen-crossley",
+					"slug": "helen-crossley",
+					"label": "Helen Crossley"
+				},
+				{
+					"id": "term:guests:hilary-mason",
+					"slug": "hilary-mason",
+					"label": "Hilary Mason"
+				},
+				{
+					"id": "term:guests:hilary-parker",
+					"slug": "hilary-parker",
+					"label": "Hilary Parker"
+				},
+				{
+					"id": "term:guests:hiten-shah",
+					"slug": "hiten-shah",
+					"label": "Hiten Shah"
+				},
+				{
+					"id": "term:guests:ian-thomas",
+					"slug": "ian-thomas",
+					"label": "Ian Thomas"
+				},
+				{
+					"id": "term:guests:industry-trends",
+					"slug": "industry-trends",
+					"label": "Industry Trends"
+				},
+				{
+					"id": "term:guests:jack-ohagan",
+					"slug": "jack-ohagan",
+					"label": "Jack O'Hagan"
+				},
+				{
+					"id": "term:guests:jacob-matson",
+					"slug": "jacob-matson",
+					"label": "Jacob Matson"
+				},
+				{
+					"id": "term:guests:james-fogelberg",
+					"slug": "james-fogelberg",
+					"label": "James Fogelberg"
+				},
+				{
+					"id": "term:guests:james-hayes",
+					"slug": "james-hayes",
+					"label": "James Hayes"
+				},
+				{
+					"id": "term:guests:jason-derise",
+					"slug": "jason-derise",
+					"label": "Jason DeRise"
+				},
+				{
+					"id": "term:guests:jason-packer",
+					"slug": "jason-packer",
+					"label": "Jason Packer"
+				},
+				{
+					"id": "term:guests:jay-feng",
+					"slug": "jay-feng",
+					"label": "Jay Feng"
+				},
+				{
+					"id": "term:guests:jd-long",
+					"slug": "jd-long",
+					"label": "JD Long"
+				},
+				{
+					"id": "term:guests:jeff-chasin",
+					"slug": "jeff-chasin",
+					"label": "Jeff Chasin"
+				},
+				{
+					"id": "term:guests:jen-yacenda",
+					"slug": "jen-yacenda",
+					"label": "Jen Yacenda"
+				},
+				{
+					"id": "term:guests:jenni-bruckman",
+					"slug": "jenni-bruckman",
+					"label": "Jenni Bruckman"
+				},
+				{
+					"id": "term:guests:jim-cain",
+					"slug": "jim-cain",
+					"label": "Jim Cain"
+				},
+				{
+					"id": "term:guests:jim-novo",
+					"slug": "jim-novo",
+					"label": "Jim Novo"
+				},
+				{
+					"id": "term:guests:jim-sterne",
+					"slug": "jim-sterne",
+					"label": "Jim Sterne"
+				},
+				{
+					"id": "term:guests:jodi-daniels",
+					"slug": "jodi-daniels",
+					"label": "Jodi Daniels"
+				},
+				{
+					"id": "term:guests:jody-weir",
+					"slug": "jody-weir",
+					"label": "Jody Weir"
+				},
+				{
+					"id": "term:guests:joe-domaleski",
+					"slug": "joe-domaleski",
+					"label": "Joe Domaleski"
+				},
+				{
+					"id": "term:guests:joe-sutherland",
+					"slug": "joe-sutherland",
+					"label": "Joe Sutherland"
+				},
+				{
+					"id": "term:guests:john-lovett",
+					"slug": "john-lovett",
+					"label": "John Lovett"
+				},
+				{
+					"id": "term:guests:john-nardone",
+					"slug": "john-nardone",
+					"label": "John Nardone"
+				},
+				{
+					"id": "term:guests:john-wallace",
+					"slug": "john-wallace",
+					"label": "John Wallace"
+				},
+				{
+					"id": "term:guests:jon-loyens",
+					"slug": "jon-loyens",
+					"label": "Jon Loyens"
+				},
+				{
+					"id": "term:guests:josh-crowhurst",
+					"slug": "josh-crowhurst",
+					"label": "Josh Crowhurst"
+				},
+				{
+					"id": "term:guests:josh-west",
+					"slug": "josh-west",
+					"label": "Josh West"
+				},
+				{
+					"id": "term:guests:juliana-jackson",
+					"slug": "juliana-jackson",
+					"label": "Juliana Jackson"
+				},
+				{
+					"id": "term:guests:julie-hoyer-and-val-kroll",
+					"slug": "julie-hoyer-and-val-kroll",
+					"label": "Julie Hoyer and Val Kroll"
+				},
+				{
+					"id": "term:guests:june-dershewitz",
+					"slug": "june-dershewitz",
+					"label": "June Dershewitz"
+				},
+				{
+					"id": "term:guests:justin-cutroni",
+					"slug": "justin-cutroni",
+					"label": "Justin Cutroni"
+				},
+				{
+					"id": "term:guests:kasper-rasmussen",
+					"slug": "kasper-rasmussen",
+					"label": "Kasper Rasmussen"
+				},
+				{
+					"id": "term:guests:kathleen-maley",
+					"slug": "kathleen-maley",
+					"label": "Kathleen Maley"
+				},
+				{
+					"id": "term:guests:kathleen-walch",
+					"slug": "kathleen-walch",
+					"label": "Kathleen Walch"
+				},
+				{
+					"id": "term:guests:katie-bauer",
+					"slug": "katie-bauer",
+					"label": "Katie Bauer"
+				},
+				{
+					"id": "term:guests:katie-sasso",
+					"slug": "katie-sasso",
+					"label": "Katie Sasso"
+				},
+				{
+					"id": "term:guests:kelly-wortham",
+					"slug": "kelly-wortham",
+					"label": "Kelly Wortham"
+				},
+				{
+					"id": "term:guests:kevin-hillstrom",
+					"slug": "kevin-hillstrom",
+					"label": "Kevin Hillstrom"
+				},
+				{
+					"id": "term:guests:kirsten-lum",
+					"slug": "kirsten-lum",
+					"label": "Kirsten Lum"
+				},
+				{
+					"id": "term:guests:krista-seiden",
+					"slug": "krista-seiden",
+					"label": "Krista Seiden"
+				},
+				{
+					"id": "term:guests:laura-stude",
+					"slug": "laura-stude",
+					"label": "Laura Stude"
+				},
+				{
+					"id": "term:guests:lea-pica",
+					"slug": "lea-pica",
+					"label": "Lea Pica"
+				},
+				{
+					"id": "term:guests:lee-isensee",
+					"slug": "lee-isensee",
+					"label": "Lee Isensee"
+				},
+				{
+					"id": "term:guests:lindsay-juarez",
+					"slug": "lindsay-juarez",
+					"label": "Lindsay Juarez"
+				},
+				{
+					"id": "term:guests:liraz-margalit",
+					"slug": "liraz-margalit",
+					"label": "Liraz Margalit"
+				},
+				{
+					"id": "term:guests:lizzie-allen-klein",
+					"slug": "lizzie-allen-klein",
+					"label": "Lizzie Allen-Klein"
+				},
+				{
+					"id": "term:guests:lukas-vermeer",
+					"slug": "lukas-vermeer",
+					"label": "Lukas Vermeer"
+				},
+				{
+					"id": "term:guests:mai-alowaish",
+					"slug": "mai-alowaish",
+					"label": "Mai AlOwaish"
+				},
+				{
+					"id": "term:guests:marco-palladino",
+					"slug": "marco-palladino",
+					"label": "Marco Palladino"
+				},
+				{
+					"id": "term:guests:mark-edmondson",
+					"slug": "mark-edmondson",
+					"label": "Mark Edmondson"
+				},
+				{
+					"id": "term:guests:marten-schultzberg",
+					"slug": "marten-schultzberg",
+					"label": "Mårten Schultzberg"
+				},
+				{
+					"id": "term:guests:martin-broadhurst",
+					"slug": "martin-broadhurst",
+					"label": "Martin Broadhurst"
+				},
+				{
+					"id": "term:guests:maryam-jahanshahi",
+					"slug": "maryam-jahanshahi",
+					"label": "Maryam Jahanshahi"
+				},
+				{
+					"id": "term:guests:marybeth-maskovas",
+					"slug": "marybeth-maskovas",
+					"label": "MaryBeth Maskovas"
+				},
+				{
+					"id": "term:guests:marybeth-moskovas",
+					"slug": "marybeth-moskovas",
+					"label": "MaryBeth Moskovas"
+				},
+				{
+					"id": "term:guests:matt-gershoff",
+					"slug": "matt-gershoff",
+					"label": "Matt Gershoff"
+				},
+				{
+					"id": "term:guests:matt-policastro",
+					"slug": "matt-policastro",
+					"label": "Matt Policastro"
+				},
+				{
+					"id": "term:guests:matthew-lynley",
+					"slug": "matthew-lynley",
+					"label": "Matthew Lynley"
+				},
+				{
+					"id": "term:guests:matthias-bettag",
+					"slug": "matthias-bettag",
+					"label": "Matthias Bettag"
+				},
+				{
+					"id": "term:guests:matty-wishnow",
+					"slug": "matty-wishnow",
+					"label": "Matty Wishnow"
+				},
+				{
+					"id": "term:guests:michael-healy",
+					"slug": "michael-healy",
+					"label": "Michael Healy"
+				},
+				{
+					"id": "term:guests:michael-kaminsky",
+					"slug": "michael-kaminsky",
+					"label": "Michael Kaminsky"
+				},
+				{
+					"id": "term:guests:michael-tiffany",
+					"slug": "michael-tiffany",
+					"label": "Michael Tiffany"
+				},
+				{
+					"id": "term:guests:michele-kiss",
+					"slug": "michele-kiss",
+					"label": "Michele Kiss"
+				},
+				{
+					"id": "term:guests:mike-robins",
+					"slug": "mike-robins",
+					"label": "Mike Robins"
+				},
+				{
+					"id": "term:guests:moe-kiss",
+					"slug": "moe-kiss",
+					"label": "Moe Kiss"
+				},
+				{
+					"id": "term:guests:monica-weiler",
+					"slug": "monica-weiler",
+					"label": "Monica Weiler"
+				},
+				{
+					"id": "term:guests:nancy-duarte",
+					"slug": "nancy-duarte",
+					"label": "Nancy Duarte"
+				},
+				{
+					"id": "term:guests:nancy-koons",
+					"slug": "nancy-koons",
+					"label": "Nancy Koons"
+				},
+				{
+					"id": "term:guests:nina-kumagai",
+					"slug": "nina-kumagai",
+					"label": "Nina Kumagai"
+				},
+				{
+					"id": "term:guests:ollie-darmon",
+					"slug": "ollie-darmon",
+					"label": "Ollie Darmon"
+				},
+				{
+					"id": "term:guests:pawel-kapuscinski",
+					"slug": "pawel-kapuscinski",
+					"label": "Pawel Kapuscinski"
+				},
+				{
+					"id": "term:guests:pedram-navid",
+					"slug": "pedram-navid",
+					"label": "Pedram Navid"
+				},
+				{
+					"id": "term:guests:peter-fader",
+					"slug": "peter-fader",
+					"label": "Peter Fader"
+				},
+				{
+					"id": "term:guests:philip-bump",
+					"slug": "philip-bump",
+					"label": "Philip Bump"
+				},
+				{
+					"id": "term:guests:priscilla-cheung",
+					"slug": "priscilla-cheung",
+					"label": "Priscilla Cheung"
+				},
+				{
+					"id": "term:guests:prukalpa-sankar",
+					"slug": "prukalpa-sankar",
+					"label": "Prukalpa Sankar"
+				},
+				{
+					"id": "term:guests:rehgan-avon",
+					"slug": "rehgan-avon",
+					"label": "Rehgan Avon"
+				},
+				{
+					"id": "term:guests:renee-cummings",
+					"slug": "renee-cummings",
+					"label": "Renée Cummings"
+				},
+				{
+					"id": "term:guests:rob-collie",
+					"slug": "rob-collie",
+					"label": "Rob Collie"
+				},
+				{
+					"id": "term:guests:rob-jackson",
+					"slug": "rob-jackson",
+					"label": "Rob Jackson"
+				},
+				{
+					"id": "term:guests:rod-jacka",
+					"slug": "rod-jacka",
+					"label": "Rod Jacka"
+				},
+				{
+					"id": "term:guests:rohan-dhupelia",
+					"slug": "rohan-dhupelia",
+					"label": "Rohan Dhupelia"
+				},
+				{
+					"id": "term:guests:rusty-rahmer",
+					"slug": "rusty-rahmer",
+					"label": "Rusty Rahmer"
+				},
+				{
+					"id": "term:guests:ryan-praskievicz",
+					"slug": "ryan-praskievicz",
+					"label": "Ryan Praskievicz"
+				},
+				{
+					"id": "term:guests:sam-redfern",
+					"slug": "sam-redfern",
+					"label": "Sam Redfern"
+				},
+				{
+					"id": "term:guests:samantha-wong",
+					"slug": "samantha-wong",
+					"label": "Samantha Wong"
+				},
+				{
+					"id": "term:guests:sayf-sharif",
+					"slug": "sayf-sharif",
+					"label": "Sayf Sharif"
+				},
+				{
+					"id": "term:guests:sergio-maldonado",
+					"slug": "sergio-maldonado",
+					"label": "Sergio Maldonado"
+				},
+				{
+					"id": "term:guests:shane-murray",
+					"slug": "shane-murray",
+					"label": "Shane Murray"
+				},
+				{
+					"id": "term:guests:sherilyn-burris",
+					"slug": "sherilyn-burris",
+					"label": "Sherilyn Burris"
+				},
+				{
+					"id": "term:guests:simo-ahava",
+					"slug": "simo-ahava",
+					"label": "Simo Ahava"
+				},
+				{
+					"id": "term:guests:simon-jackson",
+					"slug": "simon-jackson",
+					"label": "Simon Jackson"
+				},
+				{
+					"id": "term:guests:simon-rumble",
+					"slug": "simon-rumble",
+					"label": "Simon Rumble"
+				},
+				{
+					"id": "term:guests:stacey-vanek-smith",
+					"slug": "stacey-vanek-smith",
+					"label": "Stacey Vanek Smith"
+				},
+				{
+					"id": "term:guests:stacy-goers",
+					"slug": "stacy-goers",
+					"label": "Stacy Goers"
+				},
+				{
+					"id": "term:guests:stefanie-zammit",
+					"slug": "stefanie-zammit",
+					"label": "Stefanie Zammit"
+				},
+				{
+					"id": "term:guests:stephen-follows",
+					"slug": "stephen-follows",
+					"label": "Stephen Follows"
+				},
+				{
+					"id": "term:guests:steve-mulder",
+					"slug": "steve-mulder",
+					"label": "Steve Mulder"
+				},
+				{
+					"id": "term:guests:taylor-buonocore-guthrie",
+					"slug": "taylor-buonocore-guthrie",
+					"label": "Taylor Buonocore Guthrie"
+				},
+				{
+					"id": "term:guests:taylor-udell",
+					"slug": "taylor-udell",
+					"label": "Taylor Udell"
+				},
+				{
+					"id": "term:guests:tim-harford",
+					"slug": "tim-harford",
+					"label": "Tim Harford"
+				},
+				{
+					"id": "term:guests:tim-hwang",
+					"slug": "tim-hwang",
+					"label": "Tim Hwang"
+				},
+				{
+					"id": "term:guests:tim-wilson",
+					"slug": "tim-wilson",
+					"label": "Tim Wilson"
+				},
+				{
+					"id": "term:guests:todd-belcher",
+					"slug": "todd-belcher",
+					"label": "Todd Belcher"
+				},
+				{
+					"id": "term:guests:tom-miller",
+					"slug": "tom-miller",
+					"label": "Tom Miller"
+				},
+				{
+					"id": "term:guests:ton-wesseling",
+					"slug": "ton-wesseling",
+					"label": "Ton Wesseling"
+				},
+				{
+					"id": "term:guests:val-kroll",
+					"slug": "val-kroll",
+					"label": "Val Kroll"
+				},
+				{
+					"id": "term:guests:viyaleta-apgar",
+					"slug": "viyaleta-apgar",
+					"label": "Viyaleta Apgar"
+				},
+				{
+					"id": "term:guests:walt-hickey",
+					"slug": "walt-hickey",
+					"label": "Walt Hickey"
+				},
+				{
+					"id": "term:guests:wil-reynolds",
+					"slug": "wil-reynolds",
+					"label": "Wil Reynolds"
+				},
+				{
+					"id": "term:guests:winston-li",
+					"slug": "winston-li",
+					"label": "Winston Li"
+				},
+				{
+					"id": "term:guests:yali-sassoon",
+					"slug": "yali-sassoon",
+					"label": "Yali Sassoon"
+				},
+				{
+					"id": "term:guests:yehonatan-schwarzmer",
+					"slug": "yehonatan-schwarzmer",
+					"label": "Yehonatan Schwarzmer"
+				},
+				{
+					"id": "term:guests:zohar-strinka",
+					"slug": "zohar-strinka",
+					"label": "Zohar Strinka"
+				}
+			]
+		},
+		{
+			"id": "tax:has_guest",
+			"name": "has_guest",
+			"label": "Has Guest",
+			"labelSingular": "Has Guest",
+			"hierarchical": true,
+			"collections": [
+				"posts"
+			],
+			"terms": [
+				{
+					"id": "term:has_guest:does-not-have-a-guest",
+					"slug": "does-not-have-a-guest",
+					"label": "Does Not Have a Guest"
+				},
+				{
+					"id": "term:has_guest:has-a-guest",
+					"slug": "has-a-guest",
+					"label": "Has a Guest"
+				}
+			]
+		},
+		{
+			"id": "tax:tag",
 			"name": "tag",
 			"label": "Tags",
 			"labelSingular": "Tag",
 			"hierarchical": false,
-			"collections": ["posts"],
+			"collections": [
+				"posts"
+			],
 			"terms": [
 				{
-					"slug": "starter",
-					"label": "Starter"
+					"id": "term:tag:ai",
+					"slug": "ai",
+					"label": "AI"
 				},
 				{
-					"slug": "example",
-					"label": "Example"
+					"id": "term:tag:analysis",
+					"slug": "analysis",
+					"label": "Analysis"
+				},
+				{
+					"id": "term:tag:career-development",
+					"slug": "career-development",
+					"label": "Career Development"
+				},
+				{
+					"id": "term:tag:data-engineering",
+					"slug": "data-engineering",
+					"label": "Data Engineering"
+				},
+				{
+					"id": "term:tag:data-science-statistics",
+					"slug": "data-science-statistics",
+					"label": "Data Science / Statistics"
+				},
+				{
+					"id": "term:tag:digital-analytics",
+					"slug": "digital-analytics",
+					"label": "Digital Analytics"
+				},
+				{
+					"id": "term:tag:digital-marketing-media",
+					"slug": "digital-marketing-media",
+					"label": "Digital Marketing / Media"
+				},
+				{
+					"id": "term:tag:governance",
+					"slug": "governance",
+					"label": "Governance"
+				},
+				{
+					"id": "term:tag:implementation",
+					"slug": "implementation",
+					"label": "Implementation"
+				},
+				{
+					"id": "term:tag:industry-trends",
+					"slug": "industry-trends",
+					"label": "Industry Trends"
+				},
+				{
+					"id": "term:tag:managing-teams",
+					"slug": "managing-teams",
+					"label": "Managing Teams"
+				},
+				{
+					"id": "term:tag:privacy",
+					"slug": "privacy",
+					"label": "Privacy"
+				},
+				{
+					"id": "term:tag:programming-code",
+					"slug": "programming-code",
+					"label": "Programming / Code"
+				},
+				{
+					"id": "term:tag:reporting",
+					"slug": "reporting",
+					"label": "Reporting"
+				},
+				{
+					"id": "term:tag:testing-optimization",
+					"slug": "testing-optimization",
+					"label": "Testing / Optimization"
+				},
+				{
+					"id": "term:tag:working-with-stakeholders",
+					"slug": "working-with-stakeholders",
+					"label": "Working with Stakeholders"
 				}
 			]
 		}
 	],
 	"menus": [
 		{
+			"id": "menu:main",
+			"name": "main",
+			"label": "Main",
+			"items": [
+				{
+					"type": "page",
+					"label": "Home",
+					"ref": "01M8MNEDR4GR1MTNRKRKVB3GY0",
+					"collection": "pages"
+				},
+				{
+					"type": "page",
+					"label": "About",
+					"ref": "01M8MNEDPY3PH4BFZ4CDEHDZ6P",
+					"collection": "pages"
+				},
+				{
+					"type": "page",
+					"label": "All Episodes",
+					"ref": "01M8MNEDRCGXWXWP4JG487RWJG",
+					"collection": "pages"
+				},
+				{
+					"type": "page",
+					"label": "FAQ",
+					"ref": "01M8MNEDRJCXSGNH89DRJQNME4",
+					"collection": "pages"
+				},
+				{
+					"type": "page",
+					"label": "Propose a Topic",
+					"ref": "01M8MNEDQK0DMKEJ5VA5R0AV6T",
+					"collection": "pages"
+				},
+				{
+					"type": "custom",
+					"label": "Sticker Me!",
+					"url": "https://docs.google.com/forms/d/e/1FAIpQLSfL5KVqtT_qhTeePqIgDhaDSf-8ovzf6a2v6usblF8xgAnmpw/viewform"
+				},
+				{
+					"type": "custom",
+					"label": "Shop",
+					"url": "https://zazzle.com/analyticshour",
+					"target": "_blank"
+				}
+			]
+		},
+		{
+			"id": "menu:primary",
 			"name": "primary",
 			"label": "Primary Navigation",
 			"items": [
@@ -133,18 +1584,18 @@
 			"widgets": [
 				{
 					"type": "component",
-					"componentId": "core:search",
-					"title": "Search"
+					"title": "Search",
+					"componentId": "core:search"
 				},
 				{
 					"type": "component",
-					"componentId": "core:categories",
-					"title": "Categories"
+					"title": "Categories",
+					"componentId": "core:categories"
 				},
 				{
 					"type": "component",
-					"componentId": "core:recent-posts",
 					"title": "Recent Posts",
+					"componentId": "core:recent-posts",
 					"props": {
 						"count": 5
 					}
@@ -152,83 +1603,23 @@
 			]
 		}
 	],
-	"content": {
-		"pages": [
-			{
-				"id": "about",
-				"slug": "about",
-				"status": "published",
-				"data": {
-					"title": "About",
-					"content": [
-						{
-							"_type": "block",
-							"style": "normal",
-							"children": [
-								{
-									"_type": "span",
-									"text": "This is the about page. Edit it in the admin panel or replace this template with your own design.",
-									"_key": "k1"
-								}
-							],
-							"_key": "k0"
-						}
-					]
-				}
-			}
-		],
-		"posts": [
-			{
-				"id": "post-1",
-				"slug": "welcome",
-				"status": "published",
-				"data": {
-					"title": "Welcome",
-					"excerpt": "Your first post. Replace this with your own content.",
-					"content": [
-						{
-							"_type": "block",
-							"style": "normal",
-							"children": [
-								{
-									"_type": "span",
-									"text": "This is a starter post. The templates in this project show the basic patterns for querying and rendering EmDash content. Replace them with your own design.",
-									"_key": "k1"
-								}
-							],
-							"_key": "k0"
-						},
-						{
-							"_type": "block",
-							"style": "h2",
-							"children": [
-								{
-									"_type": "span",
-									"text": "What to do next",
-									"_key": "k3"
-								}
-							],
-							"_key": "k2"
-						},
-						{
-							"_type": "block",
-							"style": "normal",
-							"children": [
-								{
-									"_type": "span",
-									"text": "Open the admin panel to add content, or edit the Astro pages in src/pages to change how content is displayed.",
-									"_key": "k5"
-								}
-							],
-							"_key": "k4"
-						}
-					]
-				},
-				"taxonomies": {
-					"category": ["general"],
-					"tag": ["starter", "example"]
-				}
-			}
-		]
-	}
+	"bylines": [
+		{
+			"id": "byline:valkroll",
+			"slug": "valkroll",
+			"displayName": "valkroll",
+			"isGuest": true
+		},
+		{
+			"id": "byline:katieaspireinternetdesigncom",
+			"slug": "katieaspireinternetdesigncom",
+			"displayName": "katie@aspireinternetdesign.com",
+			"isGuest": true
+		},
+		{
+			"id": "byline:analyticshour-31nfpk",
+			"slug": "analyticshour-31nfpk",
+			"displayName": "analyticshour_31nfpk"
+		}
+	]
 }

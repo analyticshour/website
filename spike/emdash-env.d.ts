@@ -74,6 +74,7 @@ export interface Post {
   snaptw?: unknown;
   snapli?: unknown;
   seo_description?: string;
+  legacy_path?: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;

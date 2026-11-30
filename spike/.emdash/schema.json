@@ -1,0 +1,413 @@
+{
+  "collections": [
+    {
+      "slug": "pages",
+      "label": "Pages",
+      "labelSingular": "Page",
+      "supports": [
+        "drafts",
+        "revisions",
+        "preview",
+        "search",
+        "seo"
+      ],
+      "hidden": false,
+      "fields": [
+        {
+          "slug": "title",
+          "label": "Title",
+          "type": "string",
+          "required": true,
+          "unique": false
+        },
+        {
+          "slug": "content",
+          "label": "Content",
+          "type": "portableText",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "excerpt",
+          "label": "Excerpt",
+          "type": "text",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "featured_image",
+          "label": "Featured Image",
+          "type": "image",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_cache_timestamp",
+          "label": "Swp Cache Timestamp",
+          "type": "integer",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_header_sections_tab_gusta_header_sections",
+          "label": "Gusta Header Sections Tab Gusta Header Sections",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_sticky_sections_tab",
+          "label": "Gusta Sticky Sections Tab",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_sticky_sections_tab_gusta_sticky_sections",
+          "label": "Gusta Sticky Sections Tab Gusta Sticky Sections",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_footer_sections_tab",
+          "label": "Gusta Footer Sections Tab",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_footer_sections_tab_gusta_footer_sections",
+          "label": "Gusta Footer Sections Tab Gusta Footer Sections",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab",
+          "label": "Gusta Content Sections Tab",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab_gusta_below_content_sections",
+          "label": "Gusta Content Sections Tab Gusta Below Content Sections",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab_gusta_content_sections",
+          "label": "Gusta Content Sections Tab Gusta Content Sections",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab_gusta_archive_sections",
+          "label": "Gusta Content Sections Tab Gusta Archive Sections",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab_gusta_above_content_sections",
+          "label": "Gusta Content Sections Tab Gusta Above Content Sections",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_header_sections_tab",
+          "label": "Gusta Header Sections Tab",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_override_section_options",
+          "label": "Gusta Override Section Options",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_twitter_use_open_graph",
+          "label": "Swp Twitter Use Open Graph",
+          "type": "integer",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_pin_browser_extension",
+          "label": "Swp Pin Browser Extension",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_pin_browser_extension_location",
+          "label": "Swp Pin Browser Extension Location",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_post_location",
+          "label": "Swp Post Location",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_float_location",
+          "label": "Swp Float Location",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "snapli",
+          "label": "SnapLI",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "snaptw",
+          "label": "SnapTW",
+          "type": "json",
+          "required": false,
+          "unique": false
+        }
+      ]
+    },
+    {
+      "slug": "posts",
+      "label": "Posts",
+      "labelSingular": "Post",
+      "supports": [
+        "drafts",
+        "revisions",
+        "preview",
+        "search",
+        "seo"
+      ],
+      "hidden": false,
+      "fields": [
+        {
+          "slug": "title",
+          "label": "Title",
+          "type": "string",
+          "required": true,
+          "unique": false
+        },
+        {
+          "slug": "featured_image",
+          "label": "Featured Image",
+          "type": "image",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "content",
+          "label": "Content",
+          "type": "portableText",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "excerpt",
+          "label": "Excerpt",
+          "type": "text",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_pin_browser_extension",
+          "label": "Swp Pin Browser Extension",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_cache_timestamp",
+          "label": "Swp Cache Timestamp",
+          "type": "integer",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "enclosure",
+          "label": "Enclosure",
+          "type": "text",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_sticky_sections_tab",
+          "label": "Gusta Sticky Sections Tab",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_sticky_sections_tab_gusta_sticky_sections",
+          "label": "Gusta Sticky Sections Tab Gusta Sticky Sections",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_footer_sections_tab",
+          "label": "Gusta Footer Sections Tab",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_footer_sections_tab_gusta_footer_sections",
+          "label": "Gusta Footer Sections Tab Gusta Footer Sections",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab",
+          "label": "Gusta Content Sections Tab",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab_gusta_below_content_sections",
+          "label": "Gusta Content Sections Tab Gusta Below Content Sections",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab_gusta_content_sections",
+          "label": "Gusta Content Sections Tab Gusta Content Sections",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab_gusta_archive_sections",
+          "label": "Gusta Content Sections Tab Gusta Archive Sections",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_content_sections_tab_gusta_above_content_sections",
+          "label": "Gusta Content Sections Tab Gusta Above Content Sections",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_header_sections_tab",
+          "label": "Gusta Header Sections Tab",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_header_sections_tab_gusta_header_sections",
+          "label": "Gusta Header Sections Tab Gusta Header Sections",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "gusta_override_section_options",
+          "label": "Gusta Override Section Options",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_float_location",
+          "label": "Swp Float Location",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_post_location",
+          "label": "Swp Post Location",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_pin_browser_extension_location",
+          "label": "Swp Pin Browser Extension Location",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "swp_twitter_use_open_graph",
+          "label": "Swp Twitter Use Open Graph",
+          "type": "integer",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "cmb_thst_gallery_col",
+          "label": "Cmb Thst Gallery Col",
+          "type": "string",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "post_views_count",
+          "label": "Post Views Count",
+          "type": "number",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "snapedit",
+          "label": "SnapEdIT",
+          "type": "integer",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "snaptw",
+          "label": "SnapTW",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "snapli",
+          "label": "SnapLI",
+          "type": "json",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "seo_description",
+          "label": "SEO Description",
+          "type": "text",
+          "required": false,
+          "unique": false
+        },
+        {
+          "slug": "legacy_path",
+          "label": "Old WordPress URL path",
+          "type": "string",
+          "required": false,
+          "unique": false
+        }
+      ]
+    }
+  ],
+  "version": "be7ee234aff4012d"
+}
