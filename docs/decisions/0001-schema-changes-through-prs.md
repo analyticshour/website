@@ -40,6 +40,23 @@ these settings only:
 
 Field changes still go through scripts.
 
+## Settings the API can change (scripted)
+
+Field order and the admin list columns (`admin.listColumns`) are not in the
+CLI either, but EmDash's schema API can change them on an existing
+collection, so they go through scripts like field changes, not the admin:
+
+- Field order: `POST /_emdash/api/schema/collections/{slug}/fields/reorder`
+  with `{"fieldSlugs": [...]}`. Always send every field: unknown slugs are
+  ignored and unlisted fields keep their old position.
+- List columns: `PUT /_emdash/api/schema/collections/{slug}` with
+  `{"admin": {...}}`. This replaces the whole `admin` object, so merge into
+  the current one.
+
+Scripts call the API through the `emdash` package's own client (token from
+`EMDASH_TOKEN`, headers from `EMDASH_HEADERS`), as
+`schema/2026-12-11-episodes-admin-layout.sh` does. Keep `seed.json` in step.
+
 ## How to run a schema script
 
 1. Back up the preview database (SQLite: `sqlite3 data.db ".backup 'x.db'"`
