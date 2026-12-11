@@ -13,6 +13,9 @@
 			"database_id": "ac996f3f-b181-47e5-9841-0ef051d26db2",
 		},
 	],
+	// Astro sessions use this KV namespace (aph-site-staging-session). Automated
+	// builds can't provision it, so the existing namespace's ID must be written here.
+	"kv_namespaces": [{ "binding": "SESSION", "id": "c1bf01b454e14241b7eb17ac3d84f5c8" }],
 	"r2_buckets": [
 		{
 			"binding": "MEDIA",
@@ -31,5 +34,28 @@
 	// General maintenance cron trigger
 	"triggers": {
 		"crons": ["* * * * *"],
+	},
+	// Workers Previews (wrangler 4.135.0+) don't inherit top-level bindings.
+	// Previews share staging's D1, R2 and session KV on purpose, so a preview
+	// shows staging's content. Durable Objects get a namespace per preview.
+	// Cron triggers can't target previews, so none are listed here.
+	"previews": {
+		"d1_databases": [
+			{
+				"binding": "DB",
+				"database_name": "aph-site-staging",
+				"database_id": "ac996f3f-b181-47e5-9841-0ef051d26db2",
+			},
+		],
+		"r2_buckets": [
+			{
+				"binding": "MEDIA",
+				"bucket_name": "aph-site-staging-media",
+			},
+		],
+		"kv_namespaces": [{ "binding": "SESSION", "id": "c1bf01b454e14241b7eb17ac3d84f5c8" }],
+		"durable_objects": {
+			"bindings": [{ "name": "EMDASH_ROOMS", "class_name": "EmDashRoom" }],
+		},
 	},
 }
