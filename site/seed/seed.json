@@ -111,6 +111,12 @@
 					"slug": "transcript_source",
 					"label": "Transcript source (legacy_machine, runbook, none)",
 					"type": "string"
+				},
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
 				}
 			]
 		}
