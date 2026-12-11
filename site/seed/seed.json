@@ -64,6 +64,55 @@
 					"searchable": true
 				}
 			]
+		},
+		{
+			"slug": "episodes",
+			"label": "Episodes",
+			"labelSingular": "Episode",
+			"urlPattern": "/{year}/{month}/{day}/{slug}/",
+			"supports": ["drafts", "revisions", "preview", "search", "seo"],
+			"fields": [
+				{
+					"slug": "legacy_path",
+					"label": "Old WordPress URL path",
+					"type": "string"
+				},
+				{
+					"slug": "episode_number",
+					"label": "Episode number",
+					"type": "number"
+				},
+				{
+					"slug": "audio_url",
+					"label": "Audio URL",
+					"type": "string"
+				},
+				{
+					"slug": "show_notes",
+					"label": "Show notes",
+					"type": "portableText"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured image",
+					"type": "image"
+				},
+				{
+					"slug": "photo_credit",
+					"label": "Photo credit",
+					"type": "string"
+				},
+				{
+					"slug": "transcript",
+					"label": "Transcript",
+					"type": "portableText"
+				},
+				{
+					"slug": "transcript_source",
+					"label": "Transcript source (legacy_machine, runbook, none)",
+					"type": "string"
+				}
+			]
 		}
 	],
 	"taxonomies": [

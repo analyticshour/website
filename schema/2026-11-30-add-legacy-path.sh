@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SUPERSEDED by 2026-12-11-create-episodes.sh. Do not run.
+# posts.legacy_path is not used: episodes live in their own collection, and
+# episodes.legacy_path replaces this field.
+#
 # Schema change 2026-11-30: add optional field posts.legacy_path
 # ("Old WordPress URL path") to hold each episode's old /YYYY/MM/DD/slug/ path.
 #

@@ -27,6 +27,19 @@ environment. The `emdash schema` CLI commands are not idempotent, and
   uses it is deployed. For a removal, deploy code that stops using the field
   first, then remove it.
 
+## Exception: collection settings the CLI can't set
+
+As of emdash 1.7.1, the CLI can't set a collection's `supports` or
+`urlPattern`, and can't change any setting of an existing collection. For
+these settings only:
+
+- `seed.json` holds the full definition, so a fresh database boots with it.
+- On an existing database, set them once in the admin's Content Types
+  screen, matching `seed.json` exactly.
+- The PR records which environment was changed and when.
+
+Field changes still go through scripts.
+
 ## How to run a schema script
 
 1. Back up the preview database (SQLite: `sqlite3 data.db ".backup 'x.db'"`
