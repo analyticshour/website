@@ -143,6 +143,9 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 	if (ep.other.length) issues.push(`${ep.other.length} block(s) outside the show-notes column and the transcript left out`);
 	if (ep.notesAfterLinks.length) issues.push(`${ep.notesAfterLinks.length} show-notes block(s) after the links list appended to show_notes`);
 	if (notesOut.length === 0) issues.push("no show notes found");
+	const htmlBlocks = body.filter((b) => b._type === "htmlBlock").length;
+	if (htmlBlocks)
+		issues.push(`${htmlBlocks} raw HTML block(s) in the source (WPBakery markup the WordPress importer didn't convert): imported as HTML, so links lists and photo credit inside them aren't separated out`);
 
 	// Photo credit.
 	let photoCredit: string | undefined;

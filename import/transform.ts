@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve, basename } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/compare.ts";
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
 const COLLECTION = "episodes";
@@ -29,6 +30,10 @@ const { values: args } = parseArgs({
 		"dry-run": { type: "boolean", default: false },
 		report: { type: "string" },
 		"stale-note": { type: "string", multiple: true, default: [] },
+		"source-label": { type: "string" },
+		compare: { type: "string" },
+		"compare-label": { type: "string" },
+		"compare-note": { type: "string", multiple: true, default: [] },
 	},
 });
 const url = args.url!.replace(/\/$/, "");
@@ -44,10 +49,7 @@ const reportPath = args.report ?? resolve(here, "reports", `episodes-${today}.md
 
 const db = new DatabaseSync(args.db!, { readOnly: true });
 const rows = db
-	.prepare(
-		`SELECT slug, title, status, published_at, scheduled_at, content, enclosure, featured_image, seo_description
-		 FROM ec_posts WHERE deleted_at IS NULL ORDER BY COALESCE(published_at, scheduled_at), slug`,
-	)
+	.prepare(SOURCE_QUERY)
 	.all() as RawPost[];
 const mediaByKey = new Map(
 	(db.prepare("SELECT storage_key, filename FROM media").all() as { storage_key: string; filename: string }[]).map((m) => [m.storage_key, m.filename]),
@@ -55,7 +57,8 @@ const mediaByKey = new Map(
 db.close();
 
 const legacyPaths: Record<string, string> = JSON.parse(readFileSync(resolve(here, "data", "legacy-paths.json"), "utf8"));
-const results = rows.map((r) => mapPost(r, legacyPaths));
+const runAt = Date.now();
+const results = rows.map((r) => mapPost(r, legacyPaths, runAt));
 const episodes = results.filter((m): m is Mapped => !isSkip(m));
 const skipped = results.filter(isSkip);
 const titleOf = new Map(rows.map((r) => [r.slug, r.title]));
@@ -180,7 +183,7 @@ const code = (s: string) => "`" + s.replace(/`/g, "'") + "`";
 
 L(`# Episode import report (local Phase 1)`);
 L();
-L(`Generated ${today} by ${code("import/transform.ts")} from the staged raw import ${code(basename(args.db!))} (a copy of the spike's ${code("data-2026-11-30.db")}).`);
+L(`Generated ${today} by ${code("import/transform.ts")} from the staged raw import ${code(basename(args.db!))}${args["source-label"] ? ` (${args["source-label"]})` : ""}.`);
 L(`Target: a local dev server booted from ${code("site/seed/seed.json")}. Rules: see ${code("import/README.md")}.`);
 L();
 L(`## Counts`);
@@ -217,6 +220,8 @@ const runSummary = ["created", "updated", "unchanged", "would create", "would up
 	.join(", ");
 L(`Last run against ${code(url)}: ${runSummary}.`);
 L();
+
+if (args.compare) writeComparison(args.compare, args["compare-label"] ?? code(basename(args.compare)));
 
 L(`## Skipped`);
 L();
@@ -294,9 +299,9 @@ L();
 
 L(`## Featured images (not uploaded)`);
 L();
-L(`Media upload is out of scope. The raw import holds each image as a file in the spike's media store; the original WordPress URL isn't recorded there, so this lists the spike's media URL and the original filename.`);
+L(`Media upload is out of scope. The raw import holds each image as a file in its own media store; the original WordPress URL isn't recorded there, so this lists that store's media URL and the original filename.`);
 L();
-L(`| Episode | Spike media URL | Original filename |`);
+L(`| Episode | Raw-import media URL | Original filename |`);
 L(`|---|---|---|`);
 for (const m of episodes.filter((x) => x.info.featuredImageSrc)) {
 	const src = m.info.featuredImageSrc!;
@@ -315,3 +320,66 @@ console.log(`run: ${runSummary}`);
 for (const o of outcomes.filter((o) => o.changed)) console.log(`  ${o.action} ${o.slug}: ${o.changed!.join(", ")}`);
 console.log(`legacy_path: ${exactlyOne.length}/${pathEntries.length} held by exactly one episode, ${noEpisode.length} by none, ${several.length} by several, ${strayPaths.length} stray`);
 console.log(`report: ${reportPath}`);
+
+// ---------------------------------------------------------------------------
+// "Changes vs <older source>": both sources through the same mapping.
+
+function writeComparison(olderDb: string, label: string) {
+	const before = readSource(olderDb, legacyPaths, runAt);
+	const after = { rows, results, mediaByKey };
+	const c = compareSources(before, after);
+	const stats = (rs: (Mapped | Skip)[], raw: RawPost[]) => {
+		const eps = rs.filter((m): m is Mapped => !isSkip(m));
+		const cnt = (f: (m: Mapped) => boolean) => eps.filter(f).length;
+		const held = new Map<string, number>();
+		for (const m of eps) if (m.data.legacy_path) held.set(m.data.legacy_path, (held.get(m.data.legacy_path) ?? 0) + 1);
+		const rawStatus = (st: string) => raw.filter((r) => r.status === st).length;
+		return [
+			["Source posts (not deleted)", raw.length],
+			["… published / draft / scheduled in the source", `${rawStatus("published")} / ${rawStatus("draft")} / ${rawStatus("scheduled")}`],
+			["Imported", eps.length],
+			["Skipped", rs.length - eps.length],
+			["Numbered episodes", cnt((m) => m.info.kind === "numbered")],
+			["With transcript", cnt((m) => m.data.transcript_source === "legacy_machine")],
+			["With a featured image in the source", cnt((m) => Boolean(m.info.featuredImageSrc))],
+			["Yoast description in the source", cnt((m) => Boolean(m.info.seoDescriptionSource))],
+			["… imported as the SEO description", cnt((m) => Boolean(m.seoDescription))],
+			["With photo credit", cnt((m) => Boolean(m.data.photo_credit))],
+			["Links-list items not imported", eps.reduce((n, m) => n + m.info.linksCount, 0)],
+			["Episodes with parser issues", cnt((m) => m.info.issues.length > 0)],
+			[`Sitemap paths (${Object.keys(legacyPaths).length}) held by exactly one episode`, Object.values(legacyPaths).filter((p) => held.get(p) === 1).length],
+		] as const;
+	};
+	const sa = stats(before.results, before.rows);
+	const sb = stats(after.results, after.rows);
+	L(`## Changes vs ${label}`);
+	L();
+	L(`Both sources run through the same mapping rules (this commit's code), so these are differences in the source data only. Portable Text keys and media IDs differ between any two imports and are ignored; image references are compared by original filename.`);
+	L();
+	L(`| | ${label} | This source |`);
+	L(`|---|---:|---:|`);
+	for (let i = 0; i < sa.length; i++) L(`| ${sa[i][0]} | ${sa[i][1]} | ${sb[i][1]}${String(sa[i][1]) === String(sb[i][1]) ? "" : " ⟵"} |`);
+	L();
+	const list = (title: string, slugs: string[]) => L(`- **${title}:** ${slugs.length ? slugs.map(code).join(", ") : "none"}`);
+	const detail = (slug: string) => {
+		const m = c.mapB.get(slug) as Mapped;
+		const was = c.mapA.get(slug);
+		L(
+			`  - ${code(slug)}: now ${m.status}${m.publishedAt ? ` ${m.publishedAt.slice(0, 10)}` : ""}, ${m.data.legacy_path ? `legacy_path ${code(m.data.legacy_path)}` : "no legacy_path"}; show notes ${textLength(m.data.show_notes).toLocaleString("en-US")} chars, transcript ${textLength(m.data.transcript).toLocaleString("en-US")} chars (${m.data.transcript_source}), photo credit ${m.data.photo_credit ? "set" : "none"}, ${m.info.linksCount} links-list items${was && isSkip(was) ? `. Before: skipped (${was.reason})` : ""}`,
+		);
+	};
+	list("Added", c.added);
+	c.added.forEach(detail);
+	list("Removed", c.removed);
+	list("Skipped before, imported now", c.nowImported);
+	c.nowImported.forEach(detail);
+	list("Imported before, skipped now", c.nowSkipped);
+	L(`- **Changed (${c.changed.length}):**${c.changed.length ? "" : " none"}`);
+	for (const e of c.changed) {
+		L(`  - ${code(e.slug)}`);
+		for (const line of e.changes) L(`    - ${line.replace(/\|/g, "\\|")}`);
+	}
+	L();
+	for (const note of args["compare-note"] ?? []) L(`- ${note}`);
+	if ((args["compare-note"] ?? []).length) L();
+}
