@@ -40,6 +40,11 @@
 					"slug": "excerpt",
 					"label": "Excerpt",
 					"type": "text"
+				},
+				{
+					"slug": "legacy_path",
+					"label": "Old WordPress URL path",
+					"type": "string"
 				}
 			]
 		},
