@@ -146,7 +146,9 @@ async function preflight() {
 	const needed = [...new Set(episodes.flatMap((m) => Object.keys(m.data)))].sort();
 	const missing = needed.filter((f) => !have.has(f));
 	if (missing.length) die(`${url}: the ${COLLECTION} collection has no field(s) ${missing.join(", ")}; nothing was written. Run the schema scripts first (episodes.title: schema/2026-12-11-add-episode-title.sh).`);
-	if (!(col?.supports ?? []).includes("seo")) die(`${url}: the ${COLLECTION} collection doesn't support SEO; nothing was written.`);
+	// hasSeo is what the content API checks before storing or returning SEO;
+	// the admin's `supports` list can disagree with it (on staging it lacks "seo").
+	if (col?.hasSeo !== true) die(`${url}: the ${COLLECTION} collection has SEO turned off (hasSeo is not true); nothing was written.`);
 	console.log(`preflight: ${url} ${COLLECTION} has all ${needed.length} fields the import writes, and SEO`);
 }
 await preflight();
