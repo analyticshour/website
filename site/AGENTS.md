@@ -61,7 +61,8 @@ There is intentionally no `theme.css`, no custom font configuration, no styled l
 
 ## Schema
 
-- `posts` collection: `title`, `featured_image`, `content` (Portable Text), `excerpt` (text).
+- `posts` collection: `title`, `featured_image`, `content` (Portable Text), `excerpt` (text), `legacy_path` (string, the episode's old WordPress `/YYYY/MM/DD/slug/` path).
+- Schema changes go through dated scripts in `../schema/`, not the admin panel (see `../docs/decisions/0001-schema-changes-through-prs.md`).
 - `pages` collection: `title`, `content` (Portable Text).
 - Taxonomies: `category`, `tag`.
 - Single `primary` menu.
