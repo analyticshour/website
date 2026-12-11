@@ -17,6 +17,7 @@ export interface Episode {
   photo_credit?: string;
   transcript?: PortableTextBlock[];
   transcript_source?: string;
+  title: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
