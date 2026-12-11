@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Schema change 2026-12-11: episodes admin layout.
-#   - Field order (all nine fields, every time):
-#       title, episode_number, audio_url, show_notes, featured_image,
+#   - Field order (all nine fields, every time), as Tim set it on staging:
+#       episode_number, title, audio_url, show_notes, featured_image,
 #       photo_credit, transcript_source, legacy_path, transcript
-#   - Admin list columns: listColumns ["episode_number"] (kept in step with
-#     the episodes "admin" block in site/seed/seed.json).
+#   - Admin list columns: listColumns ["episode_number"].
+#   - Admin list Date column: dateField "publishedAt" (the default is the
+#     last-updated time, which for imported episodes is the import).
+# All three are kept in step with the episodes collection in
+# site/seed/seed.json.
 #
 # The emdash 1.7.1 CLI can't do either, so this script calls EmDash's schema
 # API through the emdash package's own client (see the API note in
 # docs/decisions/0001-schema-changes-through-prs.md):
 #   POST /_emdash/api/schema/collections/episodes/fields/reorder {fieldSlugs}
-#   PUT  /_emdash/api/schema/collections/episodes {admin}
+#   PUT  /_emdash/api/schema/collections/episodes {admin, dateField}
 # The reorder endpoint sets each listed field's position and silently ignores
 # unknown slugs, so the script always sends all nine and first checks that
 # the collection has exactly those fields. A collection update replaces the
@@ -53,8 +56,8 @@ import { customHeadersInterceptor, parseHeadersFromEnv } from "emdash/client/cf-
 
 const COLLECTION = "episodes";
 const ORDER = [
-	"title",
 	"episode_number",
+	"title",
 	"audio_url",
 	"show_notes",
 	"featured_image",
@@ -64,6 +67,7 @@ const ORDER = [
 	"transcript",
 ];
 const LIST_COLUMNS = ["episode_number"];
+const DATE_FIELD = "publishedAt";
 
 const url = process.env.LAYOUT_URL;
 const client = new EmDashClient({
@@ -85,7 +89,7 @@ async function get() {
 	if (!res.ok) fail(`GET ${COLLECTION} schema: HTTP ${res.status} ${body?.error?.code ?? ""} ${body?.error?.message ?? ""}`);
 	const col = body?.data?.item ?? body?.item;
 	const fields = [...(col.fields ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-	return { col, fields, order: fields.map((f) => f.slug), listColumns: col.admin?.listColumns ?? [] };
+	return { col, fields, order: fields.map((f) => f.slug), listColumns: col.admin?.listColumns ?? [], dateField: col.dateField ?? null };
 }
 
 function print(label, s) {
@@ -93,7 +97,7 @@ function print(label, s) {
 	for (const f of s.fields) {
 		console.log(`  ${String(f.sortOrder).padStart(2)}  ${f.slug.padEnd(18)} ${f.type.padEnd(13)} ${f.required ? "required" : "optional"}  ${f.label}`);
 	}
-	console.log(`  admin: ${JSON.stringify(s.col.admin ?? null)}`);
+	console.log(`  admin: ${JSON.stringify(s.col.admin ?? null)}  dateField: ${JSON.stringify(s.dateField)}`);
 }
 
 async function send(method, path, body) {
@@ -118,8 +122,9 @@ if (missing.length || extra.length) {
 
 const orderOk = same(before.order, ORDER);
 const columnsOk = same(before.listColumns, LIST_COLUMNS);
-if (orderOk && columnsOk) {
-	console.log("== field order and list columns already match; skipping ==");
+const dateOk = before.dateField === DATE_FIELD;
+if (orderOk && columnsOk && dateOk) {
+	console.log("== field order, list columns and date field already match; skipping ==");
 	console.log("== done: nothing to change ==");
 	process.exit(0);
 }
@@ -133,10 +138,15 @@ if (!columnsOk) {
 	console.log(`== setting admin: ${JSON.stringify(admin)} ==`);
 	await send("PUT", `/schema/collections/${COLLECTION}`, { admin });
 }
+if (!dateOk) {
+	console.log(`== setting dateField: ${DATE_FIELD} ==`);
+	await send("PUT", `/schema/collections/${COLLECTION}`, { dateField: DATE_FIELD });
+}
 
 const after = await get();
 if (!same(after.order, ORDER)) fail(`reorder succeeded but the order is ${after.order.join(", ")}`);
 if (!same(after.listColumns, LIST_COLUMNS)) fail(`update succeeded but listColumns is ${JSON.stringify(after.listColumns)}`);
+if (after.dateField !== DATE_FIELD) fail(`update succeeded but dateField is ${JSON.stringify(after.dateField)}`);
 print("after", after);
 console.log("== done: schema changed ==");
 JS

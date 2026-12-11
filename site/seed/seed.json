@@ -74,17 +74,18 @@
 			"admin": {
 				"listColumns": ["episode_number"]
 			},
+			"dateField": "publishedAt",
 			"fields": [
+				{
+					"slug": "episode_number",
+					"label": "Episode number",
+					"type": "number"
+				},
 				{
 					"slug": "title",
 					"label": "Title",
 					"type": "string",
 					"required": true
-				},
-				{
-					"slug": "episode_number",
-					"label": "Episode number",
-					"type": "number"
 				},
 				{
 					"slug": "audio_url",
