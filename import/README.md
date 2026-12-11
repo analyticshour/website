@@ -68,7 +68,7 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 |---|---|
 | slug | WordPress slug |
 | title | WordPress title. "#NNN: ", "Episode #NNN: " and "#NNN - " are stripped from numbered episodes. Bonus and rebroadcast titles are kept as they are (decision of Dec 11) |
-| status | Published stays published, with its WordPress publish date. Drafts stay drafts. Scheduled posts are scheduled for their time; one whose time has passed is published at that time, because EmDash only schedules future times (decision of Dec 11) |
+| status | Published stays published, with its WordPress publish date. Publish and schedule times are set to 01:05 America/New_York on the WordPress local date (WordPress used a fixed UTC−4), so the admin list's Date column shows the episode date in US Eastern, Central and Mountain time and the URL's UTC date doesn't change (decision of Dec 11). Drafts stay drafts. Scheduled posts are scheduled for their time; one whose time has passed is published at that time, because EmDash only schedules future times (decision of Dec 11) |
 | skipped | Drafts with under 1,000 characters of body text. Each is listed in the report (decision of Dec 11) |
 | legacy_path | From `data/legacy-paths.json` (322 paths from the live sitemap). Never computed from the date. Posts not in the sitemap get none |
 | episode_number | From the title's #NNN. Empty for bonus episodes and for rebroadcasts, whose title carries the original's number (decision of Dec 11) |

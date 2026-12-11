@@ -84,6 +84,33 @@ function withUniqueKeys(blocks: PTBlock[]): PTBlock[] {
 	});
 }
 
+/** WordPress's fixed UTC offset (Settings → General: UTC-4, no time zone name). */
+export const WP_UTC_OFFSET_HOURS = -4;
+const EPISODE_TIME = { hour: 1, minute: 5, zone: "America/New_York" };
+
+/** The WordPress local date of a UTC timestamp, "YYYY-MM-DD". */
+export function wpLocalDate(iso: string): string {
+	return new Date(Date.parse(iso) + WP_UTC_OFFSET_HOURS * 3600e3).toISOString().slice(0, 10);
+}
+
+/** 01:05 America/New_York on the WordPress local date of `iso`, as UTC ISO. */
+export function episodeTime(iso: string | null): string | null {
+	if (!iso) return iso;
+	const day = wpLocalDate(iso);
+	const fmt = new Intl.DateTimeFormat("en-CA", {
+		timeZone: EPISODE_TIME.zone, hourCycle: "h23",
+		year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+	});
+	const want = `${day}, ${String(EPISODE_TIME.hour).padStart(2, "0")}:${String(EPISODE_TIME.minute).padStart(2, "0")}`;
+	// New York is UTC-4 or UTC-5. 01:05 is never skipped by DST; on the
+	// fall-back day it happens twice, and the first (EDT) is used.
+	for (const offset of [4, 5]) {
+		const t = Date.parse(`${day}T00:00:00Z`) + ((EPISODE_TIME.hour + offset) * 60 + EPISODE_TIME.minute) * 60e3;
+		if (fmt.format(t) === want) return new Date(t).toISOString();
+	}
+	throw new Error(`no 01:05 ${EPISODE_TIME.zone} on ${day}`);
+}
+
 export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: number = Date.now()): Mapped | Skip {
 	const body = parseBody(p.content);
 	const status = p.status as Mapped["status"];
@@ -117,6 +144,14 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 		scheduledAt = null;
 		issues.push(`scheduled for ${p.scheduled_at}, which has passed: published at that time`);
 	}
+
+	// Episode time: 01:05 New York time on the WordPress local date (decision
+	// of Dec 11). The admin shows publishedAt in the viewer's time zone: this
+	// reads as the WordPress date in Eastern, Central and Mountain time (in
+	// Pacific it is 22:05 the day before). Its UTC date, which the
+	// /{year}/{month}/{day}/ URL uses, is still the WordPress date.
+	publishedAt = episodeTime(publishedAt);
+	scheduledAt = episodeTime(scheduledAt);
 
 	// Title and number.
 	const num = NUMBERED_RE.exec(p.title);

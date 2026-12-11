@@ -42,9 +42,10 @@ Field changes still go through scripts.
 
 ## Settings the API can change (scripted)
 
-Field order and the admin list columns (`admin.listColumns`) are not in the
-CLI either, but EmDash's schema API can change them on an existing
-collection, so they go through scripts like field changes, not the admin:
+Field order, the admin list columns (`admin.listColumns`) and the list's
+Date column (`dateField`) are not in the CLI either, but EmDash's schema
+API can change them on an existing collection, so they go through scripts
+like field changes, not the admin:
 
 - Field order: `POST /_emdash/api/schema/collections/{slug}/fields/reorder`
   with `{"fieldSlugs": [...]}`. Always send every field: unknown slugs are
@@ -52,6 +53,8 @@ collection, so they go through scripts like field changes, not the admin:
 - List columns: `PUT /_emdash/api/schema/collections/{slug}` with
   `{"admin": {...}}`. This replaces the whole `admin` object, so merge into
   the current one.
+- Date column: `PUT /_emdash/api/schema/collections/{slug}` with
+  `{"dateField": "publishedAt"}` (or a datetime field's slug).
 
 Scripts call the API through the `emdash` package's own client (token from
 `EMDASH_TOKEN`, headers from `EMDASH_HEADERS`), as
