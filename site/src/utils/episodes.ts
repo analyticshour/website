@@ -8,7 +8,12 @@ export type EpisodeData = {
 	episode_number?: number | null;
 	legacy_path?: string | null;
 	publishedAt?: Date | null;
+	audio_url?: string | null;
 	show_notes?: PortableTextBlock[] | null;
+	featured_image?: { id?: string; src?: string; alt?: string } | null;
+	photo_credit?: string | null;
+	transcript?: PortableTextBlock[] | null;
+	seo?: { description?: string | null } | null;
 };
 
 type Episode = NonNullable<Awaited<ReturnType<typeof getEmDashEntry<"episodes">>>["entry"]>;
@@ -36,6 +41,21 @@ export function episodeUrl(ep: EpisodeData): string | null {
 /** "#308: Title" for numbered episodes; bonus and rebroadcast titles as they are. */
 export function episodeTitle(ep: EpisodeData): string {
 	return typeof ep.episode_number === "number" ? `#${ep.episode_number}: ${ep.title}` : ep.title;
+}
+
+/**
+ * Episode dates, in UTC: episodes are stored at 01:05 New York time on their
+ * air date, so the UTC date is the air date (and the URL's date).
+ */
+export function formatEpisodeDate(d: Date | null | undefined, month: "long" | "short" = "long"): string | null {
+	if (!d) return null;
+	return d.toLocaleDateString("en-US", { year: "numeric", month, day: "numeric", timeZone: "UTC" });
+}
+
+/** The SEO description if set, else the start of the show notes. Never the site tagline. */
+export function episodeDescription(ep: EpisodeData): string | null {
+	const seo = ep.seo?.description?.trim();
+	return seo || showNotesSnippet(ep);
 }
 
 /** Plain-text show notes, cut at a word boundary to about `max` characters. */

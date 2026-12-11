@@ -1,0 +1,98 @@
+---
+// Navy site footer. Listen links and pages that don't exist yet link to "#".
+const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
+const show = [
+	{ label: "Episodes", href: "/" },
+	{ label: "Last Calls", href: "#" },
+	{ label: "Propose a topic", href: "#" },
+	{ label: "About", href: "#" },
+	{ label: "Privacy policy", href: "#" },
+];
+---
+
+<footer class="site-footer">
+	<div class="container inner">
+		<div class="about">
+			<img src="/brand/aph-logo-reverse.svg" alt="Analytics Power Hour" width="104" height="40" loading="lazy" />
+			<p>
+				Attend any conference for any topic and you will hear people saying after that the best and most
+				informative discussions happened in the bar after the show.
+			</p>
+		</div>
+		<nav class="cols" aria-label="Footer">
+			<div class="col">
+				<h2>Listen</h2>
+				{listen.map((label) => <a href="#">{label}</a>)}
+			</div>
+			<div class="col">
+				<h2>Show</h2>
+				{show.map((item) => <a href={item.href}>{item.label}</a>)}
+			</div>
+		</nav>
+	</div>
+</footer>
+
+<style>
+	.site-footer {
+		background: var(--navy);
+		color: var(--on-navy);
+	}
+	.inner {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 40px;
+		justify-content: space-between;
+		padding-top: 56px;
+		padding-bottom: 56px;
+	}
+	.about {
+		flex: 1 1 320px;
+		max-width: 460px;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+	}
+	.about img {
+		height: 40px;
+		width: auto;
+		align-self: flex-start;
+	}
+	.about p {
+		margin: 0;
+		font-size: 15px;
+		line-height: 1.6;
+	}
+	.cols {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 48px;
+		font-size: 15px;
+	}
+	.col {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.col h2 {
+		margin: 0 0 6px;
+		font-family: var(--body);
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--aqua);
+	}
+	.col a {
+		color: var(--on-navy);
+		text-decoration: none;
+		min-height: 36px;
+		display: flex;
+		align-items: center;
+	}
+	.col a:hover {
+		color: var(--aqua);
+	}
+	@media (max-width: 600px) {
+		.col a {
+			min-height: 44px;
+		}
+	}
+</style>

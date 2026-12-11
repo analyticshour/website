@@ -1,0 +1,212 @@
+---
+// Episode audio player card: play/pause, seek, speed, download. Duration
+// isn't stored yet, so only the elapsed time shows. Without JavaScript the
+// browser's own player is shown instead.
+interface Props {
+	src: string;
+	title: string;
+}
+const { src, title } = Astro.props;
+---
+
+<div class="player" data-player>
+	<audio preload="none" src={src}></audio>
+	<button type="button" class="toggle" aria-label={`Play episode: ${title}`} data-play-label={`Play episode: ${title}`} data-pause-label={`Pause episode: ${title}`}>
+		<svg class="i-play" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+			<path d="M5 2.5v13l10.5-6.5z" fill="currentColor"></path>
+		</svg>
+		<svg class="i-pause" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+			<rect x="3" y="2" width="4" height="14" rx="1" fill="currentColor"></rect>
+			<rect x="11" y="2" width="4" height="14" rx="1" fill="currentColor"></rect>
+		</svg>
+	</button>
+	<div class="track">
+		<input type="range" class="seek" min="0" max="1000" step="1" value="0" aria-label="Seek" aria-valuetext="0:00" />
+		<div class="times"><span class="elapsed">0:00</span></div>
+	</div>
+	<div class="extras">
+		<button type="button" class="speed" aria-label="Playback speed: 1×">1×</button>
+		<a class="download" href={src} download>Download</a>
+	</div>
+	<noscript>
+		<audio controls preload="none" src={src}></audio>
+		<style>
+			.player .toggle,
+			.player .track,
+			.player .speed {
+				display: none;
+			}
+		</style>
+	</noscript>
+</div>
+
+<script>
+	const fmt = (s: number) => {
+		if (!Number.isFinite(s) || s < 0) s = 0;
+		const h = Math.floor(s / 3600);
+		const m = Math.floor((s % 3600) / 60);
+		const sec = Math.floor(s % 60);
+		const mm = h ? String(m).padStart(2, "0") : String(m);
+		return `${h ? `${h}:` : ""}${mm}:${String(sec).padStart(2, "0")}`;
+	};
+	const SPEEDS = [1, 1.25, 1.5, 2];
+	for (const root of document.querySelectorAll<HTMLElement>("[data-player]")) {
+		const audio = root.querySelector("audio")!;
+		const toggle = root.querySelector<HTMLButtonElement>(".toggle")!;
+		const seek = root.querySelector<HTMLInputElement>(".seek")!;
+		const elapsed = root.querySelector<HTMLElement>(".elapsed")!;
+		const speed = root.querySelector<HTMLButtonElement>(".speed")!;
+		let seeking = false;
+		const paint = () => {
+			const pct = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0;
+			seek.style.setProperty("--pct", `${pct}%`);
+		};
+		const sync = () => {
+			const playing = !audio.paused;
+			root.classList.toggle("playing", playing);
+			toggle.setAttribute("aria-label", (playing ? toggle.dataset.pauseLabel : toggle.dataset.playLabel) ?? "");
+		};
+		toggle.addEventListener("click", () => (audio.paused ? void audio.play() : audio.pause()));
+		audio.addEventListener("play", sync);
+		audio.addEventListener("pause", sync);
+		audio.addEventListener("ended", sync);
+		audio.addEventListener("timeupdate", () => {
+			if (seeking) return;
+			elapsed.textContent = fmt(audio.currentTime);
+			seek.setAttribute("aria-valuetext", fmt(audio.currentTime));
+			if (audio.duration) seek.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+			paint();
+		});
+		seek.addEventListener("input", () => {
+			seeking = true;
+			const t = audio.duration ? (Number(seek.value) / 1000) * audio.duration : 0;
+			elapsed.textContent = fmt(t);
+			seek.setAttribute("aria-valuetext", fmt(t));
+			seek.style.setProperty("--pct", `${Number(seek.value) / 10}%`);
+		});
+		seek.addEventListener("change", () => {
+			seeking = false;
+			const apply = () => {
+				if (audio.duration) audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
+			};
+			if (audio.readyState >= 1) apply();
+			else {
+				audio.addEventListener("loadedmetadata", apply, { once: true });
+				audio.load();
+			}
+		});
+		speed.addEventListener("click", () => {
+			const next = SPEEDS[(SPEEDS.indexOf(audio.playbackRate) + 1) % SPEEDS.length];
+			audio.playbackRate = next;
+			speed.textContent = `${next}×`;
+			speed.setAttribute("aria-label", `Playback speed: ${next}×`);
+		});
+	}
+</script>
+
+<style>
+	.player {
+		background: var(--card);
+		border-radius: var(--radius-card);
+		padding: 18px 20px;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px;
+		box-shadow: var(--shadow-card);
+	}
+	.toggle {
+		width: 56px;
+		height: 56px;
+		flex: 0 0 56px;
+		border-radius: 50%;
+		border: 0;
+		background: var(--navy);
+		color: var(--aqua);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		cursor: pointer;
+	}
+	.toggle .i-pause,
+	.playing .toggle .i-play {
+		display: none;
+	}
+	.playing .toggle .i-pause {
+		display: block;
+	}
+	.track {
+		flex: 1 1 220px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.seek {
+		--pct: 0%;
+		width: 100%;
+		height: 28px;
+		margin: 0;
+		background: transparent;
+		appearance: none;
+		-webkit-appearance: none;
+		cursor: pointer;
+	}
+	.seek::-webkit-slider-runnable-track {
+		height: 6px;
+		border-radius: 3px;
+		background: linear-gradient(to right, var(--aqua) var(--pct), var(--line-soft) var(--pct));
+	}
+	.seek::-moz-range-track {
+		height: 6px;
+		border-radius: 3px;
+		background: linear-gradient(to right, var(--aqua) var(--pct), var(--line-soft) var(--pct));
+	}
+	.seek::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		width: 16px;
+		height: 16px;
+		margin-top: -5px;
+		border-radius: 50%;
+		background: var(--navy);
+		border: 2px solid #fff;
+	}
+	.seek::-moz-range-thumb {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: var(--navy);
+		border: 2px solid #fff;
+	}
+	.times {
+		display: flex;
+		justify-content: space-between;
+		font-size: 13px;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.extras {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.speed,
+	.download {
+		height: 44px;
+		min-width: 44px;
+		padding: 0 14px;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: #fff;
+		font: 600 14px var(--body);
+		color: var(--text);
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		text-decoration: none;
+	}
+	.player noscript audio {
+		width: 100%;
+	}
+</style>
