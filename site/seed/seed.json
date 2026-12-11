@@ -69,7 +69,8 @@
 			"slug": "episodes",
 			"label": "Episodes",
 			"labelSingular": "Episode",
-			"supports": ["drafts", "revisions"],
+			"urlPattern": "/{year}/{month}/{day}/{slug}/",
+			"supports": ["drafts", "revisions", "preview", "search", "seo"],
 			"fields": [
 				{
 					"slug": "legacy_path",

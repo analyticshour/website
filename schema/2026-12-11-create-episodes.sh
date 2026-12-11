@@ -37,7 +37,9 @@ COLLECTION_LABEL_SINGULAR="Episode"
 # (preview, search, seo beyond the default drafts, revisions) and urlPattern
 # ("/{year}/{month}/{day}/{slug}/" for episodes created on the new site).
 # labelSingular is set on create only: there is no CLI command to change it
-# on an existing collection.
+# on an existing collection. seed.json holds the full definition; on an
+# existing database, set these in the admin's Content Types screen per the
+# exception in docs/decisions/0001-schema-changes-through-prs.md.
 
 # slug|type|label  ("string" is single-line; "text" would be a multi-line textarea)
 FIELDS=(
