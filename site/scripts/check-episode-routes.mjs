@@ -1,0 +1,91 @@
+// Check the episode route against a running local site with imported episodes.
+//
+//   node scripts/check-episode-routes.mjs [--url http://localhost:4321] [--allow-missing slug,...]
+//
+// 1. Every path in ../import/data/legacy-paths.json (the old sitemap) returns
+//    200 and is the right episode: its <link rel="canonical"> is that same
+//    path (an episode's canonical is its legacy_path, and each legacy_path
+//    belongs to one episode) and its <h1> isn't empty.
+// 2. #312, which has no legacy_path, is served at its urlPattern URL and not
+//    at a wrong date.
+// 3. An unknown dated path returns 404.
+// Exits 1 if any check fails, except sitemap paths for slugs passed with
+// --allow-missing (episodes known not to be imported), which must 404.
+
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+
+const { values: args } = parseArgs({
+	options: {
+		url: { type: "string", default: "http://localhost:4321" },
+		"allow-missing": { type: "string", default: "" },
+	},
+});
+const base = args.url.replace(/\/$/, "");
+const allowMissing = new Set(args["allow-missing"].split(",").filter(Boolean));
+const legacy = JSON.parse(readFileSync(new URL("../../import/data/legacy-paths.json", import.meta.url), "utf8"));
+
+const pick = (html, re) => (html.match(re) ?? [])[1] ?? null;
+const decode = (s) => s?.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+
+async function get(path) {
+	const res = await fetch(base + path, { redirect: "manual" });
+	const html = await res.text();
+	return {
+		status: res.status,
+		canonical: pick(html, /<link rel="canonical" href="([^"]*)"/),
+		title: decode(pick(html, /<title>([^<]*)<\/title>/)),
+		h1: decode(pick(html, /<h1[^>]*>([^<]*)<\/h1>/)),
+	};
+}
+
+const failures = [];
+const expectedMissing = [];
+let ok = 0;
+
+// 1. Every sitemap path, a few at a time.
+const entries = Object.entries(legacy);
+for (let i = 0; i < entries.length; i += 8) {
+	await Promise.all(
+		entries.slice(i, i + 8).map(async ([slug, path]) => {
+			const r = await get(path);
+			if (allowMissing.has(slug)) {
+				if (r.status === 404) expectedMissing.push(`${path} (${slug})`);
+				else failures.push(`${path}: expected 404 for a slug not imported, got ${r.status}`);
+				return;
+			}
+			if (r.status !== 200) return failures.push(`${path}: HTTP ${r.status}`);
+			if (r.canonical !== base + path) return failures.push(`${path}: canonical is ${r.canonical}`);
+			if (!r.h1?.trim()) return failures.push(`${path}: empty <h1>`);
+			ok++;
+		}),
+	);
+}
+
+// 2. #312 (no legacy_path) at its urlPattern date, and not at another date.
+const p312 = "/2026/12/08/312-sparse-data-doesnt-mean-sparse-value/";
+const r312 = await get(p312);
+if (r312.status !== 200 || r312.canonical !== base + p312 || !r312.h1?.startsWith("#312:")) {
+	failures.push(`${p312}: HTTP ${r312.status}, canonical ${r312.canonical}, h1 ${r312.h1}`);
+}
+const wrong312 = await get("/2026/12/09/312-sparse-data-doesnt-mean-sparse-value/");
+if (wrong312.status !== 404) failures.push(`#312 at a wrong date: expected 404, got ${wrong312.status}`);
+
+// An imported episode is not served at a date-derived URL other than its legacy_path.
+const wrong308 = await get("/2026/10/12/308-ai-changes-everything-analytical-fundamentals-still-apply/");
+if (wrong308.status !== 404) failures.push(`#308 at a wrong date: expected 404, got ${wrong308.status}`);
+
+// 3. Unknown path.
+const unknown = await get("/2019/01/01/no-such-episode/");
+if (unknown.status !== 404) failures.push(`unknown path: expected 404, got ${unknown.status}`);
+
+console.log(`sitemap paths: ${entries.length}; 200 with the right episode: ${ok}; expected missing (404): ${expectedMissing.length}`);
+for (const m of expectedMissing) console.log(`  not imported, 404 as expected: ${m}`);
+console.log(`#312 at its urlPattern URL: HTTP ${r312.status}, h1 "${r312.h1}"; at a wrong date: HTTP ${wrong312.status}`);
+console.log(`#308 at a wrong date: HTTP ${wrong308.status}; unknown path: HTTP ${unknown.status}`);
+if (failures.length) {
+	console.log(`\nFAILED (${failures.length}):`);
+	for (const f of failures) console.log(`  ${f}`);
+	process.exit(1);
+}
+console.log("all checks passed");
