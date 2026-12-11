@@ -2,7 +2,7 @@
 // entry of the clean `episodes` collection. Pure: no I/O. The rules are the
 // content model's (issue #12) plus the decisions recorded in import/README.md.
 
-import { parseEpisode, blockText, audioUrl, type PTBlock } from "./wp-episode.ts";
+import { parseEpisode, blockText, audioUrl, isPhotoCredit, type PTBlock } from "./wp-episode.ts";
 import { expandHtmlBlocks } from "./html-blocks.ts";
 
 export type RawPost = {
@@ -150,14 +150,30 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 	if (expanded.converted)
 		issues.push(`${expanded.converted} raw HTML block(s) in the source (page-builder markup the WordPress importer didn't convert): converted with its htmlToPortableText before parsing`);
 
+	// A photo credit placed as the last line(s) of the transcript (#159, #160)
+	// is not transcript: take it out, and use it when the show notes have none.
+	const transcriptBlocks = [...ep.transcript];
+	const trailingCredit: PTBlock[] = [];
+	while (transcriptBlocks.length && isPhotoCredit(transcriptBlocks[transcriptBlocks.length - 1])) {
+		trailingCredit.unshift(transcriptBlocks.pop()!);
+	}
+	const creditBlocks = ep.photoCredit.length ? ep.photoCredit : trailingCredit;
+	if (trailingCredit.length) {
+		issues.push(
+			ep.photoCredit.length
+				? `photo credit at the end of the transcript removed (the show notes have one)`
+				: `photo credit at the end of the transcript moved to photo_credit`,
+		);
+	}
+
 	// Photo credit.
 	let photoCredit: string | undefined;
 	const published = publishedAt ?? scheduledAt ?? "";
 	if (published && published.slice(0, 10) < TIM_PHOTO_CREDIT_BEFORE) {
 		photoCredit = "Tim Wilson";
-	} else if (ep.photoCredit.length) {
-		photoCredit = ep.photoCredit.map((b) => blockText(b).trim()).filter(Boolean).join(" ");
-		if (ep.photoCredit.length > 1) issues.push(`${ep.photoCredit.length} photo-credit lines joined`);
+	} else if (creditBlocks.length) {
+		photoCredit = creditBlocks.map((b) => blockText(b).trim()).filter(Boolean).join(" ");
+		if (creditBlocks.length > 1) issues.push(`${creditBlocks.length} photo-credit lines joined`);
 	}
 
 	// Transcript.
@@ -167,7 +183,7 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 	} else if (ep.transcriptTitle !== "Episode Transcript") {
 		issues.push(`transcript toggle titled "${ep.transcriptTitle}", not "Episode Transcript": left out`);
 	} else {
-		transcript = ep.transcript;
+		transcript = transcriptBlocks;
 		if (transcript.length === 0) issues.push("transcript toggle is empty");
 	}
 

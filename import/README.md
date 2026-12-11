@@ -74,7 +74,7 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 | episode_number | From the title's #NNN. Empty for bonus episodes and for rebroadcasts, whose title carries the original's number (decision of Dec 11) |
 | audio_url | First line of the WordPress `enclosure`, with any `media.blubrry.com/<show>/` prefix removed (none in the Nov 30 or Dec 11 data) |
 | show_notes | Show-notes column before the first links list, with any notes after it appended. Left out: the links lists with their headings (links collection, later), the photo credit and inline images (media, later). A list counts as a links list when any item has a link and either most items do or it sits right under a heading-like line; other lists (prose like "a simple couple of questions:" followed by a numbered list) stay in the notes. A post can have several links lists |
-| photo_credit | "Tim Wilson" for anything published before #151 (2020-10-06), by date (decision of Dec 11). Otherwise the post's photo-credit line(s) |
+| photo_credit | "Tim Wilson" for anything published before #151 (2020-10-06), by date (decision of Dec 11). Otherwise the post's photo-credit line(s); if the show notes have none, a credit placed as the last line(s) of the transcript (#159, #160), which is then taken out of the transcript |
 | transcript | Contents of the "Episode Transcript" toggle; empty when there is no toggle |
 | transcript_source | `legacy_machine` when there is a transcript, otherwise `none` |
 | SEO description | Yoast's `seo_description` as-is when it is 200 characters or fewer. Longer values are mostly episode blurbs, so they're left out (empty SEO description) and listed in the report; nothing is truncated (decision of Dec 11, revised) |

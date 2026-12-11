@@ -71,6 +71,9 @@
 			"labelSingular": "Episode",
 			"urlPattern": "/{year}/{month}/{day}/{slug}/",
 			"supports": ["drafts", "revisions", "preview", "search", "seo"],
+			"admin": {
+				"listColumns": ["episode_number"]
+			},
 			"fields": [
 				{
 					"slug": "title",
