@@ -1,6 +1,6 @@
-// Copied unchanged (below this header) from the spike/import branch,
-// spike/src/lib/wp-episode.ts at 3708a37. Keep the two in step until the
-// spike is retired.
+// Copied from the spike/import branch, spike/src/lib/wp-episode.ts at
+// 3708a37. Changed since: splitNotes() picks links lists by their links
+// rather than taking the first list (see import/README.md).
 
 // Parses WordPress/WPBakery episode bodies that were imported into EmDash as
 // Portable Text with the shortcodes left in as plain text.
@@ -163,11 +163,11 @@ export function tokenize(body: PTBlock[] | null | undefined): Token[] {
 export type Episode = {
 	/** Show-notes blocks before the links list. */
 	notes: PTBlock[];
-	/** Heading just before the links list (h1-h6, or a line ending in ":"). */
+	/** Heading just before the first links list (h1-h6, or a line ending in ":"). */
 	linksHeading: PTBlock | null;
-	/** The first run of list items in the show notes. */
+	/** Every links list in the show notes, with the headings of all but the first. */
 	links: PTBlock[];
-	/** Show-notes blocks after the links list, other than the photo credit. */
+	/** Show-notes blocks after the first links list that aren't links or the photo credit. */
 	notesAfterLinks: PTBlock[];
 	photoCredit: PTBlock[];
 	/** Title attribute of [vc_toggle], or null if there is no toggle. */
@@ -194,33 +194,81 @@ export function isPhotoCredit(b: PTBlock): boolean {
 	return t.length < 200 && PHOTO_CREDIT_RE.test(t);
 }
 
+const hasLink = (b: PTBlock) => ((b.markDefs as { _type?: string }[] | undefined) ?? []).some((m) => m._type === "link");
+
+/**
+ * Index of the heading for a list starting at `i`: the nearest heading-like
+ * block before it (images in between are skipped, as images between a links
+ * heading and its list belong to the links section), extended upward over
+ * heading-like blocks directly above it (an h2 plus an intro line ending in
+ * ":"). Returns -1 if there is none. Never looks at or above `floor`'s left.
+ */
+function headingBefore(blocks: PTBlock[], i: number, floor: number): number {
+	let h = i - 1;
+	while (h >= floor && blocks[h]._type === "image") h--;
+	if (h < floor || !isHeadingLike(blocks[h])) return -1;
+	while (h - 1 >= floor && isHeadingLike(blocks[h - 1])) h--;
+	return h;
+}
+
+/**
+ * Split the show-notes column into notes, links and photo credit.
+ *
+ * A run of list items is a links list when at least one item carries a link
+ * and either most items do or it sits right under a heading-like line.
+ * Lists without links (or only a stray one) are prose and stay in the notes:
+ * older posts often have one ("It seems like a simple couple of questions:"
+ * followed by a numbered list) before the real links list. A post can have
+ * several links lists, each under its own heading ("References Made in the
+ * Show", "Other References in the Episode" ...); all of them are links.
+ *
+ * notes = everything before the first links list (and its heading);
+ * notesAfterLinks = everything after it that isn't another links list, its
+ * heading, or the photo credit.
+ */
 function splitNotes(blocks: PTBlock[]): Pick<Episode, "notes" | "linksHeading" | "links" | "notesAfterLinks" | "photoCredit"> {
-	const first = blocks.findIndex(isList);
-	let before = first === -1 ? blocks : blocks.slice(0, first);
-	let links: PTBlock[] = [];
-	let after: PTBlock[] = [];
-	let linksHeading: PTBlock | null = null;
-	if (first !== -1) {
-		let end = first;
-		while (end < blocks.length && isList(blocks[end])) end++;
-		links = blocks.slice(first, end);
-		after = blocks.slice(end);
-		// Heading = nearest block before the list, skipping images; images
-		// between the heading and the list stay with the links section.
-		let h = before.length - 1;
-		while (h >= 0 && before[h]._type === "image") h--;
-		if (h >= 0 && isHeadingLike(before[h])) {
-			linksHeading = before[h];
-			links = [...before.slice(h + 1), ...links];
-			before = before.slice(0, h);
+	// Runs of list items: [start, end).
+	const runs: [number, number][] = [];
+	for (let i = 0; i < blocks.length; ) {
+		if (!isList(blocks[i])) {
+			i++;
+			continue;
 		}
+		let j = i;
+		while (j < blocks.length && isList(blocks[j])) j++;
+		runs.push([i, j]);
+		i = j;
 	}
-	// The photo credit sits after the links list (or anywhere, if there is no list).
-	const pool = first === -1 ? before : after;
+	// Mark the links-list runs plus their headings (and images between them).
+	const inLinks = new Set<number>();
+	let firstStart = -1;
+	let linksHeading: PTBlock | null = null;
+	let floor = 0;
+	for (const [start, end] of runs) {
+		const items = blocks.slice(start, end);
+		const linked = items.filter(hasLink).length;
+		const h = headingBefore(blocks, start, floor);
+		const isLinks = linked > 0 && (linked * 2 > items.length || h !== -1);
+		floor = end;
+		if (!isLinks) continue;
+		const from = h === -1 ? start : h;
+		if (firstStart === -1) {
+			firstStart = from;
+			if (h !== -1) linksHeading = blocks[h];
+		}
+		// Heading(s), images and the list itself; the first list's top heading
+		// is reported separately as linksHeading.
+		for (let k = from; k < end; k++) if (blocks[k] !== linksHeading) inLinks.add(k);
+	}
+	const links = blocks.filter((_, k) => inLinks.has(k));
+	const before = firstStart === -1 ? blocks : blocks.slice(0, firstStart);
+	const after = firstStart === -1 ? [] : blocks.filter((b, k) => k > firstStart && !inLinks.has(k) && b !== linksHeading);
+	// The photo credit sits after the links list (or anywhere, if there is none).
+	const pool = firstStart === -1 ? before : after;
 	const photoCredit = pool.filter(isPhotoCredit);
 	const keep = (bs: PTBlock[]) => bs.filter((b) => !photoCredit.includes(b));
 	return {
-		notes: first === -1 ? keep(before) : before,
+		notes: firstStart === -1 ? keep(before) : before,
 		linksHeading,
 		links,
 		notesAfterLinks: keep(after),

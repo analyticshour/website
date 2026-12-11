@@ -47,7 +47,7 @@ Each episode is looked up by slug. If it's missing, the transform creates it. If
 
 ## Mapping rules
 
-Source: `ec_posts` in the raw import, one row per WordPress post. The body is parsed by `lib/wp-episode.ts`, copied from the spike (see `spike/reports/episode-scan.md` on the `spike/import` branch for the quirks it handles).
+Source: `ec_posts` in the raw import, one row per WordPress post. The body is parsed by `lib/wp-episode.ts`, copied from the spike and changed in how it finds links lists (see `spike/reports/episode-scan.md` on the `spike/import` branch for the quirks it handles).
 
 | Target | Rule |
 |---|---|
@@ -58,11 +58,11 @@ Source: `ec_posts` in the raw import, one row per WordPress post. The body is pa
 | legacy_path | From `data/legacy-paths.json` (322 paths from the live sitemap). Never computed from the date. Posts not in the sitemap get none |
 | episode_number | From the title's #NNN. Empty for bonus episodes and for rebroadcasts, whose title carries the original's number (decision of Dec 11) |
 | audio_url | First line of the WordPress `enclosure`, with any `media.blubrry.com/<show>/` prefix removed (none in the Nov 30 data) |
-| show_notes | Show-notes column before the links list, with any notes after the list appended. The links heading and list (links collection, later), the photo credit and inline images (media, later) are left out |
+| show_notes | Show-notes column before the first links list, with any notes after it appended. Left out: the links lists with their headings (links collection, later), the photo credit and inline images (media, later). A list counts as a links list when any item has a link and either most items do or it sits right under a heading-like line; other lists (prose like "a simple couple of questions:" followed by a numbered list) stay in the notes. A post can have several links lists |
 | photo_credit | "Tim Wilson" for anything published before #151 (2020-10-06), by date (decision of Dec 11). Otherwise the post's photo-credit line(s) |
 | transcript | Contents of the "Episode Transcript" toggle; empty when there is no toggle |
 | transcript_source | `legacy_machine` when there is a transcript, otherwise `none` |
-| SEO description | Yoast's `seo_description`, cut after the last whole sentence within EmDash's 500-character limit (decision of Dec 11) |
+| SEO description | Yoast's `seo_description` as-is when it is 200 characters or fewer. Longer values are mostly episode blurbs, so they're left out (empty SEO description) and listed in the report; nothing is truncated (decision of Dec 11, revised) |
 | SEO title | Not set: the raw import has no Yoast title |
 | featured_image | Not set (media upload is out of scope). The report lists each source image |
 

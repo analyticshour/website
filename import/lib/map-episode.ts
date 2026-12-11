@@ -39,7 +39,8 @@ export type Mapped = {
 		kind: "numbered" | "bonus" | "rebroadcast" | "other";
 		featuredImageSrc: string | null;
 		linksCount: number;
-		seoDescriptionSourceLength: number;
+		/** Yoast seo_description as found, trimmed ("" if none). */
+		seoDescriptionSource: string;
 		issues: string[];
 	};
 };
@@ -50,7 +51,8 @@ export type Skip = { slug: string; title: string; status: string; reason: string
 export const MIN_DRAFT_BODY_CHARS = 1000;
 /** Before #151 (published 2020-10-06) photos were Tim's (decision of Dec 11: by date). */
 export const TIM_PHOTO_CREDIT_BEFORE = "2020-10-06";
-export const SEO_DESCRIPTION_MAX = 500; // EmDash's limit
+/** Yoast values longer than this are episode blurbs, not meta descriptions: left out (decision of Dec 11). */
+export const SEO_DESCRIPTION_MAX = 200;
 
 // "#308: X", "Episode #139: X" and "#195 - X". Rebroadcasts ("#110 (Rebroadcast): X") don't match.
 const NUMBERED_RE = /^(?:Episode\s+)?#(\d+)\s*(?::|\s-|\s–)\s*/;
@@ -66,22 +68,6 @@ export function parseBody(content: string | null): PTBlock[] {
 
 export function bodyTextLength(body: PTBlock[]): number {
 	return body.map(blockText).join("\n").trim().length;
-}
-
-/** Whole sentences up to `max` characters; a word cut plus "…" if the first sentence is longer. */
-export function cutAtSentence(text: string, max: number): string {
-	const t = text.replace(/\s+/g, " ").trim();
-	if (t.length <= max) return t;
-	const sentences = t.match(/[^.!?…]+(?:[.!?…]+["'”’)]*|$)\s*/g) ?? [t];
-	let out = "";
-	for (const s of sentences) {
-		if ((out + s).trim().length > max) break;
-		out += s;
-	}
-	out = out.trim();
-	if (out) return out;
-	const cut = t.slice(0, max - 1);
-	return cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : cut.length).trimEnd() + "…";
 }
 
 // Portable Text arrays as EmDash stores them: every block keeps its _key, and
@@ -181,7 +167,8 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 
 	// SEO description.
 	const seoSrc = (p.seo_description ?? "").trim();
-	const seoDescription = seoSrc ? cutAtSentence(seoSrc, SEO_DESCRIPTION_MAX) : null;
+	// Imported as-is when short enough; never truncated.
+	const seoDescription = seoSrc && seoSrc.length <= SEO_DESCRIPTION_MAX ? seoSrc : null;
 
 	// Featured image: reported only (media upload is out of scope).
 	let featuredImageSrc: string | null = null;
@@ -218,7 +205,7 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 			kind,
 			featuredImageSrc,
 			linksCount: ep.links.filter((b) => b._type === "block" && b.listItem).length,
-			seoDescriptionSourceLength: seoSrc.length,
+			seoDescriptionSource: seoSrc,
 			issues,
 		},
 	};

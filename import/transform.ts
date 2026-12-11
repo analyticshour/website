@@ -200,8 +200,10 @@ L(`| With transcript (legacy_machine) | ${count((m) => m.data.transcript_source 
 L(`| Without transcript (none) | ${count((m) => m.data.transcript_source === "none")} |`);
 L(`| With a featured image in the source | ${count((m) => Boolean(m.info.featuredImageSrc))} |`);
 L(`| Without a featured image | ${count((m) => !m.info.featuredImageSrc)} |`);
-L(`| With SEO description | ${count((m) => Boolean(m.seoDescription))} |`);
-L(`| … shortened to ≤${SEO_DESCRIPTION_MAX} characters | ${count((m) => m.info.seoDescriptionSourceLength > SEO_DESCRIPTION_MAX)} |`);
+L(`| Yoast description in the source | ${count((m) => Boolean(m.info.seoDescriptionSource))} |`);
+L(`| … imported as-is as the SEO description (≤${SEO_DESCRIPTION_MAX} characters) | ${count((m) => Boolean(m.seoDescription))} |`);
+L(`| … left out, SEO description empty (over ${SEO_DESCRIPTION_MAX}) | ${count((m) => m.info.seoDescriptionSource.length > SEO_DESCRIPTION_MAX)} |`);
+L(`| No Yoast description, SEO description empty | ${count((m) => !m.info.seoDescriptionSource)} |`);
 L(`| With photo credit | ${count((m) => Boolean(m.data.photo_credit))} |`);
 L(`| … "Tim Wilson" (published before ${TIM_PHOTO_CREDIT_BEFORE}) | ${count((m) => m.data.photo_credit === "Tim Wilson" && (m.publishedAt ?? "") < TIM_PHOTO_CREDIT_BEFORE)} |`);
 L(`| With audio URL | ${count((m) => Boolean(m.data.audio_url))} |`);
@@ -277,14 +279,16 @@ L(`|---|---|`);
 for (const m of withIssues) L(`| ${code(m.slug)} | ${m.info.issues.join("; ")} |`);
 L();
 
-L(`## SEO descriptions shortened`);
+L(`## SEO descriptions left out`);
 L();
-L(`Yoast's description holds the whole intro paragraph; EmDash allows ${SEO_DESCRIPTION_MAX} characters. Cut after the last whole sentence that fits.`);
+L(`Yoast's description is usually the episode blurb, not a meta description. Values over ${SEO_DESCRIPTION_MAX} characters were not imported (nothing is truncated); these episodes have an empty SEO description and need one written.`);
 L();
-L(`| Episode | Source chars | Imported chars |`);
-L(`|---|---:|---:|`);
-for (const m of episodes.filter((x) => x.info.seoDescriptionSourceLength > SEO_DESCRIPTION_MAX)) {
-	L(`| ${code(m.slug)} | ${m.info.seoDescriptionSourceLength} | ${m.seoDescription!.length} |`);
+L(`| Episode | Length | First 80 characters |`);
+L(`|---|---:|---|`);
+for (const m of episodes.filter((x) => x.info.seoDescriptionSource.length > SEO_DESCRIPTION_MAX)) {
+	const src = m.info.seoDescriptionSource.replace(/\s+/g, " ");
+	const first = [...src].slice(0, 80).join("");
+	L(`| ${code(m.slug)} | ${m.info.seoDescriptionSource.length} | ${first.replace(/\|/g, "\\|")}… |`);
 }
 L();
 
