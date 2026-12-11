@@ -3,6 +3,7 @@
 // content model's (issue #12) plus the decisions recorded in import/README.md.
 
 import { parseEpisode, blockText, audioUrl, type PTBlock } from "./wp-episode.ts";
+import { expandHtmlBlocks } from "./html-blocks.ts";
 
 export type RawPost = {
 	slug: string;
@@ -99,7 +100,10 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 	}
 
 	const issues: string[] = [];
-	const ep = parseEpisode(body);
+	// Raw HTML blocks the WordPress importer didn't convert (#161, the #110
+	// rebroadcast) are converted the same way it converted every other post.
+	const expanded = expandHtmlBlocks(body);
+	const ep = parseEpisode(expanded.body);
 
 	// Scheduled posts keep their schedule. One whose time has passed is
 	// published at that time, as WordPress would have done (decision of
@@ -143,9 +147,8 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 	if (ep.other.length) issues.push(`${ep.other.length} block(s) outside the show-notes column and the transcript left out`);
 	if (ep.notesAfterLinks.length) issues.push(`${ep.notesAfterLinks.length} show-notes block(s) after the links list appended to show_notes`);
 	if (notesOut.length === 0) issues.push("no show notes found");
-	const htmlBlocks = body.filter((b) => b._type === "htmlBlock").length;
-	if (htmlBlocks)
-		issues.push(`${htmlBlocks} raw HTML block(s) in the source (WPBakery markup the WordPress importer didn't convert): imported as HTML, so links lists and photo credit inside them aren't separated out`);
+	if (expanded.converted)
+		issues.push(`${expanded.converted} raw HTML block(s) in the source (page-builder markup the WordPress importer didn't convert): converted with its htmlToPortableText before parsing`);
 
 	// Photo credit.
 	let photoCredit: string | undefined;

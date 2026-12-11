@@ -62,7 +62,7 @@ Each episode is looked up by slug. If it's missing, the transform creates it. If
 
 ## Mapping rules
 
-Source: `ec_posts` in the raw import, one row per WordPress post. The body is parsed by `lib/wp-episode.ts`, copied from the spike and changed in how it finds links lists (see `spike/reports/episode-scan.md` on the `spike/import` branch for the quirks it handles).
+Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML blocks the WordPress importer left unconverted (#161 and the #110 rebroadcast, where stray `<!-- wp:... -->` comments sent the post down its "keep as HTML" path) are first converted with the importer's own `htmlToPortableText` (`lib/html-blocks.ts`), so they follow the same rules as every other episode. The body is parsed by `lib/wp-episode.ts`, copied from the spike and changed in how it finds links lists (see `spike/reports/episode-scan.md` on the `spike/import` branch for the quirks it handles).
 
 | Target | Rule |
 |---|---|

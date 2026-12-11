@@ -9,15 +9,15 @@ export interface Episode {
   id: string;
   slug: string | null;
   status: string;
-  legacy_path?: string;
+  title: string;
   episode_number?: number;
   audio_url?: string;
   show_notes?: PortableTextBlock[];
   featured_image?: { id: string; src?: string; alt?: string; caption?: string; width?: number; height?: number; filename?: string; mimeType?: string; blurhash?: string; dominantColor?: string; focalX?: number; focalY?: number; provider?: string; previewUrl?: string; meta?: Record<string, unknown>; darkVariant?: { id: string; src?: string; alt?: string; caption?: string; width?: number; height?: number; filename?: string; mimeType?: string; blurhash?: string; dominantColor?: string; focalX?: number; focalY?: number; provider?: string; previewUrl?: string; meta?: Record<string, unknown> } };
   photo_credit?: string;
-  transcript?: PortableTextBlock[];
   transcript_source?: string;
-  title: string;
+  legacy_path?: string;
+  transcript?: PortableTextBlock[];
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
