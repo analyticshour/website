@@ -1,0 +1,313 @@
+// Step 2: transform the staged raw import into the clean `episodes` collection.
+//
+//   node import/transform.ts --db import/.work/raw.db --url http://localhost:4321 [--dry-run]
+//
+// Writes through EmDash's own content API, using the emdash package's client
+// (resolved from site/node_modules). Never raw SQL against the target.
+// Idempotent: each episode is matched by slug and compared field by field
+// first; only missing or different entries are written, so a rerun changes
+// nothing. Phase 1 is local only: any URL other than localhost is refused.
+//
+// Also writes import/reports/episodes-<date>.md.
+
+import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname, resolve, basename } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
+
+const COLLECTION = "episodes";
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, "..");
+
+const { values: args } = parseArgs({
+	options: {
+		db: { type: "string", default: resolve(here, ".work", "raw.db") },
+		url: { type: "string", default: "http://localhost:4321" },
+		"dry-run": { type: "boolean", default: false },
+		report: { type: "string" },
+		"stale-note": { type: "string", multiple: true, default: [] },
+	},
+});
+const url = args.url!.replace(/\/$/, "");
+if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(url)) {
+	console.error(`refusing ${url}: Phase 1 writes to a local dev server only`);
+	process.exit(2);
+}
+const today = new Date().toISOString().slice(0, 10);
+const reportPath = args.report ?? resolve(here, "reports", `episodes-${today}.md`);
+
+// ---------------------------------------------------------------------------
+// Read and map
+
+const db = new DatabaseSync(args.db!, { readOnly: true });
+const rows = db
+	.prepare(
+		`SELECT slug, title, status, published_at, scheduled_at, content, enclosure, featured_image, seo_description
+		 FROM ec_posts WHERE deleted_at IS NULL ORDER BY COALESCE(published_at, scheduled_at), slug`,
+	)
+	.all() as RawPost[];
+const mediaByKey = new Map(
+	(db.prepare("SELECT storage_key, filename FROM media").all() as { storage_key: string; filename: string }[]).map((m) => [m.storage_key, m.filename]),
+);
+db.close();
+
+const legacyPaths: Record<string, string> = JSON.parse(readFileSync(resolve(here, "data", "legacy-paths.json"), "utf8"));
+const results = rows.map((r) => mapPost(r, legacyPaths));
+const episodes = results.filter((m): m is Mapped => !isSkip(m));
+const skipped = results.filter(isSkip);
+const titleOf = new Map(rows.map((r) => [r.slug, r.title]));
+
+// ---------------------------------------------------------------------------
+// Write through EmDash's client
+
+type Item = {
+	id: string;
+	slug: string;
+	status: string;
+	data: Record<string, unknown>;
+	publishedAt: string | null;
+	scheduledAt: string | null;
+	draftRevisionId: string | null;
+	seo?: { description?: string | null };
+	_rev?: string;
+};
+
+// Stable JSON for comparison (key order doesn't matter).
+const canon = (v: unknown): string =>
+	JSON.stringify(v, (_k, x) =>
+		x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x,
+	);
+
+function differences(want: Mapped, have: Item): string[] {
+	const out: string[] = [];
+	const keys = new Set([...Object.keys(want.data), ...Object.keys(have.data ?? {})]);
+	for (const k of keys) {
+		if (canon((want.data as Record<string, unknown>)[k] ?? null) !== canon(have.data?.[k] ?? null)) out.push(k);
+	}
+	if ((want.seoDescription ?? null) !== (have.seo?.description ?? null)) out.push("seo.description");
+	const now = Date.now();
+	const scheduledAndDue = want.status === "scheduled" && want.scheduledAt && Date.parse(want.scheduledAt) <= now && have.status === "published";
+	if (want.status !== have.status && !scheduledAndDue) out.push(`status ${have.status}→${want.status}`);
+	if (want.status === "published" && want.publishedAt && Date.parse(want.publishedAt) !== Date.parse(have.publishedAt ?? "")) out.push("publishedAt");
+	if (want.status === "scheduled" && have.status === "scheduled" && Date.parse(want.scheduledAt ?? "") !== Date.parse(have.scheduledAt ?? "")) out.push("scheduledAt");
+	return out;
+}
+
+type Outcome = { slug: string; action: "created" | "updated" | "unchanged" | "would create" | "would update"; changed?: string[] };
+const outcomes: Outcome[] = [];
+
+const siteRequire = createRequire(resolve(repo, "site", "package.json"));
+const { EmDashClient } = await import(pathToFileURL(siteRequire.resolve("emdash/client")).href);
+const client = new EmDashClient({ baseUrl: url, devBypass: true });
+
+async function getItem(slug: string): Promise<Item | null> {
+	const res = await client.requestRaw("GET", `/content/${COLLECTION}/${encodeURIComponent(slug)}`);
+	if (res.status === 404) return null;
+	if (!res.ok) await client.assertOk(res);
+	const json = (await res.json()).data;
+	return { ...json.item, _rev: json._rev };
+}
+
+async function setStatus(want: Mapped, item: Item) {
+	const path = `/content/${COLLECTION}/${encodeURIComponent(item.id)}`;
+	if (want.status === "published") {
+		if (item.status !== "published" || item.draftRevisionId) await client.request("POST", `${path}/publish`, { publishedAt: want.publishedAt });
+	} else if (want.status === "scheduled") {
+		if (item.status !== "scheduled" || Date.parse(item.scheduledAt ?? "") !== Date.parse(want.scheduledAt!)) {
+			await client.request("POST", `${path}/schedule`, { scheduledAt: want.scheduledAt });
+		}
+	} else if (item.status === "published") {
+		await client.request("POST", `${path}/unpublish`);
+	}
+}
+
+for (const want of episodes) {
+	const have = await getItem(want.slug);
+	const seo = { description: want.seoDescription };
+	if (!have) {
+		if (args["dry-run"]) {
+			outcomes.push({ slug: want.slug, action: "would create" });
+			continue;
+		}
+		const created = await client.request("POST", `/content/${COLLECTION}`, {
+			slug: want.slug,
+			status: "draft",
+			data: want.data,
+			seo,
+			...(want.publishedAt ? { publishedAt: want.publishedAt } : {}),
+		});
+		await setStatus(want, { ...created.item, _rev: created._rev });
+		outcomes.push({ slug: want.slug, action: "created" });
+		continue;
+	}
+	const changed = differences(want, have);
+	if (changed.length === 0) {
+		outcomes.push({ slug: want.slug, action: "unchanged" });
+		continue;
+	}
+	if (args["dry-run"]) {
+		outcomes.push({ slug: want.slug, action: "would update", changed });
+		continue;
+	}
+	// Fields absent from `want.data` are cleared with null.
+	const data: Record<string, unknown> = { ...want.data };
+	for (const k of Object.keys(have.data ?? {})) if (!(k in data)) data[k] = null;
+	const updated = await client.request("PUT", `/content/${COLLECTION}/${encodeURIComponent(have.id)}`, {
+		data,
+		seo,
+		_rev: have._rev,
+		...(want.publishedAt ? { publishedAt: want.publishedAt } : {}),
+	});
+	await setStatus(want, updated.item);
+	outcomes.push({ slug: want.slug, action: "updated", changed });
+}
+
+// Read back what EmDash holds, for the legacy_path check.
+const stored: Item[] = [];
+for await (const it of client.listAll(COLLECTION, { limit: 100 })) stored.push(it as Item);
+
+// ---------------------------------------------------------------------------
+// Report
+
+const count = (f: (m: Mapped) => boolean) => episodes.filter(f).length;
+const byStatus = (s: string) => count((m) => m.status === s);
+const lines: string[] = [];
+const L = (s = "") => lines.push(s);
+const code = (s: string) => "`" + s.replace(/`/g, "'") + "`";
+
+L(`# Episode import report (local Phase 1)`);
+L();
+L(`Generated ${today} by ${code("import/transform.ts")} from the staged raw import ${code(basename(args.db!))} (a copy of the spike's ${code("data-2026-11-30.db")}).`);
+L(`Target: a local dev server booted from ${code("site/seed/seed.json")}. Rules: see ${code("import/README.md")}.`);
+L();
+L(`## Counts`);
+L();
+L(`| | Episodes |`);
+L(`|---|---:|`);
+L(`| Source posts (not deleted) | ${rows.length} |`);
+L(`| Imported | ${episodes.length} |`);
+L(`| … published | ${byStatus("published")} |`);
+L(`| … drafts | ${byStatus("draft")} |`);
+L(`| … scheduled | ${byStatus("scheduled")} |`);
+L(`| Skipped | ${skipped.length} |`);
+L(`| Numbered episodes | ${count((m) => m.info.kind === "numbered")} |`);
+L(`| Bonus (no episode_number) | ${count((m) => m.info.kind === "bonus")} |`);
+L(`| Rebroadcasts (no episode_number) | ${count((m) => m.info.kind === "rebroadcast")} |`);
+L(`| With transcript (legacy_machine) | ${count((m) => m.data.transcript_source === "legacy_machine")} |`);
+L(`| Without transcript (none) | ${count((m) => m.data.transcript_source === "none")} |`);
+L(`| With a featured image in the source | ${count((m) => Boolean(m.info.featuredImageSrc))} |`);
+L(`| Without a featured image | ${count((m) => !m.info.featuredImageSrc)} |`);
+L(`| With SEO description | ${count((m) => Boolean(m.seoDescription))} |`);
+L(`| … shortened to ≤${SEO_DESCRIPTION_MAX} characters | ${count((m) => m.info.seoDescriptionSourceLength > SEO_DESCRIPTION_MAX)} |`);
+L(`| With photo credit | ${count((m) => Boolean(m.data.photo_credit))} |`);
+L(`| … "Tim Wilson" (published before ${TIM_PHOTO_CREDIT_BEFORE}) | ${count((m) => m.data.photo_credit === "Tim Wilson" && (m.publishedAt ?? "") < TIM_PHOTO_CREDIT_BEFORE)} |`);
+L(`| With audio URL | ${count((m) => Boolean(m.data.audio_url))} |`);
+L(`| With show notes | ${count((m) => Boolean(m.data.show_notes))} |`);
+L(`| Links-list items not imported (links collection is out of scope) | ${episodes.reduce((n, m) => n + m.info.linksCount, 0)} |`);
+L();
+const runSummary = ["created", "updated", "unchanged", "would create", "would update"]
+	.map((a) => [a, outcomes.filter((o) => o.action === a).length] as const)
+	.filter(([, n]) => n > 0)
+	.map(([a, n]) => `${n} ${a}`)
+	.join(", ");
+L(`Last run against ${code(url)}: ${runSummary}.`);
+L();
+
+L(`## Skipped`);
+L();
+L(`Rule: drafts with under ${MIN_DRAFT_BODY_CHARS} characters of body text are skipped.`);
+L();
+L(`| Slug | Title | Status | Reason |`);
+L(`|---|---|---|---|`);
+for (const s of skipped) L(`| ${code(s.slug)} | ${s.title} | ${s.status} | ${s.reason} |`);
+L();
+for (const note of args["stale-note"] ?? []) L(`- **Flag:** ${note}`);
+if ((args["stale-note"] ?? []).length) L();
+
+L(`## legacy_path check`);
+L();
+const pathEntries = Object.entries(legacyPaths);
+const holders = new Map<string, Item[]>();
+for (const it of stored) {
+	const p = it.data?.legacy_path;
+	if (typeof p === "string") holders.set(p, [...(holders.get(p) ?? []), it]);
+}
+const exactlyOne = pathEntries.filter(([, p]) => (holders.get(p) ?? []).length === 1);
+const noEpisode = pathEntries.filter(([, p]) => (holders.get(p) ?? []).length === 0);
+const several = pathEntries.filter(([, p]) => (holders.get(p) ?? []).length > 1);
+const known = new Set(pathEntries.map(([, p]) => p));
+const strayPaths = [...holders.keys()].filter((p) => !known.has(p));
+const withoutPath = stored.filter((it) => typeof it.data?.legacy_path !== "string");
+const wrongSlug = pathEntries.filter(([slug, p]) => (holders.get(p) ?? []).length === 1 && holders.get(p)![0].slug !== slug);
+L(`Checked against the ${stored.length} entries EmDash holds after this run, not against the mapping.`);
+L();
+L(`| Check | Count |`);
+L(`|---|---:|`);
+L(`| Paths in ${code("legacy-paths.json")} (sitemap) | ${pathEntries.length} |`);
+L(`| … held by exactly one episode | ${exactlyOne.length} |`);
+L(`| … held by no episode | ${noEpisode.length} |`);
+L(`| … held by more than one episode | ${several.length} |`);
+L(`| … held by an episode whose slug differs from the sitemap's | ${wrongSlug.length} |`);
+L(`| Episodes with a legacy_path not in the sitemap | ${strayPaths.length} |`);
+L(`| Episodes without a legacy_path | ${withoutPath.length} |`);
+L();
+if (noEpisode.length) {
+	L(`Sitemap paths with no episode:`);
+	for (const [slug, p] of noEpisode) L(`- ${code(p)} (${code(slug)}${titleOf.has(slug) ? `, ${skipped.some((s) => s.slug === slug) ? "skipped" : "in source"}` : ", not in the source"})`);
+	L();
+}
+for (const [slug, p] of several) L(`- ${code(p)} (${code(slug)}) is held by ${holders.get(p)!.map((i) => code(i.slug)).join(", ")}`);
+for (const p of strayPaths) L(`- ${code(p)} is not in the sitemap (held by ${holders.get(p)!.map((i) => code(i.slug)).join(", ")})`);
+if (withoutPath.length) {
+	L(`Episodes without a legacy_path (not in the sitemap):`);
+	for (const it of withoutPath) L(`- ${code(it.slug)} (${it.status})`);
+	L();
+}
+
+L(`## Parser issues by episode`);
+L();
+L(`Everything the parser could not map cleanly. Content listed as "left out" is not in EmDash; the source keeps it.`);
+L();
+const withIssues = episodes.filter((m) => m.info.issues.length);
+L(`| Episode | Issues |`);
+L(`|---|---|`);
+for (const m of withIssues) L(`| ${code(m.slug)} | ${m.info.issues.join("; ")} |`);
+L();
+
+L(`## SEO descriptions shortened`);
+L();
+L(`Yoast's description holds the whole intro paragraph; EmDash allows ${SEO_DESCRIPTION_MAX} characters. Cut after the last whole sentence that fits.`);
+L();
+L(`| Episode | Source chars | Imported chars |`);
+L(`|---|---:|---:|`);
+for (const m of episodes.filter((x) => x.info.seoDescriptionSourceLength > SEO_DESCRIPTION_MAX)) {
+	L(`| ${code(m.slug)} | ${m.info.seoDescriptionSourceLength} | ${m.seoDescription!.length} |`);
+}
+L();
+
+L(`## Featured images (not uploaded)`);
+L();
+L(`Media upload is out of scope. The raw import holds each image as a file in the spike's media store; the original WordPress URL isn't recorded there, so this lists the spike's media URL and the original filename.`);
+L();
+L(`| Episode | Spike media URL | Original filename |`);
+L(`|---|---|---|`);
+for (const m of episodes.filter((x) => x.info.featuredImageSrc)) {
+	const src = m.info.featuredImageSrc!;
+	L(`| ${code(m.slug)} | ${code(src)} | ${code(mediaByKey.get(basename(src)) ?? "?")} |`);
+}
+L();
+const noImage = episodes.filter((x) => !x.info.featuredImageSrc);
+L(`Without a featured image: ${noImage.map((m) => code(m.slug)).join(", ") || "none"}.`);
+L();
+
+mkdirSync(dirname(reportPath), { recursive: true });
+writeFileSync(reportPath, lines.join("\n"));
+
+console.log(`source posts: ${rows.length}, mapped: ${episodes.length}, skipped: ${skipped.length}`);
+console.log(`run: ${runSummary}`);
+for (const o of outcomes.filter((o) => o.changed)) console.log(`  ${o.action} ${o.slug}: ${o.changed!.join(", ")}`);
+console.log(`legacy_path: ${exactlyOne.length}/${pathEntries.length} held by exactly one episode, ${noEpisode.length} by none, ${several.length} by several, ${strayPaths.length} stray`);
+console.log(`report: ${reportPath}`);

@@ -1,0 +1,227 @@
+// Map one raw WordPress post (as imported into the scratch database) to an
+// entry of the clean `episodes` collection. Pure: no I/O. The rules are the
+// content model's (issue #12) plus the decisions recorded in import/README.md.
+
+import { parseEpisode, blockText, audioUrl, type PTBlock } from "./wp-episode.ts";
+
+export type RawPost = {
+	slug: string;
+	title: string;
+	status: string; // published | draft | scheduled
+	published_at: string | null;
+	scheduled_at: string | null;
+	content: string | null; // Portable Text JSON
+	enclosure: string | null;
+	featured_image: string | null; // JSON {src,...} pointing at the spike's media
+	seo_description: string | null;
+};
+
+export type EpisodeData = {
+	title: string;
+	legacy_path?: string;
+	episode_number?: number;
+	audio_url?: string;
+	show_notes?: PTBlock[];
+	photo_credit?: string;
+	transcript?: PTBlock[];
+	transcript_source: "legacy_machine" | "none";
+};
+
+export type Mapped = {
+	slug: string;
+	status: "published" | "draft" | "scheduled";
+	publishedAt: string | null;
+	scheduledAt: string | null;
+	data: EpisodeData;
+	seoDescription: string | null;
+	/** Facts for the report, not written to EmDash. */
+	info: {
+		kind: "numbered" | "bonus" | "rebroadcast" | "other";
+		featuredImageSrc: string | null;
+		linksCount: number;
+		seoDescriptionSourceLength: number;
+		issues: string[];
+	};
+};
+
+export type Skip = { slug: string; title: string; status: string; reason: string };
+
+/** Drafts whose body text is shorter than this are skipped (decision of Dec 11). */
+export const MIN_DRAFT_BODY_CHARS = 1000;
+/** Before #151 (published 2020-10-06) photos were Tim's (decision of Dec 11: by date). */
+export const TIM_PHOTO_CREDIT_BEFORE = "2020-10-06";
+export const SEO_DESCRIPTION_MAX = 500; // EmDash's limit
+
+// "#308: X", "Episode #139: X" and "#195 - X". Rebroadcasts ("#110 (Rebroadcast): X") don't match.
+const NUMBERED_RE = /^(?:Episode\s+)?#(\d+)\s*(?::|\s-|\s–)\s*/;
+const REBROADCAST_RE = /^#\d+\s*\(Rebroadcast\)/i;
+const BONUS_RE = /^\(Bonus\)|^Video Bonus:/i;
+const BLUBRRY_RE = /^https?:\/\/media\.blubrry\.com\/[^/]+\/(?:p\/)?/i;
+
+export function parseBody(content: string | null): PTBlock[] {
+	if (!content) return [];
+	const v = JSON.parse(content);
+	return Array.isArray(v) ? v : [];
+}
+
+export function bodyTextLength(body: PTBlock[]): number {
+	return body.map(blockText).join("\n").trim().length;
+}
+
+/** Whole sentences up to `max` characters; a word cut plus "…" if the first sentence is longer. */
+export function cutAtSentence(text: string, max: number): string {
+	const t = text.replace(/\s+/g, " ").trim();
+	if (t.length <= max) return t;
+	const sentences = t.match(/[^.!?…]+(?:[.!?…]+["'”’)]*|$)\s*/g) ?? [t];
+	let out = "";
+	for (const s of sentences) {
+		if ((out + s).trim().length > max) break;
+		out += s;
+	}
+	out = out.trim();
+	if (out) return out;
+	const cut = t.slice(0, max - 1);
+	return cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : cut.length).trimEnd() + "…";
+}
+
+// Portable Text arrays as EmDash stores them: every block keeps its _key, and
+// keys are made unique within one field (the tokenizer can repeat a key when a
+// block is split, and two sections can share a source block's key).
+function withUniqueKeys(blocks: PTBlock[]): PTBlock[] {
+	const seen = new Map<string, number>();
+	return blocks.map((b, i) => {
+		const base = String(b._key ?? `k${i}`);
+		const n = seen.get(base) ?? 0;
+		seen.set(base, n + 1);
+		return n === 0 ? { ...b, _key: base } : { ...b, _key: `${base}~${n}` };
+	});
+}
+
+export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: number = Date.now()): Mapped | Skip {
+	const body = parseBody(p.content);
+	const status = p.status as Mapped["status"];
+	if (status === "draft" && bodyTextLength(body) < MIN_DRAFT_BODY_CHARS) {
+		return {
+			slug: p.slug,
+			title: p.title,
+			status: p.status,
+			reason: `draft with ${bodyTextLength(body)} characters of body text (under ${MIN_DRAFT_BODY_CHARS})`,
+		};
+	}
+	if (!["published", "draft", "scheduled"].includes(status)) {
+		return { slug: p.slug, title: p.title, status: p.status, reason: `unknown status "${p.status}"` };
+	}
+
+	const issues: string[] = [];
+	const ep = parseEpisode(body);
+
+	// Scheduled posts keep their schedule. One whose time has passed is
+	// published at that time, as WordPress would have done (decision of
+	// Dec 11): EmDash only schedules future times.
+	let effStatus = status;
+	let publishedAt = p.published_at;
+	let scheduledAt = p.scheduled_at;
+	if (status === "scheduled" && scheduledAt && Date.parse(scheduledAt) <= now) {
+		effStatus = "published";
+		publishedAt = scheduledAt;
+		scheduledAt = null;
+		issues.push(`scheduled for ${p.scheduled_at}, which has passed: published at that time`);
+	}
+
+	// Title and number.
+	const num = NUMBERED_RE.exec(p.title);
+	let kind: Mapped["info"]["kind"];
+	let title = p.title.trim();
+	let episodeNumber: number | undefined;
+	if (REBROADCAST_RE.test(title)) kind = "rebroadcast";
+	else if (BONUS_RE.test(title)) kind = "bonus";
+	else if (num) {
+		kind = "numbered";
+		episodeNumber = Number(num[1]);
+		title = title.slice(num[0].length).trim();
+	} else {
+		kind = "other";
+		issues.push(`title has no #NNN, (Bonus) or (Rebroadcast) marker: kept as-is, no episode_number`);
+	}
+
+	// Audio.
+	let audio = audioUrl(p.enclosure) ?? undefined;
+	if (audio) audio = audio.replace(BLUBRRY_RE, "https://");
+	else issues.push("no audio URL in the enclosure");
+
+	// Show notes: notes before the links list, then notes after it.
+	const showNotes = [...ep.notes, ...ep.notesAfterLinks];
+	const droppedImages = showNotes.filter((b) => b._type === "image").length;
+	const notesOut = showNotes.filter((b) => b._type !== "image");
+	if (droppedImages) issues.push(`${droppedImages} inline image(s) in the show notes left out (media not migrated yet)`);
+	if (ep.other.length) issues.push(`${ep.other.length} block(s) outside the show-notes column and the transcript left out`);
+	if (ep.notesAfterLinks.length) issues.push(`${ep.notesAfterLinks.length} show-notes block(s) after the links list appended to show_notes`);
+	if (notesOut.length === 0) issues.push("no show notes found");
+
+	// Photo credit.
+	let photoCredit: string | undefined;
+	const published = publishedAt ?? scheduledAt ?? "";
+	if (published && published.slice(0, 10) < TIM_PHOTO_CREDIT_BEFORE) {
+		photoCredit = "Tim Wilson";
+	} else if (ep.photoCredit.length) {
+		photoCredit = ep.photoCredit.map((b) => blockText(b).trim()).filter(Boolean).join(" ");
+		if (ep.photoCredit.length > 1) issues.push(`${ep.photoCredit.length} photo-credit lines joined`);
+	}
+
+	// Transcript.
+	let transcript: PTBlock[] = [];
+	if (ep.transcriptTitle === null) {
+		// no toggle: transcript stays empty
+	} else if (ep.transcriptTitle !== "Episode Transcript") {
+		issues.push(`transcript toggle titled "${ep.transcriptTitle}", not "Episode Transcript": left out`);
+	} else {
+		transcript = ep.transcript;
+		if (transcript.length === 0) issues.push("transcript toggle is empty");
+	}
+
+	// SEO description.
+	const seoSrc = (p.seo_description ?? "").trim();
+	const seoDescription = seoSrc ? cutAtSentence(seoSrc, SEO_DESCRIPTION_MAX) : null;
+
+	// Featured image: reported only (media upload is out of scope).
+	let featuredImageSrc: string | null = null;
+	if (p.featured_image) {
+		try {
+			featuredImageSrc = JSON.parse(p.featured_image)?.src ?? null;
+		} catch {
+			issues.push("featured_image is not valid JSON");
+		}
+	}
+
+	const legacyPath = Object.hasOwn(legacyPaths, p.slug) ? legacyPaths[p.slug] : undefined;
+	if (!legacyPath && effStatus === "published") issues.push("published but not in the sitemap: no legacy_path");
+
+	const data: EpisodeData = {
+		title,
+		...(legacyPath ? { legacy_path: legacyPath } : {}),
+		...(episodeNumber !== undefined ? { episode_number: episodeNumber } : {}),
+		...(audio ? { audio_url: audio } : {}),
+		...(notesOut.length ? { show_notes: withUniqueKeys(notesOut) } : {}),
+		...(photoCredit ? { photo_credit: photoCredit } : {}),
+		...(transcript.length ? { transcript: withUniqueKeys(transcript) } : {}),
+		transcript_source: transcript.length ? "legacy_machine" : "none",
+	};
+
+	return {
+		slug: p.slug,
+		status: effStatus,
+		publishedAt,
+		scheduledAt,
+		data,
+		seoDescription,
+		info: {
+			kind,
+			featuredImageSrc,
+			linksCount: ep.links.filter((b) => b._type === "block" && b.listItem).length,
+			seoDescriptionSourceLength: seoSrc.length,
+			issues,
+		},
+	};
+}
+
+export const isSkip = (m: Mapped | Skip): m is Skip => "reason" in m;
