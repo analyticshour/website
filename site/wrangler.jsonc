@@ -13,6 +13,9 @@
 			"database_id": "ac996f3f-b181-47e5-9841-0ef051d26db2",
 		},
 	],
+	// Astro sessions use this KV namespace (aph-site-staging-session). Automated
+	// builds can't provision it, so the existing namespace's ID must be written here.
+	"kv_namespaces": [{ "binding": "SESSION", "id": "c1bf01b454e14241b7eb17ac3d84f5c8" }],
 	"r2_buckets": [
 		{
 			"binding": "MEDIA",
