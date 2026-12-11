@@ -1,12 +1,21 @@
 // Step 2: transform the staged raw import into the clean `episodes` collection.
 //
 //   node import/transform.ts --db import/.work/raw.db --url http://localhost:4321 [--dry-run]
+//   EMDASH_TOKEN=... EMDASH_HEADERS=... node import/transform.ts --url https://staging.example.com --dry-run
 //
 // Writes through EmDash's own content API, using the emdash package's client
 // (resolved from site/node_modules). Never raw SQL against the target.
 // Idempotent: each episode is matched by slug and compared field by field
 // first; only missing or different entries are written, so a rerun changes
-// nothing. Phase 1 is local only: any URL other than localhost is refused.
+// nothing.
+//
+// Auth, as in the schema scripts: a localhost URL uses the dev bypass. Any
+// other URL needs EMDASH_TOKEN (scopes content:read, content:write and
+// schema:read) and EMDASH_HEADERS (newline-separated "Name: Value" pairs, e.g.
+// the Cloudflare Access service-token headers), both from the environment
+// only and never printed. Before reading or writing any episode it checks
+// that the target's episodes collection has every field the import writes and
+// SEO support; if not, it stops without writing anything.
 //
 // Also writes import/reports/episodes-<date>.md.
 
@@ -37,10 +46,15 @@ const { values: args } = parseArgs({
 	},
 });
 const url = args.url!.replace(/\/$/, "");
-if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(url)) {
-	console.error(`refusing ${url}: Phase 1 writes to a local dev server only`);
+const die = (msg: string): never => {
+	console.error(`error: ${msg}`);
 	process.exit(2);
-}
+};
+if (!/^https?:\/\/[^\s/]+$/.test(url)) die("--url must be an origin like https://example.com, with no path");
+const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(url);
+// Presence checks only: the values are never printed.
+if (!isLocal && !process.env.EMDASH_TOKEN) die(`EMDASH_TOKEN is not set (required for a non-local --url)`);
+if (!isLocal && !process.env.EMDASH_HEADERS) die(`EMDASH_HEADERS is not set (required for a non-local --url)`);
 const today = new Date().toISOString().slice(0, 10);
 const reportPath = args.report ?? resolve(here, "reports", `episodes-${today}.md`);
 
@@ -104,7 +118,40 @@ const outcomes: Outcome[] = [];
 
 const siteRequire = createRequire(resolve(repo, "site", "package.json"));
 const { EmDashClient } = await import(pathToFileURL(siteRequire.resolve("emdash/client")).href);
-const client = new EmDashClient({ baseUrl: url, devBypass: true });
+const { customHeadersInterceptor, parseHeadersFromEnv } = await import(pathToFileURL(siteRequire.resolve("emdash/client/cf-access")).href);
+const client = new EmDashClient({
+	baseUrl: url,
+	...(isLocal ? { devBypass: true } : { token: process.env.EMDASH_TOKEN }),
+	interceptors: [customHeadersInterceptor(parseHeadersFromEnv())],
+});
+
+/**
+ * Stop before touching any episode unless the target can take what the import
+ * writes: every data field, and SEO. Runs in --dry-run too.
+ */
+async function preflight() {
+	const res = await client.requestRaw("GET", `/schema/collections/${COLLECTION}?includeFields=true`);
+	const type = res.headers.get("content-type") ?? "";
+	if (!type.includes("json")) {
+		die(`${url} answered HTTP ${res.status} with ${type || "no content type"}, not the EmDash API (are the Access headers right?)`);
+	}
+	const body = await res.json().catch(() => null);
+	if (!res.ok) {
+		const err = body?.error ?? {};
+		const hint = err.code === "INSUFFICIENT_SCOPE" ? " (the token needs schema:read to check the episodes fields)" : "";
+		die(`reading the ${COLLECTION} schema failed: HTTP ${res.status} ${err.code ?? ""} ${err.message ?? ""}${hint}`.replace(/\s+/g, " "));
+	}
+	const col = body?.data?.item ?? body?.item;
+	const have = new Set<string>((col?.fields ?? []).map((f: { slug: string }) => f.slug));
+	const needed = [...new Set(episodes.flatMap((m) => Object.keys(m.data)))].sort();
+	const missing = needed.filter((f) => !have.has(f));
+	if (missing.length) die(`${url}: the ${COLLECTION} collection has no field(s) ${missing.join(", ")}; nothing was written. Run the schema scripts first (episodes.title: schema/2026-12-11-add-episode-title.sh).`);
+	// hasSeo is what the content API checks before storing or returning SEO;
+	// the admin's `supports` list can disagree with it (on staging it lacks "seo").
+	if (col?.hasSeo !== true) die(`${url}: the ${COLLECTION} collection has SEO turned off (hasSeo is not true); nothing was written.`);
+	console.log(`preflight: ${url} ${COLLECTION} has all ${needed.length} fields the import writes, and SEO`);
+}
+await preflight();
 
 async function getItem(slug: string): Promise<Item | null> {
 	const res = await client.requestRaw("GET", `/content/${COLLECTION}/${encodeURIComponent(slug)}`);
@@ -184,7 +231,7 @@ const code = (s: string) => "`" + s.replace(/`/g, "'") + "`";
 L(`# Episode import report (local Phase 1)`);
 L();
 L(`Generated ${today} by ${code("import/transform.ts")} from the staged raw import ${code(basename(args.db!))}${args["source-label"] ? ` (${args["source-label"]})` : ""}.`);
-L(`Target: a local dev server booted from ${code("site/seed/seed.json")}. Rules: see ${code("import/README.md")}.`);
+L(`Target: ${isLocal ? `a local dev server booted from ${code("site/seed/seed.json")}` : code(url)}${args["dry-run"] ? " (dry run: nothing written)" : ""}. Rules: see ${code("import/README.md")}.`);
 L();
 L(`## Counts`);
 L();

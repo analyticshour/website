@@ -1,6 +1,12 @@
 // Check the episode route against a running local site with imported episodes.
 //
 //   node scripts/check-episode-routes.mjs [--url http://localhost:4321] [--allow-missing slug,...]
+//   EMDASH_HEADERS=... node scripts/check-episode-routes.mjs --url https://staging.example.com
+//
+// EMDASH_HEADERS (newline-separated "Name: Value" pairs, e.g. the Cloudflare
+// Access service-token headers) is sent with every request, as the emdash CLI
+// does. It is read from the environment only and never printed. A non-local
+// --url requires it.
 //
 // 1. Every path in ../import/data/legacy-paths.json (the old sitemap) returns
 //    200 and is the right episode: its <link rel="canonical"> is that same
@@ -14,6 +20,7 @@
 
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { parseHeadersFromEnv } from "emdash/client/cf-access";
 
 const { values: args } = parseArgs({
 	options: {
@@ -22,6 +29,12 @@ const { values: args } = parseArgs({
 	},
 });
 const base = args.url.replace(/\/$/, "");
+const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(base);
+const headers = parseHeadersFromEnv();
+if (!isLocal && Object.keys(headers).length === 0) {
+	console.error("error: EMDASH_HEADERS is not set (required for a non-local --url)");
+	process.exit(2);
+}
 const allowMissing = new Set(args["allow-missing"].split(",").filter(Boolean));
 const legacy = JSON.parse(readFileSync(new URL("../../import/data/legacy-paths.json", import.meta.url), "utf8"));
 
@@ -29,7 +42,7 @@ const pick = (html, re) => (html.match(re) ?? [])[1] ?? null;
 const decode = (s) => s?.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 
 async function get(path) {
-	const res = await fetch(base + path, { redirect: "manual" });
+	const res = await fetch(base + path, { headers, redirect: "manual" });
 	const html = await res.text();
 	return {
 		status: res.status,
