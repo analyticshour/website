@@ -228,7 +228,7 @@ const lines: string[] = [];
 const L = (s = "") => lines.push(s);
 const code = (s: string) => "`" + s.replace(/`/g, "'") + "`";
 
-L(`# Episode import report (local Phase 1)`);
+L(`# Episode import report (${isLocal ? "local dev server" : new URL(url).host}${args["dry-run"] ? ", dry run" : ""})`);
 L();
 L(`Generated ${today} by ${code("import/transform.ts")} from the staged raw import ${code(basename(args.db!))}${args["source-label"] ? ` (${args["source-label"]})` : ""}.`);
 L(`Target: ${isLocal ? `a local dev server booted from ${code("site/seed/seed.json")}` : code(url)}${args["dry-run"] ? " (dry run: nothing written)" : ""}. Rules: see ${code("import/README.md")}.`);
