@@ -5,7 +5,12 @@ Moves WordPress episodes into the `episodes` collection in two steps. It can be 
 1. **Stage** (`stage.ts`): copies the raw WordPress import (a database produced by EmDash's WordPress importer) to `import/.work/raw.db`. The source file is only read, never written.
 2. **Transform** (`transform.ts`): maps every post to an episode and writes it through EmDash's own content API, never raw SQL. It writes `reports/episodes-<date>.md`.
 
-Phase 1 runs only against a local dev server. `transform.ts` refuses any URL that isn't localhost.
+A localhost `--url` uses the dev bypass. Any other URL needs two environment variables, as the schema scripts do; both are read from the environment only and never printed:
+
+- `EMDASH_TOKEN`: an API token with `content:read`, `content:write` and `schema:read`.
+- `EMDASH_HEADERS`: newline-separated `Name: Value` pairs sent with every request, e.g. the Cloudflare Access service-token headers.
+
+Before reading or writing any episode, `transform.ts` checks the target's episodes collection: every field the import writes (including `title`) must exist and SEO must be enabled. Otherwise it stops with an error and writes nothing. This runs with `--dry-run` too. Use `--dry-run` first against any non-local site.
 
 ## Requirements
 
@@ -40,7 +45,7 @@ Options for `transform.ts`:
 | Option | Default | Meaning |
 |---|---|---|
 | `--db` | `import/.work/raw.db` | Staged raw import |
-| `--url` | `http://localhost:4321` | Local EmDash site (localhost only) |
+| `--url` | `http://localhost:4321` | EmDash site origin. Non-local needs `EMDASH_TOKEN` and `EMDASH_HEADERS` |
 | `--dry-run` | off | Map and compare only; write nothing to EmDash |
 | `--report` | `import/reports/episodes-<today>.md` | Where to write the report |
 | `--stale-note` | none | A note to flag in the report's Skipped section (repeatable) |
@@ -82,4 +87,5 @@ Out of scope for Phase 1: guests, tags, episode_type, rebroadcast_of, the links 
 
 - Run `schema/2026-12-11-add-episode-title.sh` there first. Episodes need a `title` field.
 - Rerun stage and transform from the latest WordPress export if posts changed after Dec 11.
-- Allowing `transform.ts` to write to a non-local site is a separate change. It will need `EMDASH_TOKEN` and `EMDASH_HEADERS` like the schema scripts.
+- Use a token with `content:read`, `content:write` and `schema:read`, and run with `--dry-run` first.
+- Route check against the site: `EMDASH_HEADERS=... node scripts/check-episode-routes.mjs --url <site>` (from `site/`).
