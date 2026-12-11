@@ -32,6 +32,12 @@ set -euo pipefail
 
 COLLECTION="episodes"
 COLLECTION_LABEL="Episodes"
+COLLECTION_LABEL_SINGULAR="Episode"
+# Not settable through the emdash 1.7.1 CLI, so not applied here: supports
+# (preview, search, seo beyond the default drafts, revisions) and urlPattern
+# ("/{year}/{month}/{day}/{slug}/" for episodes created on the new site).
+# labelSingular is set on create only: there is no CLI command to change it
+# on an existing collection.
 
 # slug|type|label  ("string" is single-line; "text" would be a multi-line textarea)
 FIELDS=(
@@ -97,8 +103,9 @@ print_schema "before" "$before"
 
 changed=0
 if [[ -z "$before" ]]; then
-  echo "== creating collection $COLLECTION (\"$COLLECTION_LABEL\") =="
-  em schema create "$COLLECTION" --label "$COLLECTION_LABEL" --json >/dev/null
+  echo "== creating collection $COLLECTION (\"$COLLECTION_LABEL\", singular \"$COLLECTION_LABEL_SINGULAR\") =="
+  em schema create "$COLLECTION" --label "$COLLECTION_LABEL" \
+    --label-singular "$COLLECTION_LABEL_SINGULAR" --json >/dev/null
   changed=1
 fi
 current="$(get_schema)"

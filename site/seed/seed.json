@@ -68,7 +68,7 @@
 		{
 			"slug": "episodes",
 			"label": "Episodes",
-			"labelSingular": "Episodes",
+			"labelSingular": "Episode",
 			"supports": ["drafts", "revisions"],
 			"fields": [
 				{
