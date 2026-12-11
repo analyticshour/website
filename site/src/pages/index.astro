@@ -1,13 +1,14 @@
 ---
 import { getEmDashCollection, getSiteSettings } from "emdash";
-import { Image } from "emdash/ui";
 import Base from "../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
+import { episodeTitle, episodeUrl, type EpisodeData } from "../utils/episodes";
 
-const { entries: posts, cacheHint } = await getEmDashCollection("posts", {
+const { entries, cacheHint } = await getEmDashCollection("episodes", {
 	orderBy: { published_at: "desc" },
-	limit: 10,
+	limit: 20,
 });
+const episodes = entries.map((e) => e.data as unknown as EpisodeData);
 const { siteTitle, siteTagline } = resolveStarterSiteIdentity(
 	await getSiteSettings(),
 );
@@ -15,36 +16,47 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 ---
 
 <Base title={siteTitle} description={siteTagline}>
-	<h1>Recent Posts</h1>
+	<h1>Recent Episodes</h1>
 
 	{
-		posts.length === 0 ? (
-			<p>
-				No posts yet. <a href="/_emdash/admin/content/posts/new">Create one</a>.
-			</p>
+		episodes.length === 0 ? (
+			<p>No episodes yet.</p>
 		) : (
-			<ul>
-				{posts.map((post) => (
-					<li>
-						<a href={`/posts/${post.id}`}>
-							{post.data.featured_image && (
-								<div {...post.edit.featured_image}><Image image={post.data.featured_image} /></div>
+			<ul class="episodes">
+				{episodes.map((ep) => {
+					const url = episodeUrl(ep);
+					return (
+						<li>
+							<h2>{url ? <a href={url}>{episodeTitle(ep)}</a> : episodeTitle(ep)}</h2>
+							{ep.publishedAt && (
+								<time datetime={ep.publishedAt.toISOString()}>
+									{ep.publishedAt.toLocaleDateString("en-US", {
+										year: "numeric",
+										month: "long",
+										day: "numeric",
+										timeZone: "UTC",
+									})}
+								</time>
 							)}
-							<h2 {...post.edit.title}>{post.data.title}</h2>
-						</a>
-						{post.data.excerpt && <p {...post.edit.excerpt}>{post.data.excerpt}</p>}
-						{post.data.publishedAt && (
-							<time datetime={post.data.publishedAt.toISOString()}>
-								{post.data.publishedAt.toLocaleDateString("en-US", {
-									year: "numeric",
-									month: "long",
-									day: "numeric",
-								})}
-							</time>
-						)}
-					</li>
-				))}
+						</li>
+					);
+				})}
 			</ul>
 		)
 	}
 </Base>
+
+<style>
+	.episodes {
+		list-style: none;
+		padding: 0;
+	}
+	.episodes h2 {
+		font-size: 1.125rem;
+		margin-bottom: 0.25rem;
+	}
+	.episodes time {
+		color: #666;
+		font-size: 0.875rem;
+	}
+</style>

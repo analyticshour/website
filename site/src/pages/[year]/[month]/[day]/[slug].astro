@@ -1,0 +1,101 @@
+---
+// An episode at /YYYY/MM/DD/slug/: found by its old WordPress path
+// (legacy_path) first, else, for episodes without one, by its urlPattern
+// date. Every other dated path is a 404.
+import { getSeoMeta, getSiteSettings } from "emdash";
+import { PortableText } from "emdash/ui";
+import Base from "../../../../layouts/Base.astro";
+import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
+import {
+	episodeTitle,
+	episodeUrl,
+	findEpisodeByPath,
+	showNotesSnippet,
+	type EpisodeData,
+} from "../../../../utils/episodes";
+
+const { entry: episode, cacheHint } = await findEpisodeByPath(Astro.url.pathname);
+if (!episode) {
+	return Astro.rewrite("/404");
+}
+if (Astro.cache?.enabled && cacheHint) Astro.cache.set(cacheHint as never);
+
+const data = episode.data as unknown as EpisodeData & Record<string, any>;
+const title = episodeTitle(data);
+const path = episodeUrl(data) ?? Astro.url.pathname;
+const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
+
+// Description: the SEO description if set, else the start of the show notes.
+// Never the site tagline (Base falls back to it only when this is empty).
+const seo = getSeoMeta(episode, {
+	siteTitle,
+	siteUrl: Astro.url.origin,
+	path,
+	defaultTitle: title,
+	defaultDescription: showNotesSnippet(data) ?? title,
+});
+---
+
+<Base
+	title={seo.title}
+	pageTitle={seo.ogTitle}
+	description={seo.description}
+	canonical={seo.canonical}
+	content={{ collection: "episodes", id: data.id, slug: data.slug }}
+>
+	<article class="episode">
+		<h1>{title}</h1>
+
+		{
+			data.publishedAt && (
+				<time datetime={data.publishedAt.toISOString()}>
+					{data.publishedAt.toLocaleDateString("en-US", {
+						year: "numeric",
+						month: "long",
+						day: "numeric",
+						timeZone: "UTC",
+					})}
+				</time>
+			)
+		}
+
+		{data.audio_url && <audio controls preload="none" src={data.audio_url} />}
+
+		{data.show_notes && <PortableText value={data.show_notes} />}
+
+		{data.photo_credit && <p class="photo-credit">Photo credit: {data.photo_credit}</p>}
+
+		{
+			data.transcript?.length ? (
+				<details class="transcript">
+					<summary>Episode Transcript</summary>
+					<PortableText value={data.transcript} />
+				</details>
+			) : (
+				<p class="transcript-missing">No transcript available.</p>
+			)
+		}
+	</article>
+</Base>
+
+<style>
+	.episode audio {
+		display: block;
+		width: 100%;
+		margin: 1rem 0;
+	}
+	.episode time {
+		color: #666;
+	}
+	.photo-credit {
+		font-size: 0.875rem;
+		color: #666;
+	}
+	.transcript {
+		margin-top: 2rem;
+	}
+	.transcript summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+</style>
