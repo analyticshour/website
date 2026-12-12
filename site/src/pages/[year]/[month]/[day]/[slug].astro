@@ -54,7 +54,7 @@ const seo = getSeoMeta(episode, {
 	defaultDescription: showNotesSnippet(data) ?? title,
 });
 
-// Listen links and the topic form aren't wired up yet.
+// Listen links aren't wired up yet.
 const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 // External links in show notes and transcripts open in a new tab.
 const ptComponents = { mark: { link: LinkMark } };
@@ -167,7 +167,7 @@ const ptComponents = { mark: { link: LinkMark } };
 			<div class="side-card topic">
 				<h2 class="side-title">Got a topic for the show?</h2>
 				<p>Tell us what you'd like to hear the hosts dig into.</p>
-				<a href="#" class="topic-link">Propose a topic</a>
+				<a href="/propose-a-topic/" class="topic-link">Propose a topic</a>
 			</div>
 		</aside>
 	</div>

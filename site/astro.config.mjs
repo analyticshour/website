@@ -6,6 +6,14 @@ import emdash from "emdash/astro";
 
 export default defineConfig({
 	output: "server",
+	// Old WordPress pages that moved or were dropped. Pages that keep their URL
+	// need nothing here.
+	redirects: {
+		"/welcome": { status: 301, destination: "/about/" },
+		"/all-podcast-episodes": { status: 301, destination: "/episodes/" },
+		"/sample-size-calculator-shiny-test": { status: 301, destination: "/" },
+		"/digital-analytics-power-hour-x-superweek-livestream": { status: 301, destination: "/" },
+	},
 	adapter: cloudflare(),
 	image: {
 		layout: "constrained",
