@@ -33,7 +33,9 @@ How links are assigned:
 node import/last-calls/run.ts --episodes all --out ../design-handoff/last-calls-full.csv --links-out ../design-handoff/last-calls-full-other-links.csv
 ```
 
-Link checks are saved as they come in, so run the same command again after an interruption. Checks that failed are tried again; the rest are reused for 7 days.
+Link checks are saved as they come in, so run the same command again after an interruption. Checks that failed are tried again (`--no-retry` keeps them too); the rest are reused for 7 days.
+
+`row_id` identifies a row across reruns: `#123-L7` (episode and link position) or `#123-LC2-nolink` (a Last Call with no link). The run stops without writing a CSV if one repeats.
 
 What goes in the sheet:
 - Every Last Call row. `accept` is already `Y` when both the Last Call and the kind are high confidence and the page title fits the label; the rest need review, including Last Calls with no link.

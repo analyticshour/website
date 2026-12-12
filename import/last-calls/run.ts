@@ -7,6 +7,7 @@
 //   --episodes all: every episode (bonus and rebroadcasts included)
 //   --links-out file.csv: the links that aren't Last Calls, with kind (when high), status and archive copy
 //   options: --db import/.work/raw.db  --cache import/.work/link-check.json  --no-fetch
+//   --no-retry: keep failed checks from the cache too; fetch only what is missing or older than 7 days
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -31,6 +32,7 @@ const { values: args } = parseArgs({
 		db: { type: "string", default: resolve(here, "../.work/raw.db") },
 		cache: { type: "string", default: resolve(here, "../.work/link-check.json") },
 		"no-fetch": { type: "boolean", default: false },
+		"no-retry": { type: "boolean", default: false },
 		site: { type: "string", default: "https://analyticshour.io" },
 	},
 });
@@ -57,7 +59,7 @@ type Assign =
 type Row = Record<string, string>;
 const COLUMNS = [
 	// Section 5, in order.
-	"episode", "title", "episode_page", "timestamp", "audio_at_timestamp", "person", "last_call_text",
+	"row_id", "episode", "title", "episode_page", "timestamp", "audio_at_timestamp", "person", "last_call_text",
 	"link_label", "url", "status", "archive_url", "proposed_kind", "kind_confidence",
 	"accept", "kind_override", "reassign_to", "mark_as_sponsor_or_announcer", "add_last_call", "notes",
 	// Extra, to help the reviewer.
@@ -67,7 +69,7 @@ const COLUMNS = [
 
 const lp = JSON.parse(readFileSync(resolve(here, "../data/legacy-paths.json"), "utf8"));
 const db = new DatabaseSync(args.db!, { readOnly: true });
-const checker = new LinkChecker(args.cache!);
+const checker = new LinkChecker(args.cache!, 7, !args["no-retry"]);
 const rows: Row[] = [];
 const summary: string[] = [];
 const other: { kind: string; confidence: Confidence; status: string; row: Row }[] = [];
@@ -111,6 +113,8 @@ if (!args["no-fetch"]) {
 for (const m of episodes) {
 	const num = m.data.episode_number;
 	const ep = num ? `#${String(num).padStart(3, "0")}` : `(${m.info.kind})`;
+	const lastCallId = (c: LastCall) => `${num ? `#${num}` : ep}-${c.id}`;
+	const linkRowId = (l: LinkRecord) => `${ep}-L${l.position}`;
 	const year = String(m.publishedAt ?? "").slice(0, 4) || "scheduled";
 	const title = m.data.title as string;
 	const page = m.data.legacy_path ? args.site + m.data.legacy_path : "";
@@ -200,6 +204,7 @@ for (const m of episodes) {
 		if (c?.status === "error") notes.push(`check failed: ${c.error}`);
 		if (k.paren && !k.paren.kind) notes.push(`parenthetical "${k.paren.raw}" names no kind`);
 		return {
+			row_id: linkRowId(l),
 			link_label: l.label,
 			url: l.url,
 			status: c ? c.status : l.url ? "not checked" : "no-url",
@@ -227,10 +232,10 @@ for (const m of episodes) {
 			...base(t.ts, t.t),
 			person: `${c.giver} (${c.role})`,
 			last_call_text: c.text.slice(0, 700) + (c.text.length > 700 ? " …" : ""),
-			last_call_id: `#${num}-${c.id}`,
+			last_call_id: lastCallId(c),
 		};
 		if (!own.length) {
-			rows.push({ ...lcBase, row_type: "last_call (no link)", last_call_confidence: c.confidence, row_confidence: c.confidence, detector_notes: ["no link was matched to this Last Call", ...c.notes].join("; "), accept: "" });
+			rows.push({ ...lcBase, row_id: `${lastCallId(c)}-nolink`, row_type: "last_call (no link)", last_call_confidence: c.confidence, row_confidence: c.confidence, detector_notes: ["no link was matched to this Last Call", ...c.notes].join("; "), accept: "" });
 			continue;
 		}
 		for (const l of own) {
@@ -266,7 +271,7 @@ for (const m of episodes) {
 			kind: k.confidence === "high" ? k.kind : "",
 			confidence: k.confidence,
 			status: ck?.status ?? "",
-			row: { episode: ep, title, link_position: String(l.position), link_label: l.label, url: l.url, kind: k.confidence === "high" ? k.kind : "", status: ck?.status ?? "", archive_url: ck?.archiveUrl ?? "", assigned_as: a.as, page_title: (ck?.page?.title ?? "").slice(0, 160) },
+			row: { row_id: linkRowId(l), episode: ep, title, link_position: String(l.position), link_label: l.label, url: l.url, kind: k.confidence === "high" ? k.kind : "", status: ck?.status ?? "", archive_url: ck?.archiveUrl ?? "", assigned_as: a.as, page_title: (ck?.page?.title ?? "").slice(0, 160) },
 		});
 		if (!inSeg) continue;
 		const t = a.mention ? turns[a.mention.turn] : null;
@@ -379,10 +384,19 @@ function excerpt(t: Turn, m: Mention): string {
 }
 
 // CSV.
+// row_id is how a reviewed sheet finds its way back to the row: never write one that repeats.
+for (const [file, ids] of [["--out", rows.map((r) => r.row_id)], ["--links-out", other.map((o) => o.row.row_id)]] as const) {
+	const seen = new Set<string>();
+	const bad = new Set(ids.filter((id) => !id || seen.size === seen.add(id).size));
+	if (bad.size) {
+		console.error(`error: ${bad.size} missing or repeated row_id in ${file}: ${[...bad].slice(0, 10).join(", ")}. No CSV written.`);
+		process.exit(1);
+	}
+}
 const esc = (v: string) => `"${(v ?? "").replace(/"/g, '""')}"`;
 writeFileSync(args.out!, [COLUMNS.map(esc).join(","), ...rows.map((r) => COLUMNS.map((c) => esc(r[c] ?? "")).join(","))].join("\r\n") + "\r\n");
 if (args["links-out"]) {
-	const cols = ["episode", "title", "link_position", "link_label", "url", "kind", "status", "archive_url", "assigned_as", "page_title"];
+	const cols = ["row_id", "episode", "title", "link_position", "link_label", "url", "kind", "status", "archive_url", "assigned_as", "page_title"];
 	writeFileSync(args["links-out"], [cols.map(esc).join(","), ...other.map((o) => cols.map((c) => esc(o.row[c] ?? "")).join(","))].join("\r\n") + "\r\n");
 }
 
@@ -405,6 +419,7 @@ console.log(`kind confidence: ${tally("kind_confidence")}; Last Call confidence:
 const st: Record<string, number> = {};
 for (const c of checks.values()) st[c.status] = (st[c.status] ?? 0) + 1;
 console.log(`link check (${checks.size} URLs): ${JSON.stringify(st)}`);
+console.log(`fetched in this run: ${checker.fetched.length}; from the cache: ${checks.size - checker.fetched.length} (own pages included)`);
 const right = truth.filter((x) => x.got === x.truth);
 console.log(`kind vs parentheticals (classifier run without them): ${right.length} of ${truth.length} agree`);
 for (const x of truth.filter((x) => x.got !== x.truth)) console.log(`  ${x.truth} → proposed ${x.got} (${x.conf}): ${x.label.slice(0, 80)}`);

@@ -55,7 +55,12 @@ export class LinkChecker {
 	lines = new Map<string, Promise<unknown>>();
 	cacheFile: string;
 	maxAgeDays: number;
-	constructor(cacheFile: string, maxAgeDays = 7) {
+	/** Try failed checks again, however recent. */
+	retryFailed: boolean;
+	/** URLs fetched in this run (not answered from the cache). */
+	fetched: string[] = [];
+	constructor(cacheFile: string, maxAgeDays = 7, retryFailed = true) {
+		this.retryFailed = retryFailed;
 		this.cacheFile = cacheFile;
 		this.maxAgeDays = maxAgeDays;
 		if (existsSync(cacheFile)) this.cache = JSON.parse(readFileSync(cacheFile, "utf8"));
@@ -124,8 +129,10 @@ export class LinkChecker {
 		// Our own pages and files, and mail links: nothing to check from outside.
 		if (/^\/|^mailto:/.test(url) || /^https?:\/\/([\w-]+\.)?analyticshour\.io(\/|$)/.test(url))
 			return { url, status: "own-site", code: null, finalUrl: null, page: null, archiveUrl: null, archivePage: null, checkedAt: new Date().toISOString() };
-		const hit = this.cache[url]?.status === "error" ? undefined : this.cache[url];
-		const res = hit && Date.now() - Date.parse(hit.checkedAt) < this.maxAgeDays * 864e5 ? hit : await this.inTurn(url, () => this.fetchFollow(url));
+		const hit = this.retryFailed && this.cache[url]?.status === "error" ? undefined : this.cache[url];
+		const fresh = hit && Date.now() - Date.parse(hit.checkedAt) < this.maxAgeDays * 864e5;
+		if (!fresh) this.fetched.push(url);
+		const res = fresh ? hit : await this.inTurn(url, () => this.fetchFollow(url));
 		if ((res.status === "live" || res.status === "redirected") && this.hijacked(res.page, label)) res.status = "hijacked";
 		if ((res.status === "dead" || res.status === "hijacked") && res.archiveUrl === null && !res.archiveLooked) {
 			const hijacked = res.status === "hijacked";
