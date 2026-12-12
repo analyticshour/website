@@ -1,6 +1,7 @@
 ---
 import { getEmDashEntry, getSeoMeta, decodeSlug, getSiteSettings } from "emdash";
 import { PortableText } from "emdash/ui";
+import LinkMark from "../components/marks/Link.astro";
 import Base from "../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 
@@ -23,8 +24,11 @@ const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
 const seo = getSeoMeta(page, {
 	siteTitle,
 	siteUrl: Astro.url.origin,
-	path: Astro.url.pathname.replace(/\/$/, ""),
+	// With the trailing slash, as on WordPress.
+	path: `${Astro.url.pathname.replace(/\/$/, "")}/`,
 });
+// External links open in a new tab, as on episode pages.
+const ptComponents = { mark: { link: LinkMark } };
 ---
 
 <Base
@@ -34,9 +38,53 @@ const seo = getSeoMeta(page, {
 	canonical={seo.canonical}
 	content={{ collection: "pages", id: page.data.id, slug }}
 >
-	<article>
+	<article class="page-body">
 		<h1 {...page.edit.title}>{page.data.title}</h1>
 
-		<PortableText value={page.data.content} />
+		<PortableText value={page.data.content} components={ptComponents} />
 	</article>
 </Base>
+
+<style>
+	.page-body h1 {
+		margin: 0 0 24px;
+		font-size: clamp(32px, 4.6vw, 48px);
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+	}
+	.page-body :global(h2),
+	.page-body :global(h3) {
+		clear: both;
+		line-height: 1.25;
+	}
+	.page-body :global(a) {
+		text-decoration-color: var(--text-hover);
+		text-underline-offset: 3px;
+	}
+	.page-body :global(iframe) {
+		max-width: 100%;
+	}
+	/* A left-aligned picture starts a row: the heading after it sits beside it
+	   (the hosts on About). */
+	.page-body :global(.emdash-image--align-left) {
+		clear: both;
+	}
+	.page-body :global(.emdash-image--align-left img) {
+		border-radius: var(--radius-image);
+	}
+	.page-body :global(.emdash-image--align-left + h3) {
+		clear: none;
+		margin-top: 0;
+	}
+	@media (min-width: 641px) {
+		/* At least as tall as the picture, so the next row starts below it. */
+		.page-body :global(.emdash-image--align-left + h3 + p) {
+			min-height: 135px;
+		}
+	}
+	.page-body::after {
+		content: "";
+		display: block;
+		clear: both;
+	}
+</style>

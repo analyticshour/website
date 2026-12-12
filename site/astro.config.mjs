@@ -6,6 +6,19 @@ import emdash from "emdash/astro";
 
 export default defineConfig({
 	output: "server",
+	// Old WordPress pages that moved or were dropped. Pages that keep their URL
+	// need nothing here.
+	redirects: {
+		"/welcome": { status: 301, destination: "/about/" },
+		"/all-podcast-episodes": { status: 301, destination: "/episodes/" },
+		"/sample-size-calculator-shiny-test": { status: 301, destination: "/" },
+		"/digital-analytics-power-hour-x-superweek-livestream": { status: 301, destination: "/" },
+		// The survey dataset's old file URL, to its stable route.
+		"/wp-content/uploads/2025/01/Analytics-Power-Hour-2024-Listener-Survey-Data-anonymized-.xlsx": {
+			status: 301,
+			destination: "/survey/listener-survey-2024-data.xlsx",
+		},
+	},
 	adapter: cloudflare(),
 	image: {
 		layout: "constrained",

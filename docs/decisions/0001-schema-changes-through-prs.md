@@ -75,6 +75,10 @@ like field changes, not the admin:
   does.
 - URL fields: `{"type": "url"}` through the same endpoint (the CLI's type
   list doesn't offer it).
+- File fields: the same endpoint with `{"type": "file", "validation":
+  {"allowedMimeTypes": [...]}}`. Uploads made through the field are checked
+  against this list instead of EmDash's default one, which has no
+  spreadsheets (`schema/2026-12-12-add-page-attachment.sh`).
 - A collection without public routes (`"routable": false`) and its admin
   Title column (`"titleField"`): `POST /_emdash/api/schema/collections` and
   `PUT /_emdash/api/schema/collections/{slug}`.

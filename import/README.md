@@ -96,6 +96,25 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 
 Out of scope for Phase 1: guests, tags, episode_type, rebroadcast_of, Last Calls (#42).
 
+## Pages (one-time)
+
+`pages.ts` brings the WordPress pages into the `pages` collection. It is not part of the episode import and reruns of `transform.ts` never touch pages: after this import they are edited in the admin.
+
+```bash
+node import/stage.ts <raw-import.db> --media <r2-state-dir>   # as above
+node import/pages.ts --url http://localhost:4321 --dry-run
+node import/pages.ts --url http://localhost:4321 --report import/reports/pages-<date>.md
+```
+
+- Same `--url`, `EMDASH_TOKEN` and `EMDASH_HEADERS` rules as `transform.ts`.
+- Run `schema/2026-12-12-add-page-attachment.sh` first; without the `attachment` field the import stops before writing anything.
+- A page that already exists is left alone, so a rerun can't undo an edit. Three exceptions: the starter template's placeholder About page is replaced, a page left as an unfinished draft by an interrupted run is published, and the survey page gets its dataset if its `attachment` is empty.
+- The survey dataset (.xlsx) is uploaded through the survey page's `attachment` field, whose allowlist accepts it (EmDash's default list doesn't), and attached to the page. The page links to `/survey/listener-survey-2024-data.xlsx`, a route that redirects to whatever file is attached, so nothing depends on an environment's media IDs. To replace the file, change the attachment in the admin.
+- It reads the WordPress export, so running it against another site (production) brings the WordPress text, not edits made on staging.
+- Which pages, and their slugs: `PAGES` in `lib/map-page.ts` (`/welcome/` becomes `/about/`). Redirects for moved and dropped pages are in `site/astro.config.mjs`.
+- The first heading becomes the page title. Collapsible questions and accordion sections become headings with their text below. Sidebars are left out.
+- EmDash's WordPress importer drops iframes, `feed://` links and underlines, and merged some Privacy Policy headings into a paragraph. `REPAIRS` in `lib/map-page.ts` restores them from the live pages (Dec 12); the import stops if a repair no longer fits the source.
+
 ## Before running against staging
 
 - Run `schema/2026-12-11-add-episode-title.sh` and `schema/2026-12-12-create-links-and-last-calls.sh` there first. Episodes need a `title` field; links need the `links` collection.
