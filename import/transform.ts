@@ -9,6 +9,11 @@
 // first; only missing or different entries are written, so a rerun changes
 // nothing.
 //
+// Links: every links-list item becomes a record in the `links` collection
+// (lib/links.ts) with its episode reference, matched by the slug
+// "<episode slug>--link-<position>", so a rerun writes nothing. Links that
+// point at an episode but match none of its records are listed, not deleted.
+//
 // Media: each episode's featured image and its inline show-notes images are
 // uploaded from the files stage.ts --media copied (only images an episode
 // uses), matched on content hash so a rerun uploads nothing.
@@ -31,9 +36,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/compare.ts";
 import { SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
+import { emptyStats, KINDS, type LinkRecord } from "./lib/links.ts";
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
 const COLLECTION = "episodes";
+const LINKS = "links";
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..");
 
@@ -79,7 +86,8 @@ db.close();
 
 const legacyPaths: Record<string, string> = JSON.parse(readFileSync(resolve(here, "data", "legacy-paths.json"), "utf8"));
 const runAt = Date.now();
-const results = rows.map((r) => mapPost(r, legacyPaths, runAt));
+const linkStats = emptyStats();
+const results = rows.map((r) => mapPost(r, legacyPaths, runAt, linkStats));
 const episodes = results.filter((m): m is Mapped => !isSkip(m));
 const skipped = results.filter(isSkip);
 const titleOf = new Map(rows.map((r) => [r.slug, r.title]));
@@ -162,7 +170,26 @@ async function preflight() {
 	// the admin's `supports` list can disagree with it (on staging it lacks "seo").
 	if (col?.hasSeo !== true) die(`${url}: the ${COLLECTION} collection has SEO turned off (hasSeo is not true); nothing was written.`);
 	console.log(`preflight: ${url} ${COLLECTION} has all ${needed.length} fields the import writes, and SEO`);
+
+	const lres = await client.requestRaw("GET", `/schema/collections/${LINKS}?includeFields=true`);
+	if (lres.status === 404) die(`${url}: there is no ${LINKS} collection; nothing was written. Run schema/2026-12-12-create-links-and-last-calls.sh first.`);
+	const lbody = await lres.json().catch(() => null);
+	if (!lres.ok) die(`reading the ${LINKS} schema failed: HTTP ${lres.status} ${lbody?.error?.code ?? ""} ${lbody?.error?.message ?? ""}`.replace(/\s+/g, " "));
+	const lcol = lbody?.data?.item ?? lbody?.item;
+	const lfields = new Map<string, { type: string; validation?: { relation?: string; targetCollection?: string; options?: string[] } }>(
+		(lcol?.fields ?? []).map((f: { slug: string }) => [f.slug, f]),
+	);
+	const lmissing = ["episode", "label", "url", "kind", "position"].filter((f) => !lfields.has(f));
+	if (lmissing.length) die(`${url}: the ${LINKS} collection has no field(s) ${lmissing.join(", ")}; nothing was written.`);
+	const ep = lfields.get("episode")!;
+	if (ep.type !== "reference" || ep.validation?.targetCollection !== COLLECTION || !ep.validation?.relation) die(`${url}: ${LINKS}.episode is not a reference to ${COLLECTION}; nothing was written.`);
+	linksRelation = ep.validation.relation;
+	const choices = new Set(lfields.get("kind")!.validation?.options ?? []);
+	const badKinds = KINDS.filter((k) => !choices.has(k));
+	if (badKinds.length) die(`${url}: ${LINKS}.kind lacks the choice(s) ${badKinds.join(", ")}; nothing was written.`);
+	console.log(`preflight: ${url} ${LINKS} has the fields the import writes (episode: relation ${linksRelation})`);
 }
+let linksRelation = "";
 await preflight();
 
 // ---------------------------------------------------------------------------
@@ -289,6 +316,106 @@ const stored: Item[] = [];
 for await (const it of client.listAll(COLLECTION, { limit: 100 })) stored.push(it as Item);
 
 // ---------------------------------------------------------------------------
+// Links
+
+const linkSlug = (episodeSlug: string, position: number) => `${episodeSlug}--link-${position}`;
+function linkData(r: LinkRecord): Record<string, unknown> {
+	return { label: r.label, position: r.position, ...(r.url ? { url: r.url } : {}), ...(r.kind ? { kind: r.kind } : {}) };
+}
+const LINK_KEYS = ["label", "url", "kind", "position"];
+type LinkOutcome = { slug: string; action: Outcome["action"]; changed?: string[] };
+const linkOutcomes: LinkOutcome[] = [];
+const linkExtras: { episode: string; slug: string; label: string }[] = [];
+
+const haveLinks = new Map<string, Item>();
+for await (const it of client.listAll(LINKS, { limit: 100 })) haveLinks.set((it as Item).slug, it as Item);
+const linkById = new Map([...haveLinks.values()].map((it) => [it.id, it]));
+const episodeId = new Map(stored.map((it) => [it.slug, it.id]));
+
+/** Ids of the links whose episode reference points at this episode. */
+async function linksPointingAt(id: string): Promise<Set<string>> {
+	const out = new Set<string>();
+	let cursor: string | undefined;
+	do {
+		const q = new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) });
+		const res = await client.request("GET", `/content/${COLLECTION}/${id}/references/${linksRelation}/parents?${q}`);
+		for (const p of res.parents ?? []) out.add(p.id);
+		cursor = res.nextCursor ?? undefined;
+	} while (cursor);
+	return out;
+}
+
+async function publishLink(item: Item) {
+	if (item.status !== "published" || item.draftRevisionId) await client.request("POST", `/content/${LINKS}/${encodeURIComponent(item.id)}/publish`, {});
+}
+
+async function syncEpisodeLinks(m: Mapped) {
+	const epId = episodeId.get(m.slug);
+	const pointing = epId ? await linksPointingAt(epId) : new Set<string>();
+	const wanted = new Set<string>();
+	for (const r of m.info.links) {
+		const slug = linkSlug(m.slug, r.position);
+		wanted.add(slug);
+		const data = linkData(r);
+		const have = haveLinks.get(slug);
+		if (!have) {
+			if (args["dry-run"] || !epId) {
+				linkOutcomes.push({ slug, action: "would create" });
+				continue;
+			}
+			const created = await client.request("POST", `/content/${LINKS}`, { slug, status: "draft", data, references: { episode: [epId] } });
+			await publishLink(created.item);
+			linkOutcomes.push({ slug, action: "created" });
+			continue;
+		}
+		const changed = LINK_KEYS.filter((k) => canon(data[k] ?? null) !== canon(have.data?.[k] ?? null));
+		if (!epId || !pointing.has(have.id)) changed.push("episode");
+		if (have.status !== "published" || have.draftRevisionId) changed.push(`status ${have.status}`);
+		if (!changed.length) {
+			linkOutcomes.push({ slug, action: "unchanged" });
+			continue;
+		}
+		if (args["dry-run"] || !epId) {
+			linkOutcomes.push({ slug, action: "would update", changed });
+			continue;
+		}
+		const full: Record<string, unknown> = { ...data };
+		for (const k of LINK_KEYS) if (!(k in full) && have.data?.[k] != null) full[k] = null;
+		const updated = await client.request("PUT", `/content/${LINKS}/${encodeURIComponent(have.id)}`, { data: full, references: { episode: [epId] } });
+		await publishLink(updated.item);
+		linkOutcomes.push({ slug, action: "updated", changed });
+	}
+	for (const id of pointing) {
+		const it = linkById.get(id);
+		if (it && wanted.has(it.slug)) continue;
+		linkExtras.push({ episode: m.slug, slug: it?.slug ?? id, label: String(it?.data?.label ?? "") });
+	}
+}
+
+// A few episodes at a time: each link is two small requests.
+const LINK_CONCURRENCY = 6;
+{
+	const queue = [...episodes];
+	let done = 0;
+	await Promise.all(
+		Array.from({ length: LINK_CONCURRENCY }, async () => {
+			for (let m = queue.shift(); m; m = queue.shift()) {
+				await syncEpisodeLinks(m);
+				if (++done % 50 === 0) console.log(`links: ${done} of ${episodes.length} episodes checked`);
+			}
+		}),
+	);
+}
+const summarize = (list: { action: string }[]) =>
+	["created", "updated", "unchanged", "would create", "would update"]
+		.map((a) => [a, list.filter((o) => o.action === a).length] as const)
+		.filter(([, n]) => n > 0)
+		.map(([a, n]) => `${n} ${a}`)
+		.join(", ") || "none";
+const linkRun = summarize(linkOutcomes);
+console.log(`links: ${linkRun}; ${linkExtras.length} not in the source (left in place)`);
+
+// ---------------------------------------------------------------------------
 // Report
 
 const count = (f: (m: Mapped) => boolean) => episodes.filter(f).length;
@@ -330,14 +457,18 @@ L(`| With photo credit | ${count((m) => Boolean(m.data.photo_credit))} |`);
 L(`| … "Tim Wilson" (published before ${TIM_PHOTO_CREDIT_BEFORE}) | ${count((m) => m.data.photo_credit === "Tim Wilson" && (m.publishedAt ?? "") < TIM_PHOTO_CREDIT_BEFORE)} |`);
 L(`| With audio URL | ${count((m) => Boolean(m.data.audio_url))} |`);
 L(`| With show notes | ${count((m) => Boolean(m.data.show_notes))} |`);
-L(`| Links-list items not imported (links collection is out of scope) | ${episodes.reduce((n, m) => n + m.info.linksCount, 0)} |`);
+L(`| Links-list items | ${episodes.reduce((n, m) => n + m.info.linksCount, 0)} (in ${count((m) => m.info.linksCount > 0)} episodes) |`);
+L(`| … as \`links\` records | ${episodes.reduce((n, m) => n + m.info.links.length, 0)} |`);
+L(`| … items with no URL (kept, url empty) | ${linkStats.noUrl} |`);
+L(`| … items with several links (one record per link) | ${linkStats.multiLinkItems} |`);
+L(`| … records with a kind | ${episodes.reduce((n, m) => n + m.info.links.filter((r) => r.kind).length, 0)} |`);
 L();
 const runSummary = ["created", "updated", "unchanged", "would create", "would update"]
 	.map((a) => [a, outcomes.filter((o) => o.action === a).length] as const)
 	.filter(([, n]) => n > 0)
 	.map(([a, n]) => `${n} ${a}`)
 	.join(", ");
-L(`Last run against ${code(url)}: ${runSummary}.`);
+L(`Last run against ${code(url)}: episodes ${runSummary}; links ${linkRun}${linkExtras.length ? `; ${linkExtras.length} links not in the source (left in place, listed under Links)` : ""}.`);
 L();
 
 if (args.compare) writeComparison(args.compare, args["compare-label"] ?? code(basename(args.compare)));
@@ -416,6 +547,34 @@ for (const m of episodes.filter((x) => x.info.seoDescriptionSource.length > SEO_
 }
 L();
 
+L(`## Links`);
+L();
+L(`Each links-list item is a \`links\` record (rules in ${code("import/lib/links.ts")}). A leading "(Book)" or "[Book]" sets the kind and leaves the label; a prefix that names no kind stays in the label.`);
+L();
+L(`| Kind | Records | Prefixes as written |`);
+L(`|---|---:|---|`);
+for (const k of KINDS) {
+	const prefixes = [...linkStats.kinds].filter(([, v]) => v.kind === k).sort((a, b) => b[1].count - a[1].count);
+	const n = episodes.reduce((t, m) => t + m.info.links.filter((r) => r.kind === k).length, 0);
+	if (n) L(`| ${k} | ${n} | ${prefixes.map(([p, v]) => `${p} (${v.count})`).join(", ")} |`);
+}
+L(`| (none) | ${episodes.reduce((t, m) => t + m.info.links.filter((r) => !r.kind).length, 0)} | |`);
+L();
+const unmatched = [...linkStats.unmatchedPrefixes].sort((a, b) => b[1] - a[1]);
+L(`Prefixes left in the label (no kind): ${unmatched.map(([p, n]) => `${p}${n > 1 ? ` (${n})` : ""}`).join(", ") || "none"}.`);
+L();
+const noUrl = episodes.flatMap((m) => m.info.links.filter((r) => !r.url).map((r) => ({ slug: m.slug, r })));
+L(`Items with no URL (${noUrl.length}):`);
+L();
+for (const { slug, r } of noUrl) L(`- ${code(slug)} #${r.position}: ${r.label.replace(/\|/g, "\\|")}`);
+L();
+if (linkExtras.length) {
+	L(`Links in EmDash that point at an episode but match none of its records (left in place):`);
+	L();
+	for (const x of linkExtras) L(`- ${code(x.episode)}: ${code(x.slug)} ${x.label}`);
+	L();
+}
+
 L(`## Media`);
 L();
 L(`Featured images and inline show-notes images come from the raw import's media files (staged by ${code("stage.ts --media")}). Only images an imported episode uses are uploaded. Files are matched on content hash, so a file already in the target is reused and a rerun uploads nothing.`);
@@ -459,7 +618,7 @@ mkdirSync(dirname(reportPath), { recursive: true });
 writeFileSync(reportPath, lines.join("\n"));
 
 console.log(`source posts: ${rows.length}, mapped: ${episodes.length}, skipped: ${skipped.length}`);
-console.log(`run: ${runSummary}`);
+console.log(`run: episodes ${runSummary}; links ${linkRun}`);
 for (const o of outcomes.filter((o) => o.changed)) console.log(`  ${o.action} ${o.slug}: ${o.changed!.join(", ")}`);
 console.log(`legacy_path: ${exactlyOne.length}/${pathEntries.length} held by exactly one episode, ${noEpisode.length} by none, ${several.length} by several, ${strayPaths.length} stray`);
 console.log(`report: ${reportPath}`);
@@ -489,7 +648,7 @@ function writeComparison(olderDb: string, label: string) {
 			["Yoast description in the source", cnt((m) => Boolean(m.info.seoDescriptionSource))],
 			["… imported as the SEO description", cnt((m) => Boolean(m.seoDescription))],
 			["With photo credit", cnt((m) => Boolean(m.data.photo_credit))],
-			["Links-list items not imported", eps.reduce((n, m) => n + m.info.linksCount, 0)],
+			["Links-list items", eps.reduce((n, m) => n + m.info.linksCount, 0)],
 			["Episodes with parser issues", cnt((m) => m.info.issues.length > 0)],
 			[`Sitemap paths (${Object.keys(legacyPaths).length}) held by exactly one episode`, Object.values(legacyPaths).filter((p) => held.get(p) === 1).length],
 		] as const;

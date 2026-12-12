@@ -1,4 +1,4 @@
-import { extractPlainText, getEmDashCollection, getEmDashEntry, type PortableTextBlock } from "emdash";
+import { extractPlainText, getEmDashCollection, getEmDashEntry, getEmDashReferences, type PortableTextBlock } from "emdash";
 
 /** Fields the episode pages read. */
 export type EpisodeData = {
@@ -97,4 +97,50 @@ export async function findEpisodeByPath(pathname: string): Promise<{ entry: Epis
 	const data = entry.data as unknown as EpisodeData;
 	if (!data.publishedAt || episodeUrl(data) !== legacyPath) return { entry: null };
 	return { entry, cacheHint };
+}
+
+export type LinkData = {
+	label?: string;
+	url?: string;
+	kind?: string;
+	position?: number;
+};
+export type LastCallData = {
+	giver_role?: string;
+	giver_name?: string;
+	description?: string;
+};
+
+/**
+ * Every entry a reference field on an episode selects, all pages, plus the
+ * cache tags of what was read. `field` is one of the episodes-side views of a
+ * relation (`links`, `last_calls`): a reference can't be queried from its
+ * target, so the episode reads its links through these.
+ */
+async function allReferences<D>(episodeId: string, field: string): Promise<{ entries: { id: string; data: D }[]; tags: string[] }> {
+	const entries: { id: string; data: D }[] = [];
+	const tags: string[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await getEmDashReferences<D>("episodes", episodeId, field, { limit: 100, cursor });
+		if (page.error) throw page.error;
+		entries.push(...(page.entries as unknown as { id: string; data: D }[]));
+		tags.push(...(page.cacheHint?.tags ?? []));
+		cursor = page.nextCursor;
+	} while (cursor);
+	return { entries, tags };
+}
+
+/** The episode's links in position order ("Mentioned in the show"). */
+export async function episodeLinks(episodeId: string): Promise<{ links: LinkData[]; tags: string[] }> {
+	const { entries, tags } = await allReferences<LinkData>(episodeId, "links");
+	const links = entries.map((e) => e.data).filter((d) => d.label);
+	links.sort((a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER));
+	return { links, tags };
+}
+
+/** The episode's Last Calls (none until the classifier or an editor adds them). */
+export async function episodeLastCalls(episodeId: string): Promise<{ lastCalls: LastCallData[]; tags: string[] }> {
+	const { entries, tags } = await allReferences<LastCallData>(episodeId, "last_calls");
+	return { lastCalls: entries.map((e) => e.data), tags };
 }

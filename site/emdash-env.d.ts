@@ -3,7 +3,7 @@
 
 /// <reference types="emdash/locals" />
 
-import type { BylineSummary, ContentBylineCredit, TaxonomyTerm, PortableTextBlock } from "emdash";
+import type { BylineSummary, ContentBylineCredit, TaxonomyTerm, PortableTextBlock, ReferencePage } from "emdash";
 
 export interface Episode {
   id: string;
@@ -18,6 +18,39 @@ export interface Episode {
   transcript_source?: string;
   legacy_path?: string;
   transcript?: PortableTextBlock[];
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface LastCall {
+  id: string;
+  slug: string | null;
+  status: string;
+  giver_role?: "host" | "guest";
+  giver_name?: string;
+  description?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface Link {
+  id: string;
+  slug: string | null;
+  status: string;
+  label?: string;
+  url?: string;
+  kind?: "Book" | "Article" | "Podcast" | "Video" | "Blog post" | "Newsletter" | "Paper" | "Talk" | "Film or TV" | "Conference" | "Event" | "App or tool" | "Other";
+  position?: number;
+  last_checked?: string;
+  last_status?: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
@@ -56,10 +89,31 @@ export interface Post {
   terms?: Record<string, TaxonomyTerm[]>;
 }
 
+export interface EpisodeReferences {
+  links: ReferencePage<Link>;
+  last_calls: ReferencePage<LastCall>;
+}
+
+export interface LastCallReferences {
+  episode: ReferencePage<Episode>;
+}
+
+export interface LinkReferences {
+  episode: ReferencePage<Episode>;
+  last_call: ReferencePage<LastCall>;
+}
+
 declare module "emdash" {
   interface EmDashCollections {
     episodes: Episode;
+    last_calls: LastCall;
+    links: Link;
     pages: Page;
     posts: Post;
+  }
+  interface EmDashCollectionReferences {
+    episodes: EpisodeReferences;
+    last_calls: LastCallReferences;
+    links: LinkReferences;
   }
 }

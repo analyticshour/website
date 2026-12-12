@@ -9,6 +9,8 @@ import EpisodeImage from "../../../../components/EpisodeImage.astro";
 import Base from "../../../../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
 import {
+	episodeLastCalls,
+	episodeLinks,
 	episodeTitle,
 	episodeUrl,
 	findEpisodeByPath,
@@ -21,9 +23,18 @@ const { entry: episode, cacheHint } = await findEpisodeByPath(Astro.url.pathname
 if (!episode) {
 	return Astro.rewrite("/404");
 }
-if (Astro.cache?.enabled && cacheHint) Astro.cache.set(cacheHint as never);
-
 const data = episode.data as unknown as EpisodeData & Record<string, any>;
+
+// Links and Last Calls live in their own collections, read through the
+// episode's reference fields. Last Calls renders nothing until it has data.
+const [{ links, tags: linkTags }, { lastCalls, tags: lastCallTags }] = await Promise.all([
+	episodeLinks(data.id),
+	episodeLastCalls(data.id),
+]);
+if (Astro.cache?.enabled && cacheHint) {
+	const hint = cacheHint as { tags?: string[] };
+	Astro.cache.set({ ...hint, tags: [...new Set([...(hint.tags ?? []), ...linkTags, ...lastCallTags])] } as never);
+}
 const title = episodeTitle(data);
 const path = episodeUrl(data) ?? Astro.url.pathname;
 const date = formatEpisodeDate(data.publishedAt);
@@ -73,6 +84,38 @@ const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 					<article class="card notes">
 						<PortableText value={data.show_notes} />
 					</article>
+				) : null
+			}
+
+			{
+				links.length ? (
+					<section class="card mentioned" aria-labelledby="mentioned-title">
+						<h2 id="mentioned-title">Mentioned in the show</h2>
+						<ul>
+							{links.map((l) => (
+								<li>
+									{l.kind && <span class:list={["kind", l.kind === "Book" && "kind-book"]}>{l.kind}</span>}
+									{l.url ? <a href={l.url}>{l.label}</a> : <span>{l.label}</span>}
+								</li>
+							))}
+						</ul>
+					</section>
+				) : null
+			}
+
+			{
+				lastCalls.length ? (
+					<section class="last-calls" aria-labelledby="last-calls-title">
+						<h2 id="last-calls-title">Last Calls</h2>
+						<div class="last-calls-grid">
+							{lastCalls.map((c) => (
+								<div class="last-call">
+									{c.giver_name && <div class="giver">{c.giver_name}</div>}
+									{c.description && <p>{c.description}</p>}
+								</div>
+							))}
+						</div>
+					</section>
 				) : null
 			}
 
@@ -213,6 +256,93 @@ const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 		padding-left: 1.3em;
 	}
 
+	.mentioned {
+		padding: 32px;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+	}
+	.mentioned h2,
+	.last-calls h2 {
+		margin: 0;
+		font-family: var(--heading);
+		font-size: 24px;
+	}
+	.mentioned ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		font-size: 17px;
+		line-height: 1.5;
+	}
+	.mentioned li {
+		display: flex;
+		gap: 12px;
+		align-items: baseline;
+		min-width: 0;
+	}
+	.mentioned li > :last-child {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.mentioned a {
+		text-decoration-color: var(--text-hover);
+		text-underline-offset: 3px;
+	}
+	.kind {
+		flex: 0 0 auto;
+		font-size: 12px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		background: #eeecf8;
+		color: var(--text-hover);
+		padding: 3px 8px;
+		border-radius: 6px;
+	}
+	.kind-book {
+		background: var(--aqua-panel);
+		color: var(--aqua-panel-text);
+	}
+
+	.last-calls {
+		background: var(--navy);
+		color: #fff;
+		border-radius: var(--radius-card);
+		padding: 32px;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+	}
+	.last-calls h2 {
+		color: var(--aqua);
+	}
+	.last-calls-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+		gap: 16px;
+	}
+	.last-call {
+		border: 1px solid var(--navy-line);
+		border-radius: 12px;
+		padding: 18px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.last-call .giver {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--on-navy-muted);
+	}
+	.last-call p {
+		margin: 0;
+		font-size: 17px;
+	}
+
 	.transcript {
 		padding: 24px 32px;
 	}
@@ -309,6 +439,8 @@ const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 			gap: 28px;
 		}
 		.notes,
+		.mentioned,
+		.last-calls,
 		.transcript {
 			padding: 22px 20px;
 		}

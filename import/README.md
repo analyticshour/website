@@ -3,7 +3,7 @@
 Moves WordPress episodes into the `episodes` collection in two steps. It can be rerun any time, including at cutover, and a rerun changes nothing that is already right.
 
 1. **Stage** (`stage.ts`): copies the raw WordPress import (a database produced by EmDash's WordPress importer) to `import/.work/raw.db`, and with `--media` that site's media files to `import/.work/media/`. The sources are only read, never written.
-2. **Transform** (`transform.ts`): maps every post to an episode, uploads the images episodes use through EmDash's media API, and writes each episode through EmDash's content API, never raw SQL. It writes `reports/episodes-<date>.md`.
+2. **Transform** (`transform.ts`): maps every post to an episode, uploads the images episodes use through EmDash's media API, writes each episode through EmDash's content API (never raw SQL), then writes each episode's links-list items as `links` records. It writes `reports/episodes-<date>.md`.
 
 A localhost `--url` uses the dev bypass. Any other URL needs two environment variables, as the schema scripts do; both are read from the environment only and never printed:
 
@@ -12,7 +12,7 @@ A localhost `--url` uses the dev bypass. Any other URL needs two environment var
 
 For staging, the token is the macOS keychain item `aph-staging-emdash-media-token` (it has all five scopes; the older `aph-staging-emdash-content-token` lacked the media scopes and is revoked). The Access headers come from `aph-staging-access-id` and `aph-staging-access-secret`. Read them with `security find-generic-password -s <name> -w` straight into the environment variables; never print or log them.
 
-Before reading or writing any episode, `transform.ts` checks the target's episodes collection: every field the import writes (including `title`) must exist and SEO must be enabled. Otherwise it stops with an error and writes nothing. This runs with `--dry-run` too. Use `--dry-run` first against any non-local site.
+Before reading or writing any episode, `transform.ts` checks the target's schema: the episodes collection must have every field the import writes (including `title`) and SEO enabled, and the `links` collection must exist with its `episode` reference and every kind choice. Otherwise it stops with an error and writes nothing. This runs with `--dry-run` too. Use `--dry-run` first against any non-local site.
 
 ## Requirements
 
@@ -24,7 +24,8 @@ Before reading or writing any episode, `transform.ts` checks the target's episod
 From the repository root:
 
 ```bash
-# 1. A fresh local site booted from site/seed/seed.json (in its own terminal)
+# 1. A fresh local site booted from site/seed/seed.json (in its own terminal);
+#    the seed already has the links and last_calls collections
 cd site && rm -rf .wrangler/state && npm run dev
 curl -s "http://localhost:4321/_emdash/api/setup/dev-bypass?content=0"   # local dev setup, no token
 cd ..
@@ -66,6 +67,8 @@ Set `NODE_NO_WARNINGS=1` to hide Node's "SQLite is experimental" warning.
 
 Each episode is looked up by slug. If it's missing, the transform creates it. If it exists, the transform compares every field plus the SEO description, status, published date and scheduled time, and writes only the ones that differ. Stored values that the source no longer has are cleared. Portable Text block keys come from the source, so unchanged content compares equal.
 
+Links are matched by slug, `<episode slug>--link-<position>`. Each is compared on label, url, kind, position, its episode reference and its status, and written only if one differs. A link that points at an episode but matches none of its records (the source list got shorter, or an editor added one) is listed in the report and left in place, never deleted.
+
 Media is matched on content hash (EmDash's `sha1:` of the file's bytes). Before uploading, the transform lists the target's media library; a file whose hash is already there is reused, so a rerun uploads nothing. Each staged file's hash is checked against the raw import's before use, and the upload also asks EmDash to deduplicate. Images compare by the media item they point at (and alt text), since EmDash adds dimensions and placeholders to what it stores.
 
 ## Mapping rules
@@ -81,7 +84,7 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 | legacy_path | From `data/legacy-paths.json` (322 paths from the live sitemap). Never computed from the date. Posts not in the sitemap get none |
 | episode_number | From the title's #NNN. Empty for bonus episodes and for rebroadcasts, whose title carries the original's number (decision of Dec 11) |
 | audio_url | First line of the WordPress `enclosure`, with any `media.blubrry.com/<show>/` prefix removed (none in the Nov 30 or Dec 11 data) |
-| show_notes | Show-notes column before the first links list, with any notes after it appended. Left out: the links lists with their headings (links collection, later) and the photo credit. Inline images stay in place, uploaded and pointed at the target's media (see featured_image for how they're found); one that can't be found is left out and listed in the report. A list counts as a links list when any item has a link and either most items do or it sits right under a heading-like line; other lists (prose like "a simple couple of questions:" followed by a numbered list) stay in the notes. A post can have several links lists |
+| show_notes | Show-notes column before the first links list, with any notes after it appended. Left out: the links lists with their headings (they become `links` records, below) and the photo credit. Inline images stay in place, uploaded and pointed at the target's media (see featured_image for how they're found); one that can't be found is left out and listed in the report. A list counts as a links list when any item has a link and either most items do or it sits right under a heading-like line; other lists (prose like "a simple couple of questions:" followed by a numbered list) stay in the notes. A post can have several links lists |
 | photo_credit | "Tim Wilson" for anything published before #151 (2020-10-06), by date (decision of Dec 11). Otherwise the post's photo-credit line(s); if the show notes have none, a credit placed as the last line(s) of the transcript (#159, #160), which is then taken out of the transcript |
 | transcript | Contents of the "Episode Transcript" toggle; empty when there is no toggle |
 | transcript_source | `legacy_machine` when there is a transcript, otherwise `none` |
@@ -89,11 +92,13 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 | SEO title | Not set: the raw import has no Yoast title |
 | featured_image | The source's featured image, uploaded to EmDash media (only images an episode uses). Found by the raw import's media URL; the few inline images the WordPress importer left at their original `wp-content/uploads` URL are matched by filename, a resized copy (`name-300x168.png`) by its full-size original. Alt text from the media row. Episodes without one get none (the site shows a navy tile). The report lists each image and any that couldn't be found |
 
-Out of scope for Phase 1: guests, tags, episode_type, rebroadcast_of, and the links collection.
+| links | Every item of every links list becomes a `links` record with its episode reference, in list order (`position` from 1 within the episode). An item with one link: label = the item's text, url = the link. An item with several links ("DFP, Splunk"): one record per link, labelled with that link's own text. An item with no link: kept, url empty, counted in the report. A leading "(Book)" or "[Book]" sets `kind`: the prefix maps by keyword to one of the select's choices (`KIND_RULES` in `lib/links.ts`) and is removed from the label; a prefix that names no kind ("(Google) Data Studio") stays in the label with no kind. With several links only the first record gets the kind. `last_call` is left empty: the classifier (#42) fills it (decision of Dec 12) |
+
+Out of scope for Phase 1: guests, tags, episode_type, rebroadcast_of, Last Calls (#42).
 
 ## Before running against staging
 
-- Run `schema/2026-12-11-add-episode-title.sh` there first. Episodes need a `title` field.
+- Run `schema/2026-12-11-add-episode-title.sh` and `schema/2026-12-12-create-links-and-last-calls.sh` there first. Episodes need a `title` field; links need the `links` collection.
 - Rerun stage and transform from the latest WordPress export if posts changed after Dec 11.
 - Use a token with `content:read`, `content:write`, `schema:read`, `media:read` and `media:write` (staging: `aph-staging-emdash-media-token`), and run with `--dry-run` first.
 - Route check against the site: `EMDASH_HEADERS=... node scripts/check-episode-routes.mjs --url <site>` (from `site/`).
