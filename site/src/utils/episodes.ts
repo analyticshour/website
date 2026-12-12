@@ -120,42 +120,67 @@ export function linkTarget(l: LinkData): { href: string | null; archived: boolea
 		return { href: l.archive_url || null, archived: !!l.archive_url };
 	return { href: l.url || null, archived: false };
 }
+
 export type LastCallData = {
 	giver_role?: string;
 	giver_name?: string;
-	description?: string;
+	timestamp?: string;
 };
+/** What one person gave as their Last Call(s). */
+export type LastCallGroup = { name: string; role?: string; links: LinkData[] };
 
 /**
- * Every entry a reference field on an episode selects, all pages, plus the
- * cache tags of what was read. `field` is one of the episodes-side views of a
- * relation (`links`, `last_calls`): a reference can't be queried from its
- * target, so the episode reads its links through these.
+ * Every entry a reference field selects, all pages, plus the cache tags of
+ * what was read. A reference can't be queried from its target, so an episode
+ * reads its links and Last Calls, and a Last Call its links, through the
+ * fields that view the other end of the relation (`links`, `last_calls`).
  */
-async function allReferences<D>(episodeId: string, field: string): Promise<{ entries: { id: string; data: D }[]; tags: string[] }> {
-	const entries: { id: string; data: D }[] = [];
+async function allReferences<D>(collection: string, id: string, field: string): Promise<{ entries: { id: string; data: D & { id: string } }[]; tags: string[] }> {
+	const entries: { id: string; data: D & { id: string } }[] = [];
 	const tags: string[] = [];
 	let cursor: string | undefined;
 	do {
-		const page = await getEmDashReferences<D>("episodes", episodeId, field, { limit: 100, cursor });
+		const page = await getEmDashReferences<D>(collection, id, field, { limit: 100, cursor });
 		if (page.error) throw page.error;
-		entries.push(...(page.entries as unknown as { id: string; data: D }[]));
+		entries.push(...(page.entries as unknown as { id: string; data: D & { id: string } }[]));
 		tags.push(...(page.cacheHint?.tags ?? []));
 		cursor = page.nextCursor;
 	} while (cursor);
 	return { entries, tags };
 }
 
-/** The episode's links in position order ("Mentioned in the show"). */
-export async function episodeLinks(episodeId: string): Promise<{ links: LinkData[]; tags: string[] }> {
-	const { entries, tags } = await allReferences<LinkData>(episodeId, "links");
-	const links = entries.map((e) => e.data).filter((d) => d.label);
-	links.sort((a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER));
-	return { links, tags };
+/** Seconds in "0:47:12", for ordering; a missing or unreadable time sorts last. */
+function seconds(timestamp: string | undefined): number {
+	const parts = (timestamp ?? "").split(":").map(Number);
+	return timestamp && parts.every(Number.isFinite) ? parts.reduce((s, n) => s * 60 + n, 0) : Number.MAX_SAFE_INTEGER;
 }
 
-/** The episode's Last Calls (none until the classifier or an editor adds them). */
-export async function episodeLastCalls(episodeId: string): Promise<{ lastCalls: LastCallData[]; tags: string[] }> {
-	const { entries, tags } = await allReferences<LastCallData>(episodeId, "last_calls");
-	return { lastCalls: entries.map((e) => e.data), tags };
+/**
+ * The episode's links, split the way the page shows them: those given as Last
+ * Calls, grouped by person in the order they spoke, and the others. Each list
+ * is in position order. A Last Call with no link isn't shown.
+ */
+export async function episodeLinks(episodeId: string): Promise<{ lastCalls: LastCallGroup[]; mentioned: LinkData[]; tags: string[] }> {
+	const [all, calls] = await Promise.all([allReferences<LinkData>("episodes", episodeId, "links"), allReferences<LastCallData>("episodes", episodeId, "last_calls")]);
+	const tags = [...all.tags, ...calls.tags];
+	const links = all.entries.filter((e) => e.data.label);
+	links.sort((a, b) => (a.data.position ?? Number.MAX_SAFE_INTEGER) - (b.data.position ?? Number.MAX_SAFE_INTEGER));
+
+	const given = await Promise.all(calls.entries.map(async (c) => ({ call: c.data, page: await allReferences<LinkData>("last_calls", c.data.id, "links") })));
+	given.sort((a, b) => seconds(a.call.timestamp) - seconds(b.call.timestamp));
+
+	const groups = new Map<string, LastCallGroup>();
+	const inLastCall = new Set<string>();
+	for (const { call, page } of given) {
+		tags.push(...page.tags);
+		const ids = new Set(page.entries.map((e) => e.data.id));
+		const own = links.filter((l) => ids.has(l.data.id));
+		if (!own.length) continue;
+		for (const l of own) inLastCall.add(l.data.id);
+		const name = call.giver_name ?? "";
+		const group = groups.get(name) ?? { name, role: call.giver_role, links: [] };
+		group.links.push(...own.map((l) => l.data));
+		groups.set(name, group);
+	}
+	return { lastCalls: [...groups.values()], mentioned: links.filter((l) => !inLastCall.has(l.data.id)).map((l) => l.data), tags };
 }

@@ -3,7 +3,7 @@
 Moves WordPress episodes into the `episodes` collection in two steps. It can be rerun any time, including at cutover, and a rerun changes nothing that is already right.
 
 1. **Stage** (`stage.ts`): copies the raw WordPress import (a database produced by EmDash's WordPress importer) to `import/.work/raw.db`, and with `--media` that site's media files to `import/.work/media/`. The sources are only read, never written.
-2. **Transform** (`transform.ts`): maps every post to an episode, uploads the images episodes use through EmDash's media API, writes each episode through EmDash's content API (never raw SQL), then sets each episode's topics and writes its links-list items as `links` records. It writes `reports/episodes-<date>.md`.
+2. **Transform** (`transform.ts`): maps every post to an episode, uploads the images episodes use through EmDash's media API, writes each episode through EmDash's content API (never raw SQL), sets each episode's topics, applies the reviewed Last Calls sheet to the links (see Last Calls, below), and writes them as `last_calls` and `links` records. It writes `reports/episodes-<date>.md`.
 
 A localhost `--url` uses the dev bypass. Any other URL needs two environment variables, as the schema scripts do; both are read from the environment only and never printed:
 
@@ -12,7 +12,7 @@ A localhost `--url` uses the dev bypass. Any other URL needs two environment var
 
 For staging, the token is the macOS keychain item `aph-staging-emdash-media-token` (it has all five scopes; the older `aph-staging-emdash-content-token` lacked the media scopes and is revoked). The Access headers come from `aph-staging-access-id` and `aph-staging-access-secret`. Read them with `security find-generic-password -s <name> -w` straight into the environment variables; never print or log them.
 
-Before reading or writing any episode, `transform.ts` checks the target's schema: the episodes collection must have every field the import writes (including `title`) and SEO enabled, the `links` collection must exist with its `episode` reference and every kind choice, and the `topics` taxonomy must have every topic. Otherwise it stops with an error and writes nothing. This runs with `--dry-run` too. Use `--dry-run` first against any non-local site.
+Before reading or writing any episode, `transform.ts` checks the target's schema: the episodes collection must have every field the import writes (including `title`) and SEO enabled, the `links` and `last_calls` collections must exist with their references and every kind choice, and the `topics` taxonomy must have every topic. Otherwise it stops with an error and writes nothing. This runs with `--dry-run` too. Use `--dry-run` first against any non-local site.
 
 ## Requirements
 
@@ -54,6 +54,7 @@ Options for `transform.ts`:
 | `--db` | `import/.work/raw.db` | Staged raw import |
 | `--url` | `http://localhost:4321` | EmDash site origin. Non-local needs `EMDASH_TOKEN` and `EMDASH_HEADERS` |
 | `--media-dir` | `import/.work/media` | Staged media files, one per raw-import storage key |
+| `--last-calls` | `../design-handoff/last-calls-reviewed.csv` (next to the repository) | The reviewed Last Calls sheet, exported as CSV. Not in the repository. Required: without it the import stops |
 | `--dry-run` | off | Map and compare only; upload and write nothing to EmDash |
 | `--report` | `import/reports/episodes-<today>.md` | Where to write the report |
 | `--stale-note` | none | A note to flag in the report's Skipped section (repeatable) |
@@ -99,9 +100,26 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 | SEO title | Not set: the raw import has no Yoast title |
 | featured_image | The source's featured image, uploaded to EmDash media (only images an episode uses). Found by the raw import's media URL; the few inline images the WordPress importer left at their original `wp-content/uploads` URL are matched by filename, a resized copy (`name-300x168.png`) by its full-size original. Alt text from the media row. Episodes without one get none (the site shows a navy tile). The report lists each image and any that couldn't be found |
 
-| links | Every item of every links list becomes a `links` record with its episode reference, in list order (`position` from 1 within the episode). An item with one link: label = the item's text, url = the link. An item with several links ("DFP, Splunk"): one record per link, labelled with that link's own text. An item with no link: kept, url empty, counted in the report. A leading "(Book)" or "[Book]" sets `kind`: the prefix maps by keyword to one of the closed list in `docs/requirements/last-calls-and-link-types.md` (`KIND_RULES` in `lib/links.ts`; Website, Course and Other are left to editors and the classifier pass) and is removed from the label; a prefix that names no kind ("(Google) Data Studio") stays in the label with no kind. With several links only the first record gets the kind. `last_call` is left empty: the classifier (#42) fills it (decision of Dec 12) |
+| links | Every item of every links list becomes a `links` record with its episode reference, in list order (`position` from 1 within the episode). An item with one link: label = the item's text, url = the link. An item with several links ("DFP, Splunk"): one record per link, labelled with that link's own text. An item with no link: kept, url empty, counted in the report. A leading "(Book)" or "[Book]" sets `kind`: the prefix maps by keyword to one of the closed list in `docs/requirements/last-calls-and-link-types.md` (`KIND_RULES` in `lib/links.ts`; Website, Course and Other are left to editors and the classifier pass) and is removed from the label; a prefix that names no kind ("(Google) Data Studio") stays in the label with no kind. With several links only the first record gets the kind. The reviewed sheet then sets `last_call` and corrects `kind` (below) |
 
-Out of scope for Phase 1: guests, episode_type, rebroadcast_of, Last Calls (#42).
+Out of scope for Phase 1: guests, episode_type, rebroadcast_of.
+
+## Last Calls
+
+The reviewed Google Sheet, exported as CSV, is a corrections layer: `lib/reviewed-links.ts` applies it to the links after they are read from WordPress, so every run on every site gives the same result (decision of Dec 12). `row_id` joins a row to a link: `#307-L10` is link 10 of episode #307.
+
+| Column | Rule |
+|---|---|
+| `Last Call?` | Y: the link belongs to a Last Call. N or blank: an ordinary link |
+| `kind_override` | Replaces the proposed kind, on any row. Without it, a Y row takes the proposed kind; an N or blank row takes it only at high confidence (requirements, section 2), otherwise it keeps the kind from WordPress, if any |
+| `reassign_to` | Moves the link to that person's Last Call in the same episode. Only on Y rows |
+| `row_type` | `last_call (no link)` rows are never imported. They only tell `reassign_to` who gave a Last Call, and when |
+| `status`, `archive_url`, `added_by` | Stored on links in a Last Call (`last_status`, `archive_url`, `added_by`). The site sends a dead link to its archive copy, or shows plain text when there is none |
+
+- Each Last Call with at least one link becomes a `last_calls` record, slug `<episode slug>--last-call-<n>` (n from `last_call_id`), with the giver's name, role and timestamp. `description` is left empty; one written in the admin survives a rerun.
+- The import stops before writing anything, and lists every problem, if `reassign_to` is on an N or blank row or doesn't match exactly one Last Call in the episode, a value isn't one of the allowed ones, or a row's label or URL is no longer the link at that position in WordPress.
+- Changing a Y to N or blank makes the link ordinary again on the next run. A Last Call left with no links stays in EmDash, is listed in the report, and doesn't show on the site.
+- The sheet's `proposed_label` column isn't used: labels are as WordPress has them.
 
 ## Pages (one-time)
 
@@ -139,7 +157,7 @@ node import/hosts.ts --url http://localhost:4321
 
 ## Before running against staging
 
-- Run `schema/2026-12-11-add-episode-title.sh`, `schema/2026-12-12-create-links-and-last-calls.sh` and `schema/2026-12-12-create-topics-taxonomy.sh` there first. Episodes need a `title` field, links the `links` collection, topics the `topics` taxonomy.
+- Run `schema/2026-12-11-add-episode-title.sh`, `schema/2026-12-12-create-links-and-last-calls.sh` and `schema/2026-12-12-create-topics-taxonomy.sh` there first. Episodes need a `title` field, links the `links` collection, topics the `topics` taxonomy. Then run the other `schema/2026-12-12-*` scripts for links and Last Calls, ending with `schema/2026-12-12-last-calls-links-view.sh`.
 - Rerun stage and transform from the latest WordPress export if posts changed after Dec 11.
 - Use a token with `content:read`, `content:write`, `schema:read`, `media:read` and `media:write` (staging: `aph-staging-emdash-media-token`), and run with `--dry-run` first.
 - Route check against the site: `EMDASH_HEADERS=... node scripts/check-episode-routes.mjs --url <site>` (from `site/`).

@@ -17,6 +17,13 @@
 // Topics: each episode's terms in the `topics` taxonomy are set to its mapped
 // WordPress tags plus the per-episode additions (lib/topics.ts).
 //
+// Last Calls: the reviewed sheet (--last-calls, a CSV that is not in the repo)
+// is a corrections layer over the links read from WordPress
+// (lib/reviewed-links.ts). Each Last Call with a link becomes a `last_calls`
+// record, slug "<episode slug>--last-call-<n>", and its links point at it. The
+// import stops before writing if the CSV is missing or a row breaks a rule, so
+// a rerun can't drop or misplace reviewed data.
+//
 // Media: each episode's featured image and its inline show-notes images are
 // uploaded from the files stage.ts --media copied (only images an episode
 // uses), matched on content hash so a rerun uploads nothing.
@@ -41,11 +48,13 @@ import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/comp
 import { SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
 import { emptyStats, KINDS, type LinkRecord } from "./lib/links.ts";
 import { TOPICS, unusedEpisodePaths } from "./lib/topics.ts";
+import { linkKey, parseCsv, readReview, type LastCallRecord, type ReviewedLink } from "./lib/reviewed-links.ts";
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
 const COLLECTION = "episodes";
 const LINKS = "links";
 const TAXONOMY = "topics";
+const LAST_CALLS = "last_calls";
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..");
 
@@ -55,6 +64,7 @@ const { values: args } = parseArgs({
 		"media-dir": { type: "string", default: resolve(here, ".work", "media") },
 		url: { type: "string", default: "http://localhost:4321" },
 		"dry-run": { type: "boolean", default: false },
+		"last-calls": { type: "string", default: resolve(here, "..", "..", "design-handoff", "last-calls-reviewed.csv") },
 		report: { type: "string" },
 		"stale-note": { type: "string", multiple: true, default: [] },
 		"source-label": { type: "string" },
@@ -96,6 +106,30 @@ const results = rows.map((r) => mapPost(r, legacyPaths, runAt, linkStats));
 const episodes = results.filter((m): m is Mapped => !isSkip(m));
 const skipped = results.filter(isSkip);
 const titleOf = new Map(rows.map((r) => [r.slug, r.title]));
+
+// ---------------------------------------------------------------------------
+// The reviewed Last Calls sheet, applied to the links read from WordPress
+
+let reviewCsv = "";
+try {
+	reviewCsv = readFileSync(args["last-calls"]!, "utf8");
+} catch {
+	die(`can't read the reviewed Last Calls sheet ${args["last-calls"]}; nothing was written. Pass its path with --last-calls.`);
+}
+const byNumber = new Map(episodes.filter((m) => m.info.kind === "numbered").map((m) => [m.data.episode_number!, m]));
+let reviewRows: ReturnType<typeof parseCsv> = [];
+try {
+	reviewRows = parseCsv(reviewCsv);
+} catch (e: any) {
+	die(`${args["last-calls"]}: ${e.message}; nothing was written.`);
+}
+const { reviewed, errors: reviewErrors } = readReview(reviewRows, new Map([...byNumber].map(([n, m]) => [n, m.info.links])));
+if (reviewErrors.length) die(`the reviewed Last Calls sheet has ${reviewErrors.length} problem(s); nothing was written:\n  ${reviewErrors.join("\n  ")}`);
+const reviewOf = (m: Mapped, r: LinkRecord): ReviewedLink | undefined => (m.info.kind === "numbered" ? reviewed.links.get(linkKey(m.data.episode_number!, r.position)) : undefined);
+for (const m of episodes) for (const r of m.info.links) r.kind = reviewOf(m, r)?.kind ?? r.kind;
+const lastCallsOf = (m: Mapped): LastCallRecord[] => (m.info.kind === "numbered" ? (reviewed.lastCalls.get(m.data.episode_number!) ?? []) : []);
+const lastCallCount = [...reviewed.lastCalls.values()].reduce((n, l) => n + l.length, 0);
+console.log(`last calls sheet: ${reviewed.stats.rows} rows, ${reviewed.stats.yes} Y → ${lastCallCount} Last Calls in ${reviewed.lastCalls.size} episodes; ${reviewed.stats.reassigned} reassigned, ${reviewed.stats.overrides} kinds overridden`);
 
 // ---------------------------------------------------------------------------
 // Write through EmDash's client
@@ -184,7 +218,7 @@ async function preflight() {
 	const lfields = new Map<string, { type: string; validation?: { relation?: string; targetCollection?: string; options?: string[] } }>(
 		(lcol?.fields ?? []).map((f: { slug: string }) => [f.slug, f]),
 	);
-	const lmissing = ["episode", "label", "url", "kind", "position"].filter((f) => !lfields.has(f));
+	const lmissing = ["episode", "label", "url", "kind", "position", "last_call", "last_status", "archive_url", "added_by"].filter((f) => !lfields.has(f));
 	if (lmissing.length) die(`${url}: the ${LINKS} collection has no field(s) ${lmissing.join(", ")}; nothing was written.`);
 	const ep = lfields.get("episode")!;
 	if (ep.type !== "reference" || ep.validation?.targetCollection !== COLLECTION || !ep.validation?.relation) die(`${url}: ${LINKS}.episode is not a reference to ${COLLECTION}; nothing was written.`);
@@ -193,6 +227,19 @@ async function preflight() {
 	const badKinds = KINDS.filter((k) => !choices.has(k));
 	if (badKinds.length) die(`${url}: ${LINKS}.kind lacks the choice(s) ${badKinds.join(", ")}; nothing was written.`);
 	console.log(`preflight: ${url} ${LINKS} has the fields the import writes (episode: relation ${linksRelation})`);
+
+	const lc = lfields.get("last_call")!;
+	if (lc.type !== "reference" || lc.validation?.targetCollection !== LAST_CALLS || !lc.validation?.relation) die(`${url}: ${LINKS}.last_call is not a reference to ${LAST_CALLS}; nothing was written.`);
+	lastCallRelation = lc.validation.relation;
+	const cres = await client.requestRaw("GET", `/schema/collections/${LAST_CALLS}?includeFields=true`);
+	const cbody = await cres.json().catch(() => null);
+	if (!cres.ok) die(`reading the ${LAST_CALLS} schema failed: HTTP ${cres.status} ${cbody?.error?.code ?? ""} ${cbody?.error?.message ?? ""}`.replace(/\s+/g, " "));
+	const cfields = new Map<string, { type: string; validation?: { relation?: string } }>(((cbody?.data?.item ?? cbody?.item)?.fields ?? []).map((f: { slug: string }) => [f.slug, f]));
+	// `links` is what the episode page reads; without it no Last Call would show.
+	const cmissing = ["episode", "giver_role", "giver_name", "timestamp", "links"].filter((f) => !cfields.has(f));
+	if (cmissing.length) die(`${url}: the ${LAST_CALLS} collection has no field(s) ${cmissing.join(", ")}; nothing was written. Run the schema scripts first (last_calls.links: schema/2026-12-12-last-calls-links-view.sh).`);
+	lastCallEpisodeRelation = cfields.get("episode")!.validation?.relation ?? "";
+	if (!lastCallEpisodeRelation) die(`${url}: ${LAST_CALLS}.episode is not a reference to ${COLLECTION}; nothing was written.`);
 
 	const run = "Run schema/2026-12-12-create-topics-taxonomy.sh first.";
 	const def = (await client.taxonomies()).find((t: { name: string }) => t.name === TAXONOMY) as { collections?: string[] } | undefined;
@@ -203,6 +250,8 @@ async function preflight() {
 	console.log(`preflight: ${url} ${TAXONOMY} has all ${TOPICS.length} topics`);
 }
 let linksRelation = "";
+let lastCallRelation = "";
+let lastCallEpisodeRelation = "";
 const termIds = new Map<string, string>();
 await preflight();
 
@@ -359,13 +408,24 @@ async function syncEpisodeTopics(m: Mapped) {
 }
 
 // ---------------------------------------------------------------------------
-// Links
+// Last Calls, then links (a link points at its Last Call)
 
 const linkSlug = (episodeSlug: string, position: number) => `${episodeSlug}--link-${position}`;
-function linkData(r: LinkRecord): Record<string, unknown> {
-	return { label: r.label, position: r.position, ...(r.url ? { url: r.url } : {}), ...(r.kind ? { kind: r.kind } : {}) };
+function linkData(r: LinkRecord, review: ReviewedLink | undefined): Record<string, unknown> {
+	return {
+		label: r.label,
+		position: r.position,
+		...(r.url ? { url: r.url } : {}),
+		...(r.kind ? { kind: r.kind } : {}),
+		...(review?.addedBy ? { added_by: review.addedBy } : {}),
+		...(review?.status ? { last_status: review.status } : {}),
+		...(review?.archiveUrl ? { archive_url: review.archiveUrl } : {}),
+	};
 }
 const LINK_KEYS = ["label", "url", "kind", "position"];
+// Written with a Last Call, and cleared when a link stops being one. On any
+// other link they are left as they are: the import knows nothing about them.
+const LAST_CALL_LINK_KEYS = ["added_by", "last_status", "archive_url"];
 type LinkOutcome = { slug: string; action: Outcome["action"]; changed?: string[] };
 const linkOutcomes: LinkOutcome[] = [];
 const linkExtras: { episode: string; slug: string; label: string }[] = [];
@@ -374,44 +434,105 @@ const haveLinks = new Map<string, Item>();
 for await (const it of client.listAll(LINKS, { limit: 100 })) haveLinks.set((it as Item).slug, it as Item);
 const linkById = new Map([...haveLinks.values()].map((it) => [it.id, it]));
 const episodeId = new Map(stored.map((it) => [it.slug, it.id]));
+const haveLastCalls = new Map<string, Item>();
+for await (const it of client.listAll(LAST_CALLS, { limit: 100 })) haveLastCalls.set((it as Item).slug, it as Item);
 
-/** Ids of the links whose episode reference points at this episode. */
-async function linksPointingAt(id: string): Promise<Set<string>> {
+/** Ids of the entries whose reference points at this one, through a relation. */
+async function pointingAt(collection: string, id: string, relation: string): Promise<Set<string>> {
 	const out = new Set<string>();
 	let cursor: string | undefined;
 	do {
 		const q = new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) });
-		const res = await client.request("GET", `/content/${COLLECTION}/${id}/references/${linksRelation}/parents?${q}`);
+		const res = await client.request("GET", `/content/${collection}/${id}/references/${relation}/parents?${q}`);
 		for (const p of res.parents ?? []) out.add(p.id);
 		cursor = res.nextCursor ?? undefined;
 	} while (cursor);
 	return out;
 }
 
-async function publishLink(item: Item) {
-	if (item.status !== "published" || item.draftRevisionId) await client.request("POST", `/content/${LINKS}/${encodeURIComponent(item.id)}/publish`, {});
+async function publishEntry(collection: string, item: Item) {
+	if (item.status !== "published" || item.draftRevisionId) await client.request("POST", `/content/${collection}/${encodeURIComponent(item.id)}/publish`, {});
+}
+
+// link id → the Last Call it points at now
+const lastCallOfLink = new Map<string, string>();
+for (const c of haveLastCalls.values()) for (const id of await pointingAt(LAST_CALLS, c.id, lastCallRelation)) lastCallOfLink.set(id, c.id);
+
+const lastCallSlug = (episodeSlug: string, n: number) => `${episodeSlug}--last-call-${n}`;
+const LAST_CALL_KEYS = ["giver_name", "giver_role", "timestamp"];
+const lastCallOutcomes: LinkOutcome[] = [];
+const wantedLastCalls = new Set<string>();
+
+/** Write the episode's Last Calls; returns each one's id by its number ("" when this is a dry run and it doesn't exist yet). */
+async function syncEpisodeLastCalls(m: Mapped): Promise<Map<number, string>> {
+	const ids = new Map<number, string>();
+	const calls = lastCallsOf(m);
+	if (!calls.length) return ids;
+	const epId = episodeId.get(m.slug);
+	const pointing = epId ? await pointingAt(COLLECTION, epId, lastCallEpisodeRelation) : new Set<string>();
+	for (const c of calls) {
+		const slug = lastCallSlug(m.slug, c.number);
+		wantedLastCalls.add(slug);
+		const data: Record<string, unknown> = { giver_name: c.giver, giver_role: c.role, timestamp: c.timestamp || null };
+		const have = haveLastCalls.get(slug);
+		ids.set(c.number, have?.id ?? "");
+		if (!have) {
+			if (args["dry-run"] || !epId) {
+				lastCallOutcomes.push({ slug, action: "would create" });
+				continue;
+			}
+			const created = await client.request("POST", `/content/${LAST_CALLS}`, { slug, status: "draft", data, references: { episode: [epId] } });
+			await publishEntry(LAST_CALLS, created.item);
+			ids.set(c.number, created.item.id);
+			lastCallOutcomes.push({ slug, action: "created" });
+			continue;
+		}
+		// Only what the sheet says: a description written in the admin stays.
+		const changed = LAST_CALL_KEYS.filter((k) => canon(data[k] ?? null) !== canon(have.data?.[k] ?? null));
+		if (!epId || !pointing.has(have.id)) changed.push("episode");
+		if (have.status !== "published" || have.draftRevisionId) changed.push(`status ${have.status}`);
+		if (!changed.length) {
+			lastCallOutcomes.push({ slug, action: "unchanged" });
+			continue;
+		}
+		if (args["dry-run"] || !epId) {
+			lastCallOutcomes.push({ slug, action: "would update", changed });
+			continue;
+		}
+		const updated = await client.request("PUT", `/content/${LAST_CALLS}/${encodeURIComponent(have.id)}`, { data, references: { episode: [epId] } });
+		await publishEntry(LAST_CALLS, updated.item);
+		lastCallOutcomes.push({ slug, action: "updated", changed });
+	}
+	return ids;
 }
 
 async function syncEpisodeLinks(m: Mapped) {
 	const epId = episodeId.get(m.slug);
-	const pointing = epId ? await linksPointingAt(epId) : new Set<string>();
+	const pointing = epId ? await pointingAt(COLLECTION, epId, linksRelation) : new Set<string>();
+	const callIds = await syncEpisodeLastCalls(m);
 	const wanted = new Set<string>();
 	for (const r of m.info.links) {
 		const slug = linkSlug(m.slug, r.position);
 		wanted.add(slug);
-		const data = linkData(r);
+		const review = reviewOf(m, r);
+		const callId = review?.lastCall == null ? null : callIds.get(review.lastCall)!;
+		const data = linkData(r, review);
 		const have = haveLinks.get(slug);
+		const references = { episode: [epId], last_call: callId ? [callId] : [] };
 		if (!have) {
 			if (args["dry-run"] || !epId) {
 				linkOutcomes.push({ slug, action: "would create" });
 				continue;
 			}
-			const created = await client.request("POST", `/content/${LINKS}`, { slug, status: "draft", data, references: { episode: [epId] } });
-			await publishLink(created.item);
+			const created = await client.request("POST", `/content/${LINKS}`, { slug, status: "draft", data, references });
+			await publishEntry(LINKS, created.item);
 			linkOutcomes.push({ slug, action: "created" });
 			continue;
 		}
-		const changed = LINK_KEYS.filter((k) => canon(data[k] ?? null) !== canon(have.data?.[k] ?? null));
+		const hadCall = lastCallOfLink.get(have.id) ?? null;
+		const keys = callId !== null || hadCall !== null ? [...LINK_KEYS, ...LAST_CALL_LINK_KEYS] : LINK_KEYS;
+		const changed = keys.filter((k) => canon(data[k] ?? null) !== canon(have.data?.[k] ?? null));
+		if (callId !== hadCall) changed.push("last_call");
 		if (!epId || !pointing.has(have.id)) changed.push("episode");
 		if (have.status !== "published" || have.draftRevisionId) changed.push(`status ${have.status}`);
 		if (!changed.length) {
@@ -423,9 +544,9 @@ async function syncEpisodeLinks(m: Mapped) {
 			continue;
 		}
 		const full: Record<string, unknown> = { ...data };
-		for (const k of LINK_KEYS) if (!(k in full) && have.data?.[k] != null) full[k] = null;
-		const updated = await client.request("PUT", `/content/${LINKS}/${encodeURIComponent(have.id)}`, { data: full, references: { episode: [epId] } });
-		await publishLink(updated.item);
+		for (const k of keys) if (!(k in full) && have.data?.[k] != null) full[k] = null;
+		const updated = await client.request("PUT", `/content/${LINKS}/${encodeURIComponent(have.id)}`, { data: full, references });
+		await publishEntry(LINKS, updated.item);
 		linkOutcomes.push({ slug, action: "updated", changed });
 	}
 	for (const id of pointing) {
@@ -460,6 +581,9 @@ const linkRun = summarize(linkOutcomes);
 const topicRun = summarize(topicOutcomes);
 console.log(`topics: ${topicRun}`);
 console.log(`links: ${linkRun}; ${linkExtras.length} not in the source (left in place)`);
+const lastCallRun = summarize(lastCallOutcomes);
+const lastCallExtras = [...haveLastCalls.values()].filter((c) => !wantedLastCalls.has(c.slug));
+console.log(`last calls: ${lastCallRun}; ${lastCallExtras.length} not in the sheet (left in place)`);
 
 // ---------------------------------------------------------------------------
 // Report
@@ -514,7 +638,7 @@ const runSummary = ["created", "updated", "unchanged", "would create", "would up
 	.filter(([, n]) => n > 0)
 	.map(([a, n]) => `${n} ${a}`)
 	.join(", ");
-L(`Last run against ${code(url)}: episodes ${runSummary}; topics ${topicRun}; links ${linkRun}${linkExtras.length ? `; ${linkExtras.length} links not in the source (left in place, listed under Links)` : ""}.`);
+L(`Last run against ${code(url)}: episodes ${runSummary}; topics ${topicRun}; last calls ${lastCallRun}; links ${linkRun}${linkExtras.length ? `; ${linkExtras.length} links not in the source (left in place, listed under Links)` : ""}.`);
 L();
 
 if (args.compare) writeComparison(args.compare, args["compare-label"] ?? code(basename(args.compare)));
@@ -638,6 +762,42 @@ if (linkExtras.length) {
 	L();
 }
 
+L(`## Last Calls`);
+L();
+L(`From the reviewed Last Calls sheet, ${code(basename(args["last-calls"]!))} (not in the repo), applied over the links read from WordPress (rules in ${code("import/lib/reviewed-links.ts")}).`);
+L();
+const callLinks = episodes.flatMap((m) => m.info.links.map((r) => ({ m, r, v: reviewOf(m, r) }))).filter((x) => x.v?.lastCall != null);
+const dead = callLinks.filter((x) => x.v!.status === "dead" || x.v!.status === "hijacked");
+L(`| | Count |`);
+L(`|---|---:|`);
+L(`| Sheet rows | ${reviewed.stats.rows} |`);
+L(`| … Y: a link in a Last Call | ${reviewed.stats.yes} |`);
+L(`| … N: an ordinary link | ${reviewed.stats.no} |`);
+L(`| … blank: an ordinary link | ${reviewed.stats.blank} |`);
+L(`| … Last Calls with no link (never imported) | ${reviewed.stats.noLink} |`);
+L(`| Last Calls with at least one link | ${lastCallCount} |`);
+L(`| Episodes with a Last Call | ${reviewed.lastCalls.size} |`);
+L(`| … where every link is in a Last Call | ${[...reviewed.lastCalls.keys()].filter((n) => byNumber.get(n)!.info.links.every((r) => reviewOf(byNumber.get(n)!, r)?.lastCall != null)).length} |`);
+L(`| Links moved to another person (reassign_to) | ${reviewed.stats.reassigned} |`);
+L(`| Kinds replaced (kind_override) | ${reviewed.stats.overrides} |`);
+L(`| Dead Last Call links | ${dead.length} |`);
+L(`| … pointing at an archive copy | ${dead.filter((x) => x.v!.archiveUrl).length} |`);
+L(`| … shown as plain text | ${dead.filter((x) => !x.v!.archiveUrl).length} |`);
+L();
+const plain = dead.filter((x) => !x.v!.archiveUrl);
+if (plain.length) {
+	L(`Dead, with no archive copy:`);
+	L();
+	for (const { m, r } of plain) L(`- ${code(m.slug)} #${r.position}: ${r.label}`);
+	L();
+}
+if (lastCallExtras.length) {
+	L(`Last Calls in EmDash that the sheet doesn't have (left in place; one with no links doesn't show on the site):`);
+	L();
+	for (const c of lastCallExtras) L(`- ${code(c.slug)} ${String(c.data?.giver_name ?? "")}`);
+	L();
+}
+
 L(`## Media`);
 L();
 L(`Featured images and inline show-notes images come from the raw import's media files (staged by ${code("stage.ts --media")}). Only images an imported episode uses are uploaded. Files are matched on content hash, so a file already in the target is reused and a rerun uploads nothing.`);
@@ -681,7 +841,7 @@ mkdirSync(dirname(reportPath), { recursive: true });
 writeFileSync(reportPath, lines.join("\n"));
 
 console.log(`source posts: ${rows.length}, mapped: ${episodes.length}, skipped: ${skipped.length}`);
-console.log(`run: episodes ${runSummary}; topics ${topicRun}; links ${linkRun}`);
+console.log(`run: episodes ${runSummary}; topics ${topicRun}; last calls ${lastCallRun}; links ${linkRun}`);
 for (const t of TOPICS) console.log(`  topic ${t.name}: ${count((m) => m.topics.includes(t.slug))}`);
 console.log(`episodes with no topics: ${noTopics.map((m) => m.slug).join(", ") || "none"}`);
 if (unusedPaths.length) console.log(`by_episode paths with no episode: ${unusedPaths.join(", ")}`);

@@ -5,19 +5,17 @@
 import { getSeoMeta, getSiteSettings } from "emdash";
 import { PortableText } from "emdash/ui";
 import AudioPlayer from "../../../../components/AudioPlayer.astro";
+import EpisodeLink from "../../../../components/EpisodeLink.astro";
 import EpisodeImage from "../../../../components/EpisodeImage.astro";
 import LinkMark from "../../../../components/marks/Link.astro";
 import SearchBox from "../../../../components/SearchBox.astro";
 import Base from "../../../../layouts/Base.astro";
-import { linkAttrs } from "../../../../utils/links";
 import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
 import {
-	episodeLastCalls,
 	episodeLinks,
 	episodeTitle,
 	episodeUrl,
 	findEpisodeByPath,
-	linkTarget,
 	formatEpisodeDate,
 	showNotesSnippet,
 	type EpisodeData,
@@ -30,14 +28,11 @@ if (!episode) {
 const data = episode.data as unknown as EpisodeData & Record<string, any>;
 
 // Links and Last Calls live in their own collections, read through the
-// episode's reference fields. Last Calls renders nothing until it has data.
-const [{ links, tags: linkTags }, { lastCalls, tags: lastCallTags }] = await Promise.all([
-	episodeLinks(data.id),
-	episodeLastCalls(data.id),
-]);
+// episode's reference fields. Either block is left out when it has no links.
+const { lastCalls, mentioned, tags: linkTags } = await episodeLinks(data.id);
 if (Astro.cache?.enabled && cacheHint) {
 	const hint = cacheHint as { tags?: string[] };
-	Astro.cache.set({ ...hint, tags: [...new Set([...(hint.tags ?? []), ...linkTags, ...lastCallTags])] } as never);
+	Astro.cache.set({ ...hint, tags: [...new Set([...(hint.tags ?? []), ...linkTags])] } as never);
 }
 // Topic links go to the archive; it filters by ?topic= once #8 is done.
 const topics = episode.data.terms?.topics ?? [];
@@ -107,25 +102,15 @@ const ptComponents = { mark: { link: LinkMark } };
 			}
 
 			{
-				links.length ? (
+				mentioned.length ? (
 					<section class="card mentioned" aria-labelledby="mentioned-title">
 						<h2 id="mentioned-title">Mentioned in the show</h2>
 						<ul>
-							{links.map((l) => {
-								const { href, archived } = linkTarget(l);
-								return (
-									<li>
-										{l.kind && <span class:list={["kind", l.kind === "Book" && "kind-book"]}>{l.kind}</span>}
-										{href ? (
-											<a href={href} title={archived ? "Archived copy (the original page is gone)" : undefined} {...linkAttrs(href, Astro.url)}>
-												{l.label}
-											</a>
-										) : (
-											<span>{l.label}</span>
-										)}
-									</li>
-								);
-							})}
+							{mentioned.map((l) => (
+								<li>
+									<EpisodeLink link={l} />
+								</li>
+							))}
 						</ul>
 					</section>
 				) : null
@@ -138,8 +123,17 @@ const ptComponents = { mark: { link: LinkMark } };
 						<div class="last-calls-grid">
 							{lastCalls.map((c) => (
 								<div class="last-call">
-									{c.giver_name && <div class="giver">{c.giver_name}</div>}
-									{c.description && <p>{c.description}</p>}
+									<h3 class="giver">
+										{c.name}
+										{c.role && <span class="role"> · {c.role === "host" ? "Host" : "Guest"}</span>}
+									</h3>
+									<ul>
+										{c.links.map((l) => (
+											<li>
+												<EpisodeLink link={l} onNavy />
+											</li>
+										))}
+									</ul>
 								</div>
 							))}
 						</div>
@@ -334,29 +328,6 @@ const ptComponents = { mark: { link: LinkMark } };
 		align-items: baseline;
 		min-width: 0;
 	}
-	.mentioned li > :last-child {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.mentioned a {
-		text-decoration-color: var(--text-hover);
-		text-underline-offset: 3px;
-	}
-	.kind {
-		flex: 0 0 auto;
-		font-size: 12px;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		background: #eeecf8;
-		color: var(--text-hover);
-		padding: 3px 8px;
-		border-radius: 6px;
-	}
-	.kind-book {
-		background: var(--aqua-panel);
-		color: var(--aqua-panel-text);
-	}
 
 	.last-calls {
 		background: var(--navy);
@@ -384,13 +355,31 @@ const ptComponents = { mark: { link: LinkMark } };
 		gap: 8px;
 	}
 	.last-call .giver {
+		margin: 0;
+		font-family: var(--body);
 		font-size: 13px;
 		font-weight: 600;
 		color: var(--on-navy-muted);
 	}
-	.last-call p {
+	.last-call .role {
+		font-weight: 400;
+	}
+	.last-call ul {
 		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
 		font-size: 17px;
+		line-height: 1.4;
+	}
+	.last-call li {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 6px;
+		min-width: 0;
 	}
 
 	.transcript {
