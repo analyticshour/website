@@ -104,7 +104,22 @@ export type LinkData = {
 	url?: string;
 	kind?: string;
 	position?: number;
+	/** live, redirected, dead, hijacked, … (set by the link check). */
+	last_status?: string;
+	/** An Internet Archive copy, when the check found one. */
+	archive_url?: string;
 };
+
+/**
+ * Where a link should point. A dead link, or one whose domain now serves
+ * something else ("hijacked"), goes to its archived copy when there is one,
+ * otherwise nowhere (the label shows as plain text). The stored url is kept.
+ */
+export function linkTarget(l: LinkData): { href: string | null; archived: boolean } {
+	if (l.last_status === "dead" || l.last_status === "hijacked")
+		return { href: l.archive_url || null, archived: !!l.archive_url };
+	return { href: l.url || null, archived: false };
+}
 export type LastCallData = {
 	giver_role?: string;
 	giver_name?: string;

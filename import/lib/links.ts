@@ -17,9 +17,9 @@ import { blockText, type PTBlock } from "./wp-episode.ts";
 
 /**
  * The select's choices, in the order the admin shows them: the closed list in
- * docs/requirements/last-calls-and-link-types.md. "Website", "Course" and
- * "Other" are for editors and the later classifier pass; the import doesn't
- * assign them yet.
+ * docs/requirements/last-calls-and-link-types.md. "Website", "Course"
+ * and "Other" are for editors and the classifier pass (import/last-calls);
+ * the import doesn't assign them.
  */
 export const KINDS = [
 	"Book",
@@ -32,6 +32,8 @@ export const KINDS = [
 	"Website",
 	"Course",
 	"Event",
+	"Person",
+	"Organization",
 	"Other",
 ] as const;
 export type Kind = (typeof KINDS)[number];
@@ -56,6 +58,8 @@ export const KIND_RULES: [RegExp, Kind][] = [
 	[/conference/, "Event"],
 	[/event|webinar|meetup/, "Event"],
 	[/\bapps?\b|plugin|package|platform/, "Tool/Software"],
+	[/\bperson\b|\bprofile\b/, "Person"],
+	[/company|organi[sz]ation|non-?profit|\bagency\b/, "Organization"],
 ];
 
 const PREFIX_RE = /^\s*[[(]([^\])]{1,40})[\])]\s+/;

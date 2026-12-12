@@ -142,6 +142,10 @@ let lastCalls = await get("last_calls");
 if (!links || !lastCalls) fail("the links and last_calls collections must exist (schema/2026-12-12-create-links-and-last-calls.sh). Nothing changed.");
 const kind = field(links, "kind");
 if (!kind || kind.type !== "select") fail("links.kind is not a select. Nothing changed.");
+// Choices added later (schema/2026-12-12-link-kinds-person-organization-archive-url.sh)
+// must not be dropped by rerunning this script.
+const later = (kind.validation?.options ?? []).filter((k) => !KINDS.includes(k) && !(k in REMAP));
+if (later.length) fail(`links.kind already has later choices (${later.join(", ")}): a newer schema script has run; nothing to do here. Nothing changed.`);
 for (const f of NEW_FIELDS) {
 	const col = f.collection === "links" ? links : lastCalls;
 	const have = field(col, f.slug);

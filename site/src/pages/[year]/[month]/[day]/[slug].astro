@@ -17,6 +17,7 @@ import {
 	episodeTitle,
 	episodeUrl,
 	findEpisodeByPath,
+	linkTarget,
 	formatEpisodeDate,
 	showNotesSnippet,
 	type EpisodeData,
@@ -97,18 +98,21 @@ const ptComponents = { mark: { link: LinkMark } };
 					<section class="card mentioned" aria-labelledby="mentioned-title">
 						<h2 id="mentioned-title">Mentioned in the show</h2>
 						<ul>
-							{links.map((l) => (
-								<li>
-									{l.kind && <span class:list={["kind", l.kind === "Book" && "kind-book"]}>{l.kind}</span>}
-									{l.url ? (
-										<a href={l.url} {...linkAttrs(l.url, Astro.url)}>
-											{l.label}
-										</a>
-									) : (
-										<span>{l.label}</span>
-									)}
-								</li>
-							))}
+							{links.map((l) => {
+								const { href, archived } = linkTarget(l);
+								return (
+									<li>
+										{l.kind && <span class:list={["kind", l.kind === "Book" && "kind-book"]}>{l.kind}</span>}
+										{href ? (
+											<a href={href} title={archived ? "Archived copy (the original page is gone)" : undefined} {...linkAttrs(href, Astro.url)}>
+												{l.label}
+											</a>
+										) : (
+											<span>{l.label}</span>
+										)}
+									</li>
+								);
+							})}
 						</ul>
 					</section>
 				) : null

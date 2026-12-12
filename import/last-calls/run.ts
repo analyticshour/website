@@ -14,7 +14,7 @@ import { SOURCE_QUERY } from "../lib/compare.ts";
 import { isSkip, mapPost } from "../lib/map-episode.ts";
 import type { LinkRecord } from "../lib/links.ts";
 import { blockText } from "../lib/wp-episode.ts";
-import { parenthetical, pageEvidence, propose, siteEvidence, spokenEvidence, type Evidence, type Proposal } from "./kinds.ts";
+import { parenthetical, pageEvidence, propose, siteEvidence, spokenEvidence, structuralEvidence, type Evidence, type Proposal } from "./kinds.ts";
 import { LinkChecker, type Check } from "./linkcheck.ts";
 import { TranscriptIndex, words, type Mention } from "./match.ts";
 import { findSegment, splitLastCalls, type Confidence, type LastCall, type Segment } from "./segment.ts";
@@ -67,6 +67,7 @@ const db = new DatabaseSync(args.db!, { readOnly: true });
 const checker = new LinkChecker(args.cache!);
 const rows: Row[] = [];
 const summary: string[] = [];
+const other: { kind: string; confidence: Confidence; status: string }[] = [];
 const truth: { label: string; truth: string; got: string; conf: Confidence }[] = [];
 
 const episodes = (db.prepare(SOURCE_QUERY).all() as never[])
@@ -77,11 +78,16 @@ const episodes = (db.prepare(SOURCE_QUERY).all() as never[])
 // Check every link first (fetching is the slow part; it runs 4 at a time).
 const checks = new Map<string, Check>();
 if (!args["no-fetch"]) {
-	const urls = [...new Set(episodes.flatMap((m) => m.info.links.map((l: LinkRecord) => l.url)).filter(Boolean))];
+	// Each URL with the date of the (first) episode that links it.
+	const when = new Map<string, { date: string; label: string }>();
+	for (const m of episodes)
+		for (const l of m.info.links as LinkRecord[])
+			if (l.url && !when.has(l.url)) when.set(l.url, { date: (m as { publishedAt?: string | null }).publishedAt?.slice(0, 10) ?? "", label: l.label });
+	const urls = [...when.keys()];
 	let done = 0;
 	await Promise.all(
 		urls.map(async (u) => {
-			checks.set(u, await checker.check(u));
+			checks.set(u, await checker.check(u, when.get(u)!.date || undefined, when.get(u)!.label));
 			if (++done % 25 === 0) console.error(`link check: ${done} of ${urls.length}`);
 		}),
 	);
@@ -135,11 +141,15 @@ for (const m of episodes) {
 		const ev: Evidence[] = [];
 		const mention = a.mention ?? index.mentions(l.label, l.url)[0] ?? null;
 		if (mention) ev.push(...spokenEvidence(turns[mention.turn].text, mention.words));
-		ev.push(...pageEvidence(check?.page ?? check?.archivePage ?? null));
-		ev.push(...siteEvidence(check?.finalUrl ?? l.url));
-		if (check?.finalUrl && check.finalUrl !== l.url) for (const e of siteEvidence(l.url)) if (!ev.some((x) => x.what === e.what)) ev.push(e);
-		const p = propose(paren, ev, l.url);
-		const noParen = propose(null, ev, l.url);
+		// A hijacker's page says nothing about the link that was cited.
+		const hijacked = check?.status === "hijacked";
+		const seen = (hijacked ? null : check?.page) ?? check?.archivePage ?? null;
+		ev.push(...pageEvidence(seen));
+		ev.push(...structuralEvidence(l.url, l.label, seen));
+		ev.push(...siteEvidence((hijacked ? null : check?.finalUrl) ?? l.url));
+		if (!hijacked && check?.finalUrl && check.finalUrl !== l.url) for (const e of siteEvidence(l.url)) if (!ev.some((x) => x.what === e.what)) ev.push(e);
+		const p = propose(paren, ev);
+		const noParen = propose(null, ev);
 		if (paren?.kind) truth.push({ label: l.label, truth: paren.kind, got: noParen.kind, conf: noParen.confidence });
 		kinds.set(l.position, { p, paren, check, noParen });
 		n++;
@@ -157,12 +167,14 @@ for (const m of episodes) {
 		const k = kinds.get(l.position)!;
 		const c = k.check;
 		const notes: string[] = [];
-		if (c?.page?.title && l.label) {
+		if (c?.page?.title && l.label && c.status !== "hijacked") {
 			const lw = new Set(words(l.label));
 			const tw = words(c.page.title);
 			if (lw.size >= 2 && !tw.some((w) => lw.has(w)) && !/just a moment|access denied|attention required|amazon\.com$|^amazon|sign in|log in|403|404|not found|error/i.test(c.page.title))
 				notes.push(`page title doesn't match the label: "${c.page.title.slice(0, 90)}"`);
 		}
+		if (c?.status === "hijacked") notes.push(`the site now serves something else: "${(c.page?.title ?? "").slice(0, 60)}"${c.archiveUrl ? "" : "; no safe archive copy"}`);
+		if (c?.status === "hijacked" && c.archiveUrl && !c.archivePage) notes.push("archive copy chosen by date, not read: open it to check");
 		if (c?.status === "blocked") notes.push(`site refused the check (HTTP ${c.code}): status unknown`);
 		if (c?.status === "error") notes.push(`check failed: ${c.error}`);
 		if (k.paren && !k.paren.kind) notes.push(`parenthetical "${k.paren.raw}" names no kind`);
@@ -213,20 +225,22 @@ for (const m of episodes) {
 				last_call_confidence: lc,
 				row_confidence: rc,
 				added_by: a.addedBy ?? "",
-				accept: rc === "high" && !kc.disagree ? "Y" : "",
+				accept: rc === "high" ? "Y" : "",
 				detector_notes: [a.why, ...c.notes, lk.detector_notes].filter(Boolean).join("; "),
 			});
 		}
 	}
-	// Links that aren't Last Calls: only those whose kind needs a look, or that
-	// were spoken inside the Last Calls segment (sponsor reads) so a reviewer
-	// can confirm they aren't Last Calls.
+	// Links that aren't Last Calls never go to review for their kind: a high
+	// one is used, anything else leaves kind empty (no pill). Only a link
+	// spoken inside the segment that was read as a sponsor's is listed, so a
+	// reviewer can confirm it isn't a Last Call.
 	for (const l of links) {
 		const a = assigned.get(l.position)!;
 		if (a.as === "last_call") continue;
 		const k = kinds.get(l.position)!.p;
 		const inSeg = !!(seg && a.mention && a.mention.turn >= seg.start && a.mention.turn < seg.end);
-		if (k.confidence === "high" && !k.disagree && !inSeg) continue;
+		other.push({ kind: k.confidence === "high" ? k.kind : "", confidence: k.confidence, status: checks.get(l.url)?.status ?? "" });
+		if (!inSeg) continue;
 		const t = a.mention ? turns[a.mention.turn] : null;
 		const lk = linkCols(l);
 		rows.push({
@@ -346,6 +360,11 @@ console.log("episode | segment start | Last Calls | links | as Last Calls | of w
 for (const s of summary) console.log(s);
 console.log(`\nrows: ${rows.length}; by type ${tally("row_type")}`);
 console.log(`row confidence: ${tally("row_confidence")}`);
+const review = rows.filter((r) => r.accept !== "Y").length;
+console.log(`rows to review: ${review}; pre-accepted (both confidences high): ${rows.length - review}`);
+const oc: Record<string, number> = {};
+for (const o of other) oc[o.kind || `(empty: ${o.confidence})`] = (oc[o.kind || `(empty: ${o.confidence})`] ?? 0) + 1;
+console.log(`other links (not in the sheet): ${other.length}; kinds ${JSON.stringify(oc)}`);
 console.log(`kind confidence: ${tally("kind_confidence")}; Last Call confidence: ${tally("last_call_confidence")}`);
 const st: Record<string, number> = {};
 for (const c of checks.values()) st[c.status] = (st[c.status] ?? 0) + 1;

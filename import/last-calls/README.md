@@ -16,8 +16,8 @@ Options:
 | `transcript.ts` | Splits transcript lines into turns. Handles the four timestamp/speaker formats and expands initials (MH, TW…) to names using the hosts list and the guest named in the title. |
 | `segment.ts` | Finds where the segment starts (a host's set phrase; a short aside like "Is that gonna be your last call?" is skipped) and where it ends (the outro, "keep analyzing", thanks for coming on). Splits it into one Last Call per person, by who is handed to by name or who says "my last call". It also flags a turn that addresses its own speaker, which suggests a wrong speaker label. |
 | `match.ts` | Finds where each link is spoken. The link's words are weighted by how rare they are in the episode. Near spellings count ("Labatut"/"Labotute"), and adjacent words are joined ("Observe Point"). The speakers' own names and the show's name don't count. |
-| `kinds.ts` | Proposes a kind from the label's parenthetical (taken as ground truth, with any source kept: "… (WSJ)"), then from words near the mention, the page's og:type and title, and the site. The site alone is never enough for high confidence. |
-| `linkcheck.ts` | Classifies each link as live, redirected (with the final URL), dead (with an Internet Archive snapshot where one exists), or blocked (a bot wall, so the status is unknown). It sends at most 4 requests at a time and one per site per second, with a named user agent and retries with backoff. |
+| `kinds.ts` | Proposes a kind from the label's parenthetical (taken as ground truth, with any source kept: "… (WSJ)"), then from words near the mention, the page's og:type and title, and the site. The site alone is never enough for high confidence. Profiles are Person, home pages Organization, and a Wikipedia page goes by its subject: a birth date on the page → Person, otherwise Article. |
+| `linkcheck.ts` | Classifies each link as live, redirected (with the final URL), dead, hijacked (a live page whose title is spam or a parked domain, sharing no word with the label), or blocked (a bot wall, so the status is unknown). Dead and hijacked links get the Internet Archive copy closest to the episode's date; for a hijacked link, only one from before or within a year of the episode. It sends at most 4 requests at a time and one per site per second (one per 8 seconds to the Archive), with a named user agent and retries with backoff. |
 | `run.ts` | Assigns each link to a Last Call (including "yes, and" links and their `added_by`), a sponsor read, the announcer, or the show. Then writes the CSV. |
 
 How links are assigned:
@@ -26,3 +26,10 @@ How links are assigned:
 - Sponsors are recognized by the names in "our sponsor, X", "brought to you by X" and "the X Quiz".
 - A link to one of the speakers (the guest's LinkedIn page, for example) is a bio link, not a Last Call.
 - A link the transcript never names is attached by list order only as a low-confidence guess.
+
+What goes in the sheet:
+- Every Last Call row. `accept` is already `Y` when both the Last Call and the kind are high confidence; the rest need review.
+- Sponsor reads are not Last Calls. One is listed only when its link was spoken inside the segment.
+- Other links are never listed for their kind: a high-confidence kind is used, anything else leaves `kind` empty.
+
+Only spam and parked pages are marked hijacked automatically. Any other title that shares no word with the label gets a note in the sheet, because most of those are the right page under another name.

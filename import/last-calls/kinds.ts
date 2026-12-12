@@ -8,7 +8,7 @@
 //   4. the site alone (youtube.com, imdb.com…): never enough for high
 import type { Confidence } from "./segment.ts";
 
-export const KINDS = ["Book", "Movie", "Article", "Video", "Podcast", "Paper/Research", "Tool/Software", "Website", "Course", "Event", "Other"] as const;
+export const KINDS = ["Book", "Movie", "Article", "Video", "Podcast", "Paper/Research", "Tool/Software", "Website", "Course", "Event", "Person", "Organization", "Other"] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** Type words as they appear in parentheticals, longest first. TV has no kind: Other. */
@@ -72,7 +72,7 @@ export function parenthetical(item: string): Paren | null {
 	return null;
 }
 
-export type Evidence = { kind: Kind; from: "parenthetical" | "transcript" | "page" | "site"; strength: number; what: string };
+export type Evidence = { kind: Kind; from: "parenthetical" | "transcript" | "page" | "site" | "label"; strength: number; what: string };
 
 /** Kind words spoken near the mention. Nouns count; verbs ("reading", "watched") count less. */
 const SPOKEN: [RegExp, Kind, number][] = [
@@ -111,7 +111,15 @@ export function spokenEvidence(text: string, found: string[]): Evidence[] {
 	return [...best.values()];
 }
 
-export type Page = { contentType?: string; title?: string; ogType?: string; siteName?: string; finalUrl?: string };
+export type Page = {
+	contentType?: string;
+	title?: string;
+	ogType?: string;
+	siteName?: string;
+	finalUrl?: string;
+	/** Wikipedia: the page has a birth date, so its subject is a person. */
+	born?: boolean;
+};
 
 /** Site-only hints (never enough for high on their own). */
 const SITES: [RegExp, Kind][] = [
@@ -124,7 +132,6 @@ const SITES: [RegExp, Kind][] = [
 	[/(^|\.)(podcasts\.apple\.com|itunes\.apple\.com|libsyn\.com|simplecast\.com|overcast\.fm|pod\.link|podbean\.com|megaphone\.fm|npr\.org\/podcasts|pca\.st|buzzsprout\.com|transistor\.fm)$/, "Podcast"],
 	[/(^|\.)(medium\.com|substack\.com|hbr\.org|nytimes\.com|wsj\.com|theatlantic\.com|washingtonpost\.com|economist\.com|wired\.com|theguardian\.com|forbes\.com|fivethirtyeight\.com|vox\.com|bloomberg\.com|fs\.blog|farnamstreetblog\.com|towardsdatascience\.com)$/, "Article"],
 	[/(^|\.)(eventbrite\.com|meetup\.com|lu\.ma)$/, "Event"],
-	[/(^|\.)wikipedia\.org$/, "Website"],
 ];
 
 export function siteEvidence(url: string): Evidence[] {
@@ -172,6 +179,67 @@ export function pageEvidence(p: Page | null): Evidence[] {
 	return out;
 }
 
+const ORG_WORDS = /\b(?:analytics|media|group|inc|llc|ltd|labs?|agency|network|association|university|institute|conference|summit|podcast|community|club|hub|slack|company|data|digital|interactive|studio|software|science|bananas)\b/i;
+/** "Adam Greco", "Dr. Debbie Berebichez": two or three capitalized words, no company words. */
+export function looksLikePerson(label: string): boolean {
+	const l = label.replace(/^(?:dr|prof)\.?\s+/i, "").trim();
+	return /^\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}.'’-]*){1,2}$/u.test(l) && !ORG_WORDS.test(l);
+}
+
+/**
+ * What the URL's shape says with the label and page title: a profile is a
+ * Person, a site's home page an Organization (Person when the label is a
+ * person's name), a Wikipedia page goes by its subject.
+ */
+export function structuralEvidence(url: string, label: string, page: Page | null): Evidence[] {
+	let u: URL;
+	try {
+		u = new URL(url);
+	} catch {
+		return [];
+	}
+	const host = u.hostname.replace(/^www\./, "");
+	const path = u.pathname.replace(/\/+$/, "");
+	const title = (page?.title ?? "").toLowerCase();
+	const named = label
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.some((w) => w.length >= 4 && title.includes(w));
+	const person = looksLikePerson(label);
+	const out: Evidence[] = [];
+	const add = (kind: Kind, from: Evidence["from"], strength: number, what: string) => out.push({ kind, from, strength, what });
+
+	if (/(^|\.)wikipedia\.org$/.test(host)) {
+		if (page?.born) {
+			add("Person", "page", 3, "Wikipedia page about a person (has a birth date)");
+			if (person) add("Person", "label", 1, "the label is a person's name");
+		} else if (page) {
+			add("Article", "page", 2, "Wikipedia page, not about a person");
+			add("Article", "site", 1, "site wikipedia.org");
+		} else add("Article", "site", 1, "site wikipedia.org");
+		return out;
+	}
+	const profile =
+		/(^|\.)linkedin\.com$/.test(host) ? (/^\/in\//.test(path) ? "Person" : /^\/(company|school)\//.test(path) ? "Organization" : null)
+		: /(^|\.)(twitter|x)\.com$/.test(host) && /^\/[A-Za-z0-9_]{1,15}$/.test(path) && !/^\/(home|search|hashtag|i)$/.test(path) ? (person ? "Person" : "Organization")
+		: /(^|\.)(medium|substack)\.com$/.test(host) && path === "" ? "Person"
+		: null;
+	if (profile) {
+		add(profile, "site", 2, `profile page (${host}${path})`);
+		if (profile === "Person" && person) add("Person", "label", 2, "the label is a person's name");
+		if (named) add(profile, "page", 1, "the page title names it");
+		return out;
+	}
+	if (path === "" && !/(^|\.)(youtube|medium|substack|github|amazon)\./.test(host)) {
+		if (person) add("Person", "label", 2, "a home page labelled with a person's name");
+		else {
+			add("Organization", "site", 1, "a site's home page");
+			if (named) add("Organization", "page", 2, "the page title names it");
+		}
+	}
+	return out;
+}
+
 export type Proposal = { kind: Kind; confidence: Confidence; disagree: boolean; evidence: Evidence[] };
 
 /**
@@ -179,7 +247,7 @@ export type Proposal = { kind: Kind; confidence: Confidence; disagree: boolean; 
  * disagrees. Otherwise high needs two kinds of evidence agreeing, at least one
  * of them not the site alone, and nothing strong against it.
  */
-export function propose(paren: Paren | null, ev: Evidence[], url: string): Proposal {
+export function propose(paren: Paren | null, ev: Evidence[]): Proposal {
 	const all = paren?.kind ? [{ kind: paren.kind, from: "parenthetical" as const, strength: 5, what: `"(${paren.raw})" in the label` }, ...ev] : ev;
 	const score = new Map<Kind, { s: number; froms: Set<string> }>();
 	for (const e of all) {
@@ -193,18 +261,7 @@ export function propose(paren: Paren | null, ev: Evidence[], url: string): Propo
 		const against = ranked.filter(([k, v]) => k !== paren.kind && v.s >= 2 && [...v.froms].some((f) => f !== "site"));
 		return { kind: paren.kind, confidence: "high", disagree: against.length > 0, evidence: all };
 	}
-	if (!ranked.length) {
-		// Nothing to go on: a site's home page is a website; anything else, Other.
-		let root = false;
-		try {
-			root = new URL(url).pathname.replace(/\/+$/, "") === "";
-		} catch {
-			/* empty */
-		}
-		return root
-			? { kind: "Website", confidence: "low", disagree: false, evidence: [{ kind: "Website", from: "site", strength: 0, what: "link to a site's home page, nothing else" }] }
-			: { kind: "Other", confidence: "low", disagree: false, evidence: [] };
-	}
+	if (!ranked.length) return { kind: "Other", confidence: "low", disagree: false, evidence: [] };
 	const [kind, top] = ranked[0];
 	const second = ranked[1];
 	const disagree = !!second && second[1].s >= 2 && second[1].s >= top.s - 1;
