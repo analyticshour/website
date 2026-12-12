@@ -3,13 +3,16 @@
 // Archive snapshot where one exists. docs/requirements/…, section 3.
 //
 // Polite: at most 4 requests at a time and one per site per second (one per 8
-// seconds for the Internet Archive), a named
+// seconds for the Internet Archive, one per 3 for the sites we link most), a named
 // user agent, retries with backoff on 429/5xx/network errors. Results are
-// cached (import/.work/link-check.json) so a rerun doesn't fetch again.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+// cached (import/.work/link-check.json) as they come in, so an interrupted run
+// picks up where it stopped. Checks that failed (timeouts, 5xx) are tried again
+// on the next run. A site that refuses 8 times in a row is left alone.
+import { lookup } from "node:dns/promises";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Page } from "./kinds.ts";
 
-export type Status = "live" | "redirected" | "dead" | "hijacked" | "blocked" | "error" | "no-url" | "aph-episode";
+export type Status = "live" | "redirected" | "dead" | "hijacked" | "blocked" | "error" | "no-url" | "aph-episode" | "own-site";
 export type Check = {
 	url: string;
 	status: Status;
@@ -27,14 +30,29 @@ export type Check = {
 const HIJACKED =
 	/\b(?:togel|toto|slot(?:s| gacor| online)?|gacor|judi|casino|poker|sbobet|betting|bandar|viagra|cialis|porn|xxx|escorts?)\b|domain (?:name )?(?:is |may be )?for sale|buy this domain|this domain is parked|hugedomains|sedo\.com|afternic/i;
 
+/** No network: the run stops rather than marking links dead. Rerun to go on. */
+export class OfflineError extends Error {
+	constructor() {
+		super("no network connection; rerun to go on from here");
+	}
+}
+
 const UA = "APH-link-check/0.1 (+https://analyticshour.io; podcast show-notes link check)";
 const MAX_BYTES = 400_000;
+
+/** Milliseconds between requests to one site; the Archive answers 429 to anything quicker. */
+const gapFor = (host: string) => /(^|\.)archive\.org$/.test(host) ? 8000 : /(^|\.)(amazon|linkedin|twitter|x|youtube|wikipedia)\.(com|org)$/.test(host) ? 3000 : 1000;
 
 export class LinkChecker {
 	cache: Record<string, Check> = {};
 	lastHit = new Map<string, number>();
 	active = 0;
 	queue: (() => void)[] = [];
+	/** Refusals in a row, per site. */
+	refusals = new Map<string, number>();
+	unsaved = 0;
+	/** The last link in line, per site. */
+	lines = new Map<string, Promise<unknown>>();
 	cacheFile: string;
 	maxAgeDays: number;
 	constructor(cacheFile: string, maxAgeDays = 7) {
@@ -43,7 +61,10 @@ export class LinkChecker {
 		if (existsSync(cacheFile)) this.cache = JSON.parse(readFileSync(cacheFile, "utf8"));
 	}
 	save() {
-		writeFileSync(this.cacheFile, JSON.stringify(this.cache, null, 1));
+		// Write aside, then swap: an interrupt can't leave half a file.
+		writeFileSync(`${this.cacheFile}.tmp`, JSON.stringify(this.cache, null, 1));
+		renameSync(`${this.cacheFile}.tmp`, this.cacheFile);
+		this.unsaved = 0;
 	}
 
 	async slot<T>(fn: () => Promise<T>): Promise<T> {
@@ -56,10 +77,27 @@ export class LinkChecker {
 			this.queue.shift()?.();
 		}
 	}
+	/** One link at a time per site, waiting for the site's turn before taking one of the 4 slots. */
+	async inTurn<T>(url: string, fn: () => Promise<T>): Promise<T> {
+		let host = "";
+		try {
+			host = new URL(url).host;
+		} catch {
+			return fn();
+		}
+		const before = this.lines.get(host) ?? Promise.resolve();
+		const mine = before.then(async () => {
+			const wait = (this.lastHit.get(host) ?? 0) + gapFor(host) - Date.now();
+			if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+			return this.slot(fn);
+		});
+		this.lines.set(host, mine.catch(() => {}));
+		return mine;
+	}
 	async politeFetch(url: string, init: RequestInit = {}, timeout = 15_000): Promise<Response> {
 		const host = new URL(url).host;
 		for (;;) {
-			const gap = host.endsWith("archive.org") ? 8000 : 1000; // the Archive answers 429 to anything quicker
+			const gap = gapFor(host);
 			const wait = (this.lastHit.get(host) ?? 0) + gap - Date.now();
 			if (wait <= 0) break;
 			await new Promise((r) => setTimeout(r, wait));
@@ -83,22 +121,30 @@ export class LinkChecker {
 		// Another APH episode (a relative link in the show notes, or the old site): not fetched.
 		if (/^\/\d{4}\/\d{2}\/\d{2}\/[^/]+\/?$/.test(url) || /^https?:\/\/(?:www\.)?analyticshour\.io\/\d{4}\//.test(url))
 			return { url, status: "aph-episode", code: null, finalUrl: null, page: null, archiveUrl: null, archivePage: null, checkedAt: new Date().toISOString() };
-		const hit = this.cache[url];
-		const res = hit && Date.now() - Date.parse(hit.checkedAt) < this.maxAgeDays * 864e5 ? hit : await this.slot(() => this.fetchFollow(url));
+		// Our own pages and files, and mail links: nothing to check from outside.
+		if (/^\/|^mailto:/.test(url) || /^https?:\/\/([\w-]+\.)?analyticshour\.io(\/|$)/.test(url))
+			return { url, status: "own-site", code: null, finalUrl: null, page: null, archiveUrl: null, archivePage: null, checkedAt: new Date().toISOString() };
+		const hit = this.cache[url]?.status === "error" ? undefined : this.cache[url];
+		const res = hit && Date.now() - Date.parse(hit.checkedAt) < this.maxAgeDays * 864e5 ? hit : await this.inTurn(url, () => this.fetchFollow(url));
 		if ((res.status === "live" || res.status === "redirected") && this.hijacked(res.page, label)) res.status = "hijacked";
 		if ((res.status === "dead" || res.status === "hijacked") && res.archiveUrl === null && !res.archiveLooked) {
 			const hijacked = res.status === "hijacked";
-			const snap = await this.slot(() => this.archive(url, when, hijacked));
+			// Save the page result first: the archive lookups are slow.
+			this.cache[url] = res;
+			const snap = await this.archive(url, when, hijacked);
 			res.archiveUrl = snap ?? null;
 			res.archiveLooked = snap !== undefined;
-			// Read the copy, and never point readers at one of the hijacker's page.
-			// The Archive often refuses this (429): then the copy is unread, the
-			// sheet says so, and for a hijacked link the date limit in archive()
-			// is the safeguard.
-			if (snap) res.archivePage = (await this.slot(() => this.fetchFollow(snap))).page;
-			if (snap && this.hijacked(res.archivePage, label)) res.archiveUrl = null;
+			// For a hijacked link, read the copy: never point readers at the
+			// hijacker's page. The Archive often refuses this (429): then the
+			// sheet says the copy is unread, and the date limit in archive() is
+			// the safeguard.
+			if (snap && hijacked) {
+				res.archivePage = (await this.fetchFollow(snap)).page;
+				if (this.hijacked(res.archivePage, label)) res.archiveUrl = null;
+			}
 		}
 		this.cache[url] = res;
+		if (++this.unsaved >= 20) this.save();
 		return res;
 	}
 
@@ -106,6 +152,15 @@ export class LinkChecker {
 		const title = `${page?.title ?? ""} ${page?.siteName ?? ""}`.toLowerCase();
 		if (!HIJACKED.test(title)) return false;
 		return !label.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length >= 4 && title.includes(w));
+	}
+
+	/** Count refusals per site; true when the site is to be left alone. */
+	refused(url: string, yes: boolean) {
+		const host = new URL(url).host;
+		this.refusals.set(host, yes ? (this.refusals.get(host) ?? 0) + 1 : 0);
+	}
+	leaveAlone(url: string): boolean {
+		return (this.refusals.get(new URL(url).host) ?? 0) >= 8;
 	}
 
 	/** Follow redirects by hand (to record the final URL); retry twice with backoff. */
@@ -117,7 +172,9 @@ export class LinkChecker {
 			try {
 				let url = start;
 				for (let hop = 0; hop < 10; hop++) {
+					if (this.leaveAlone(url)) return { ...base, status: "blocked", code: null, finalUrl: url, page: null, error: "not asked: the site refused 8 checks in a row" };
 					const r = await this.politeFetch(url);
+					this.refused(url, [401, 403, 405, 406, 429, 500, 503, 999].includes(r.status));
 					if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
 						await r.body?.cancel();
 						url = new URL(r.headers.get("location")!, url).toString();
@@ -142,17 +199,19 @@ export class LinkChecker {
 					await r.body?.cancel();
 					// Bot walls (Amazon, LinkedIn's 999, Cloudflare) aren't proof the page is gone.
 					if ([401, 403, 405, 406, 999].includes(r.status)) return { ...base, status: "blocked", code: r.status, finalUrl: url, page: null };
-					return { ...base, status: "dead", code: r.status, finalUrl: url, page: null };
+					return { ...base, status: r.status === 404 || r.status === 410 ? "dead" : "error", code: r.status, finalUrl: url, page: null, ...(r.status === 404 || r.status === 410 ? {} : { error: `HTTP ${r.status}` }) };
 				}
 				return { ...base, status: "error", code: null, finalUrl: null, page: null, error: "too many redirects" };
 			} catch (e) {
 				const err = e as Error & { cause?: { code?: string } };
 				lastErr = err.cause?.code ?? err.message;
 				// A name that doesn't resolve won't on a retry either.
+				// (Unless it's our own connection that is down: then stop, don't call links dead.)
+				if (lastErr === "ENOTFOUND") await lookup("www.cloudflare.com").catch(() => Promise.reject(new OfflineError()));
 				if (lastErr === "ENOTFOUND") return { ...base, status: "dead", code: null, finalUrl: null, page: null, error: "domain not found" };
 			}
 		}
-		return { ...base, status: lastErr.startsWith("HTTP 5") ? "dead" : "error", code: null, finalUrl: null, page: null, error: lastErr };
+		return { ...base, status: lastErr === "HTTP 429" ? "blocked" : "error", code: Number(lastErr.match(/^HTTP (\d+)/)?.[1]) || null, finalUrl: null, page: null, error: lastErr };
 	}
 
 	/**

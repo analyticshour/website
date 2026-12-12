@@ -71,7 +71,40 @@ const initialsOf = (name: string) =>
 		.join("")
 		.toUpperCase();
 
-export function parseTurns(lines: string[], title: string): { turns: Turn[]; guests: string[] } {
+/**
+ * Labels that are a first name or a guest's initials, resolved to full names:
+ * - "Tim" → the host, unless a guest in the title has that first name;
+ *   "Michele" → the guest in the title;
+ * - "AV" → a name with those initials in the show notes or the transcript,
+ *   or, when the title names one guest, that guest ("DF" for Dr. Peter Fader).
+ * Only for labels used at least 8 times; a panel's other voices stay as labelled.
+ */
+function resolveLabels(turns: Turn[], guests: string[], otherText: string) {
+	const count = new Map<string, number>();
+	for (const t of turns) if (t.role === "other") count.set(t.label, (count.get(t.label) ?? 0) + 1);
+	const names = new Map<string, number>();
+	for (const m of `${otherText} ${turns.map((t) => t.text).join(" ")}`.matchAll(/\b(\p{Lu}\p{Ll}[\p{L}'’-]*) (\p{Lu}\p{Ll}[\p{L}'’-]+)\b/gu)) names.set(m[0], (names.get(m[0]) ?? 0) + 1);
+	const known = [...HOST_NAMES, "Josh Crowhurst"];
+	const heard = new Set(turns.map((t) => t.speaker));
+	const initialLabels = [...count].filter(([l, n]) => /^[A-Z]{2,3}$/.test(l) && n >= 8);
+	for (const [label, n] of count) {
+		let name: string | undefined;
+		let role: Role = "guest";
+		if (/^\p{Lu}\p{Ll}+$/u.test(label)) {
+			const g = guests.filter((x) => firstName(x) === label);
+			const h = known.filter((x) => firstName(x) === label);
+			name = g.length === 1 ? g[0] : g.length === 0 ? h[0] : undefined;
+			if (name && !g.length && HOST_NAMES.has(name)) role = "host";
+		} else if (/^[A-Z]{2,3}$/.test(label) && n >= 8) {
+			const free = guests.filter((g) => !heard.has(g));
+			const byName = [...names].filter(([x]) => initialsOf(x) === label && !known.includes(x) && otherText.includes(x)).sort((a, b) => b[1] - a[1])[0];
+			name = free.length === 1 && initialLabels.length === 1 ? free[0] : (byName?.[0] ?? label);
+		}
+		if (name) for (const t of turns) if (t.label === label && t.role === "other") [t.speaker, t.role] = [name, role];
+	}
+}
+
+export function parseTurns(lines: string[], title: string, otherText = ""): { turns: Turn[]; guests: string[] } {
 	const guests = guestsFromTitle(title);
 	const byInitials = new Map<string, string>(Object.entries(HOSTS));
 	for (const g of guests) {
@@ -95,6 +128,7 @@ export function parseTurns(lines: string[], title: string): { turns: Turn[]; gue
 			turns[turns.length - 1].text += " " + line;
 		}
 	}
+	resolveLabels(turns, guests, otherText);
 	return { turns, guests };
 }
 
