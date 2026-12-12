@@ -36,7 +36,12 @@ const latestUrl = latest ? episodeUrl(latest) : null;
 const { siteTitle, siteTagline } = resolveStarterSiteIdentity(await getSiteSettings());
 
 // Portraits come later: names on navy placeholder tiles for now.
-const hosts = ["Michael Helbling", "Moe Kiss", "Tim Wilson", "Val Kroll", "Julie Hoyer"];
+// Shown alphabetically by last name (then first name), so a new host only
+// needs adding to the list.
+const lastName = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
+const hosts = ["Michael Helbling", "Moe Kiss", "Tim Wilson", "Val Kroll", "Julie Hoyer"].sort(
+	(a, b) => lastName(a).localeCompare(lastName(b), "en") || a.localeCompare(b, "en"),
+);
 const initials = (name: string) =>
 	name
 		.split(/\s+/)
