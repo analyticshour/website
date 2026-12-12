@@ -11,7 +11,8 @@
 // 1. Every path in ../import/data/legacy-paths.json (the old sitemap) returns
 //    200 and is the right episode: its <link rel="canonical"> is that same
 //    path (an episode's canonical is its legacy_path, and each legacy_path
-//    belongs to one episode) and its <h1> isn't empty.
+//    belongs to one episode) and its <h1> isn't empty. A path in
+//    drop_episodes (../import/data/topics.json) must 301 off the site instead.
 // 2. #312, which has no legacy_path, is served at its urlPattern URL and not
 //    at a wrong date.
 // 3. An unknown dated path returns 404.
@@ -38,6 +39,8 @@ if (!isLocal && Object.keys(headers).length === 0) {
 const allowMissing = new Set(args["allow-missing"].split(",").filter(Boolean));
 const legacy = JSON.parse(readFileSync(new URL("../../import/data/legacy-paths.json", import.meta.url), "utf8"));
 
+const dropped = JSON.parse(readFileSync(new URL("../../import/data/topics.json", import.meta.url), "utf8")).drop_episodes;
+
 const pick = (html, re) => (html.match(re) ?? [])[1] ?? null;
 const decode = (s) => s?.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 
@@ -46,6 +49,7 @@ async function get(path) {
 	const html = await res.text();
 	return {
 		status: res.status,
+		location: res.headers.get("location"),
 		canonical: pick(html, /<link rel="canonical" href="([^"]*)"/),
 		title: decode(pick(html, /<title>([^<]*)<\/title>/)),
 		h1: decode(pick(html, /<h1[^>]*>([^<]*)<\/h1>/)),
@@ -54,6 +58,7 @@ async function get(path) {
 
 const failures = [];
 const expectedMissing = [];
+const redirected = [];
 let ok = 0;
 
 // 1. Every sitemap path, a few at a time.
@@ -62,6 +67,11 @@ for (let i = 0; i < entries.length; i += 8) {
 	await Promise.all(
 		entries.slice(i, i + 8).map(async ([slug, path]) => {
 			const r = await get(path);
+			if (Object.hasOwn(dropped, path)) {
+				if (r.status === 301 && /^https:\/\//.test(r.location ?? "")) redirected.push(`${path} -> ${r.location}`);
+				else failures.push(`${path}: expected a 301 off the site for a post not imported, got ${r.status} ${r.location ?? ""}`);
+				return;
+			}
 			if (allowMissing.has(slug)) {
 				if (r.status === 404) expectedMissing.push(`${path} (${slug})`);
 				else failures.push(`${path}: expected 404 for a slug not imported, got ${r.status}`);
@@ -93,6 +103,7 @@ const unknown = await get("/2019/01/01/no-such-episode/");
 if (unknown.status !== 404) failures.push(`unknown path: expected 404, got ${unknown.status}`);
 
 console.log(`sitemap paths: ${entries.length}; 200 with the right episode: ${ok}; expected missing (404): ${expectedMissing.length}`);
+for (const m of redirected) console.log(`  not imported, 301 as expected: ${m}`);
 for (const m of expectedMissing) console.log(`  not imported, 404 as expected: ${m}`);
 console.log(`#312 at its urlPattern URL: HTTP ${r312.status}, h1 "${r312.h1}"; at a wrong date: HTTP ${wrong312.status}`);
 console.log(`#308 at a wrong date: HTTP ${wrong308.status}; unknown path: HTTP ${unknown.status}`);

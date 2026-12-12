@@ -4,7 +4,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { mapPost, isSkip, type Mapped, type Skip, type RawPost } from "./map-episode.ts";
 
-export const SOURCE_QUERY = `SELECT slug, title, status, published_at, scheduled_at, content, enclosure, featured_image, seo_description
+export const SOURCE_QUERY = `SELECT slug, title, status, published_at, scheduled_at, content, enclosure, featured_image, seo_description,
+	 (SELECT json_group_array(t.label) FROM content_taxonomies c JOIN taxonomies t ON t.id = c.taxonomy_id
+	  WHERE c.collection = 'posts' AND c.entry_id = ec_posts.id AND t.name = 'tag') AS tags
 	 FROM ec_posts WHERE deleted_at IS NULL ORDER BY COALESCE(published_at, scheduled_at), slug`;
 
 export type Side = { rows: RawPost[]; results: (Mapped | Skip)[]; mediaByKey: Map<string, string> };
@@ -111,6 +113,7 @@ function diffEpisode(a: Mapped, b: Mapped, fa: string | null, fb: string | null,
 	scalar("photo_credit", a.data.photo_credit, b.data.photo_credit);
 	scalar("transcript_source", a.data.transcript_source, b.data.transcript_source);
 	scalar("SEO description", a.seoDescription, b.seoDescription);
+	scalar("topics", a.topics.join(", "), b.topics.join(", "));
 	if (a.info.seoDescriptionSource !== b.info.seoDescriptionSource && a.seoDescription === b.seoDescription)
 		out.push(`Yoast description (left out): ${n(a.info.seoDescriptionSource.length)} → ${n(b.info.seoDescriptionSource.length)} chars`);
 	for (const [name, x, y] of [

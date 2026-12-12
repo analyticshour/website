@@ -5,6 +5,7 @@
 import { parseEpisode, blockText, audioUrl, isPhotoCredit, type PTBlock } from "./wp-episode.ts";
 import { expandHtmlBlocks } from "./html-blocks.ts";
 import { linkRecords, type LinkRecord, type LinkStats } from "./links.ts";
+import { dropReason, episodeTopics } from "./topics.ts";
 
 export type RawPost = {
 	slug: string;
@@ -16,6 +17,7 @@ export type RawPost = {
 	enclosure: string | null;
 	featured_image: string | null; // JSON {src,...} pointing at the raw import's media
 	seo_description: string | null;
+	tags: string | null; // JSON array of WordPress tag names
 };
 
 export type EpisodeData = {
@@ -37,6 +39,8 @@ export type Mapped = {
 	scheduledAt: string | null;
 	data: EpisodeData;
 	seoDescription: string | null;
+	/** Topic slugs (lib/topics.ts), assigned in the `topics` taxonomy. */
+	topics: string[];
 	/** Facts for the report, not written to EmDash. */
 	info: {
 		kind: "numbered" | "bonus" | "rebroadcast" | "other";
@@ -118,6 +122,10 @@ export function episodeTime(iso: string | null): string | null {
 }
 
 export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: number = Date.now(), linkStats?: LinkStats): Mapped | Skip {
+	const legacyPath = Object.hasOwn(legacyPaths, p.slug) ? legacyPaths[p.slug] : undefined;
+	const dropped = dropReason(legacyPath);
+	if (dropped) return { slug: p.slug, title: p.title, status: p.status, reason: dropped };
+
 	const body = parseBody(p.content);
 	const status = p.status as Mapped["status"];
 	if (status === "draft" && bodyTextLength(body) < MIN_DRAFT_BODY_CHARS) {
@@ -244,8 +252,11 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 		}
 	}
 
-	const legacyPath = Object.hasOwn(legacyPaths, p.slug) ? legacyPaths[p.slug] : undefined;
 	if (!legacyPath && effStatus === "published") issues.push("published but not in the sitemap: no legacy_path");
+
+	const { topics, unmappedTags } = episodeTopics(JSON.parse(p.tags ?? "[]"), legacyPath);
+	if (unmappedTags.length) issues.push(`WordPress tag(s) not in data/topics.json, no topic from them: ${unmappedTags.join(", ")}`);
+	if (!topics.length) issues.push("no topics");
 
 	const data: EpisodeData = {
 		title,
@@ -265,6 +276,7 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 		scheduledAt,
 		data,
 		seoDescription,
+		topics,
 		info: {
 			kind,
 			featuredImageSrc,

@@ -4,9 +4,14 @@ import { d1, r2 } from "@emdash-cms/cloudflare";
 import { defineConfig, fontProviders } from "astro/config";
 import emdash from "emdash/astro";
 
+// The video behind the one post that isn't imported (drop_episodes in
+// import/data/topics.json).
+// TODO before merging: Tim's link. The .invalid address goes nowhere on purpose.
+const YOUTUBE_URL = "https://youtube-url-needed.invalid/";
+
 export default defineConfig({
 	output: "server",
-	// Old WordPress pages that moved or were dropped. Pages that keep their URL
+	// Old WordPress pages and posts that moved or were dropped. Pages that keep their URL
 	// need nothing here.
 	redirects: {
 		"/welcome": { status: 301, destination: "/about/" },
@@ -18,6 +23,7 @@ export default defineConfig({
 			status: 301,
 			destination: "/survey/listener-survey-2024-data.xlsx",
 		},
+		"/2018/07/11/video-bonus-conversion-rates-meet-distributions-with-tim-wilson": { status: 301, destination: YOUTUBE_URL },
 	},
 	adapter: cloudflare(),
 	image: {

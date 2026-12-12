@@ -3,7 +3,7 @@
 Moves WordPress episodes into the `episodes` collection in two steps. It can be rerun any time, including at cutover, and a rerun changes nothing that is already right.
 
 1. **Stage** (`stage.ts`): copies the raw WordPress import (a database produced by EmDash's WordPress importer) to `import/.work/raw.db`, and with `--media` that site's media files to `import/.work/media/`. The sources are only read, never written.
-2. **Transform** (`transform.ts`): maps every post to an episode, uploads the images episodes use through EmDash's media API, writes each episode through EmDash's content API (never raw SQL), then writes each episode's links-list items as `links` records. It writes `reports/episodes-<date>.md`.
+2. **Transform** (`transform.ts`): maps every post to an episode, uploads the images episodes use through EmDash's media API, writes each episode through EmDash's content API (never raw SQL), then sets each episode's topics and writes its links-list items as `links` records. It writes `reports/episodes-<date>.md`.
 
 A localhost `--url` uses the dev bypass. Any other URL needs two environment variables, as the schema scripts do; both are read from the environment only and never printed:
 
@@ -12,7 +12,7 @@ A localhost `--url` uses the dev bypass. Any other URL needs two environment var
 
 For staging, the token is the macOS keychain item `aph-staging-emdash-media-token` (it has all five scopes; the older `aph-staging-emdash-content-token` lacked the media scopes and is revoked). The Access headers come from `aph-staging-access-id` and `aph-staging-access-secret`. Read them with `security find-generic-password -s <name> -w` straight into the environment variables; never print or log them.
 
-Before reading or writing any episode, `transform.ts` checks the target's schema: the episodes collection must have every field the import writes (including `title`) and SEO enabled, and the `links` collection must exist with its `episode` reference and every kind choice. Otherwise it stops with an error and writes nothing. This runs with `--dry-run` too. Use `--dry-run` first against any non-local site.
+Before reading or writing any episode, `transform.ts` checks the target's schema: the episodes collection must have every field the import writes (including `title`) and SEO enabled, the `links` collection must exist with its `episode` reference and every kind choice, and the `topics` taxonomy must have every topic. Otherwise it stops with an error and writes nothing. This runs with `--dry-run` too. Use `--dry-run` first against any non-local site.
 
 ## Requirements
 
@@ -25,9 +25,11 @@ From the repository root:
 
 ```bash
 # 1. A fresh local site booted from site/seed/seed.json (in its own terminal);
-#    the seed already has the links and last_calls collections
+#    the seed already has the links and last_calls collections. ?content=0 leaves
+#    out the seed's topics along with its sample content: the script adds them
 cd site && rm -rf .wrangler/state && npm run dev
 curl -s "http://localhost:4321/_emdash/api/setup/dev-bypass?content=0"   # local dev setup, no token
+../schema/2026-12-12-create-topics-taxonomy.sh http://localhost:4321   # from site/
 cd ..
 
 # 2. Stage a copy of the raw import: the database of a scratch EmDash site that
@@ -69,6 +71,10 @@ Each episode is looked up by slug. If it's missing, the transform creates it. If
 
 Links are matched by slug, `<episode slug>--link-<position>`. Each is compared on label, url, kind, position, its episode reference and its status, and written only if one differs. A link that points at an episode but matches none of its records (the source list got shorter, or an editor added one) is listed in the report and left in place, never deleted.
 
+Topics are compared with the episode's current terms and written only if they differ. The mapping wins: a topic added or removed in the admin is put back by a rerun, as with the other episode fields. A topic change doesn't touch the episode's fields or make a revision.
+
+An episode that is no longer in the source, or was added to `drop_episodes` after it was imported, is not deleted by a rerun: move it to the trash by hand.
+
 Media is matched on content hash (EmDash's `sha1:` of the file's bytes). Before uploading, the transform lists the target's media library; a file whose hash is already there is reused, so a rerun uploads nothing. Each staged file's hash is checked against the raw import's before use, and the upload also asks EmDash to deduplicate. Images compare by the media item they point at (and alt text), since EmDash adds dimensions and placeholders to what it stores.
 
 ## Mapping rules
@@ -80,7 +86,8 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 | slug | WordPress slug |
 | title | WordPress title. "#NNN: ", "Episode #NNN: " and "#NNN - " are stripped from numbered episodes. Bonus and rebroadcast titles are kept as they are (decision of Dec 11) |
 | status | Published stays published, with its WordPress publish date. Publish and schedule times are set to 01:05 America/New_York on the WordPress local date (WordPress used a fixed UTC−4), so the admin list's Date column shows the episode date in US Eastern, Central and Mountain time and the URL's UTC date doesn't change (decision of Dec 11). Drafts stay drafts. Scheduled posts are scheduled for their time; one whose time has passed is published at that time, because EmDash only schedules future times (decision of Dec 11) |
-| skipped | Drafts with under 1,000 characters of body text. Each is listed in the report (decision of Dec 11) |
+| skipped | Drafts with under 1,000 characters of body text (decision of Dec 11), and the posts in `drop_episodes` in `data/topics.json` (decision of Dec 12; their old URLs redirect in `site/astro.config.mjs`). Each is listed in the report |
+| topics | The post's WordPress tags mapped through `by_tag` in `data/topics.json`, plus `by_episode` for its legacy path (decision of Dec 12). Tags mapped to nothing add nothing, and categories are ignored. A tag the file doesn't list is reported as an issue on the episode. The report counts episodes per topic and lists any with none |
 | legacy_path | From `data/legacy-paths.json` (322 paths from the live sitemap). Never computed from the date. Posts not in the sitemap get none |
 | episode_number | From the title's #NNN. Empty for bonus episodes and for rebroadcasts, whose title carries the original's number (decision of Dec 11) |
 | audio_url | First line of the WordPress `enclosure`, with any `media.blubrry.com/<show>/` prefix removed (none in the Nov 30 or Dec 11 data) |
@@ -94,7 +101,7 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 
 | links | Every item of every links list becomes a `links` record with its episode reference, in list order (`position` from 1 within the episode). An item with one link: label = the item's text, url = the link. An item with several links ("DFP, Splunk"): one record per link, labelled with that link's own text. An item with no link: kept, url empty, counted in the report. A leading "(Book)" or "[Book]" sets `kind`: the prefix maps by keyword to one of the closed list in `docs/requirements/last-calls-and-link-types.md` (`KIND_RULES` in `lib/links.ts`; Website, Course and Other are left to editors and the classifier pass) and is removed from the label; a prefix that names no kind ("(Google) Data Studio") stays in the label with no kind. With several links only the first record gets the kind. `last_call` is left empty: the classifier (#42) fills it (decision of Dec 12) |
 
-Out of scope for Phase 1: guests, tags, episode_type, rebroadcast_of, Last Calls (#42).
+Out of scope for Phase 1: guests, episode_type, rebroadcast_of, Last Calls (#42).
 
 ## Pages (one-time)
 
@@ -132,7 +139,7 @@ node import/hosts.ts --url http://localhost:4321
 
 ## Before running against staging
 
-- Run `schema/2026-12-11-add-episode-title.sh` and `schema/2026-12-12-create-links-and-last-calls.sh` there first. Episodes need a `title` field; links need the `links` collection.
+- Run `schema/2026-12-11-add-episode-title.sh`, `schema/2026-12-12-create-links-and-last-calls.sh` and `schema/2026-12-12-create-topics-taxonomy.sh` there first. Episodes need a `title` field, links the `links` collection, topics the `topics` taxonomy.
 - Rerun stage and transform from the latest WordPress export if posts changed after Dec 11.
 - Use a token with `content:read`, `content:write`, `schema:read`, `media:read` and `media:write` (staging: `aph-staging-emdash-media-token`), and run with `--dry-run` first.
 - Route check against the site: `EMDASH_HEADERS=... node scripts/check-episode-routes.mjs --url <site>` (from `site/`).
