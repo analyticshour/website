@@ -17,9 +17,9 @@ import { blockText, type PTBlock } from "./wp-episode.ts";
 
 /**
  * The select's choices, in the order the admin shows them: the closed list in
- * docs/requirements/last-calls-and-link-types.md. "Website", "Course" and
- * "Other" are for editors and the later classifier pass; the import doesn't
- * assign them yet.
+ * docs/requirements/last-calls-and-link-types.md. "Website", "Course"
+ * and "Other" are for editors and the classifier pass (import/last-calls);
+ * the import doesn't assign them.
  */
 export const KINDS = [
 	"Book",
@@ -32,6 +32,8 @@ export const KINDS = [
 	"Website",
 	"Course",
 	"Event",
+	"Person",
+	"Organization",
 	"Other",
 ] as const;
 export type Kind = (typeof KINDS)[number];
@@ -56,6 +58,8 @@ export const KIND_RULES: [RegExp, Kind][] = [
 	[/conference/, "Event"],
 	[/event|webinar|meetup/, "Event"],
 	[/\bapps?\b|plugin|package|platform/, "Tool/Software"],
+	[/\bperson\b|\bprofile\b/, "Person"],
+	[/company|organi[sz]ation|non-?profit|\bagency\b/, "Organization"],
 ];
 
 const PREFIX_RE = /^\s*[[(]([^\])]{1,40})[\])]\s+/;
@@ -71,6 +75,8 @@ export type LinkRecord = {
 	label: string;
 	url: string;
 	kind: Kind | null;
+	/** The whole list item's text as written, prefix included (not written to EmDash; the Last Calls pass reads it). */
+	item: string;
 };
 
 export type LinkStats = {
@@ -118,7 +124,8 @@ export function linkRecords(links: PTBlock[], stats: LinkStats = emptyStats()): 
 	for (const b of links) {
 		if (!(b._type === "block" && b.listItem)) continue; // headings of later lists
 		stats.items++;
-		let text = clean(blockText(b));
+		const item = clean(blockText(b));
+		let text = item;
 		let kind: Kind | null = null;
 		const m = text.match(PREFIX_RE);
 		if (m) {
@@ -135,14 +142,14 @@ export function linkRecords(links: PTBlock[], stats: LinkStats = emptyStats()): 
 		const found = linksIn(b);
 		if (found.length <= 1) {
 			if (!found.length) stats.noUrl++;
-			out.push({ position: out.length + 1, label: text, url: found[0]?.href ?? "", kind });
+			out.push({ position: out.length + 1, label: text, url: found[0]?.href ?? "", kind, item });
 			continue;
 		}
 		stats.multiLinkItems++;
 		found.forEach((l, i) => {
 			// A link whose own text is just the kind prefix ("(Book)") falls back to the item text.
 			const label = l.text && !PREFIX_RE.test(l.text + " ") ? l.text : text;
-			out.push({ position: out.length + 1, label, url: l.href, kind: i === 0 ? kind : null });
+			out.push({ position: out.length + 1, label, url: l.href, kind: i === 0 ? kind : null, item });
 		});
 	}
 	stats.records += out.length;

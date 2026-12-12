@@ -7,6 +7,7 @@ Status: draft, 2026-12-12. Decisions below are confirmed by Tim unless marked op
 - A **Last Call** is its own record: episode, person (host or guest), timestamp, short text of what was said, and 0..n links.
 - A Last Call with no link is still a Last Call and gets a record.
 - **"Yes, and" links** (another person adds a related link during someone's Last Call) attach to the original Last Call and record who said them.
+- People and events someone mentions inside their own Last Call are part of that Last Call too.
 - Links that are **not** Last Calls stay as ordinary "Mentioned in the show" links:
   - sponsor links at the end of the show notes that are never spoken in the segment
   - links mentioned only in the announcer's outro
@@ -15,9 +16,10 @@ Status: draft, 2026-12-12. Decisions below are confirmed by Tim unless marked op
 
 ## 2. Link types
 
-- Closed list, stored as a field on each link (`kind`): **Book, Movie, Article, Video, Podcast, Paper/Research, Tool/Software, Website, Course, Event, Other.**
+- Closed list, stored as a field on each link (`kind`): **Book, Movie, Article, Video, Podcast, Paper/Research, Tool/Software, Website, Course, Event, Person, Organization, Other.** (Person and Organization added Dec 12: profiles are Person, company home pages Organization; a Wikipedia page goes by its subject, a person → Person, a concept → Article.)
 - No TV category (move to Other if one ever appears).
 - Applies to all links, not only Last Calls.
+- A link that isn't a Last Call gets a kind only when it is high confidence; otherwise `kind` stays empty (no pill) and the link isn't sent to review.
 - Existing parentheticals in link labels: use them as ground truth to measure the classifier's accuracy. They appear as prefixes ("(Website) The Archive of…") and suffixes ("… (Udemy course)", "… (WSJ article)", "… (Wikipedia)").
   - Parenthetical that is only a type word ("(Website)", "(short story)"): set `kind`, strip it from the label.
   - Parenthetical that also names a source ("(WSJ article)", "(Udemy course)", "(Zohar Strinka's website)", "(Wikipedia)"): set `kind`, keep the source in the label, e.g. "… (WSJ)", "… (Udemy)". Never lose the source.
@@ -34,7 +36,7 @@ For each of the 3,654 links, in one run (both need the page fetched):
    3. fetched page metadata (og:type, title) and site (YouTube, arXiv, Goodreads, IMDb…)
    4. for dead links: Internet Archive snapshot + transcript
 3. Domain alone is never enough for high confidence (e.g. Amazon is not always a book).
-4. Dead links are kept and flagged, with an archive link where one exists, never deleted.
+4. Dead links are kept and flagged, with an archive link where one exists, never deleted. `last_status` is "dead", or "hijacked" when a live page clearly isn't the one cited any more (e.g. the domain now serves a gambling site). The original `url` stays stored; the site links to `archive_url` when there is one, otherwise shows the label as plain text.
 5. Be polite to remote sites: rate-limit, identify the user agent, retry with backoff.
 
 ## 4. Last Call detection

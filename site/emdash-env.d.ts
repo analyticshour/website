@@ -48,11 +48,12 @@ export interface Link {
   status: string;
   label?: string;
   url?: string;
-  kind?: "Book" | "Movie" | "Article" | "Video" | "Podcast" | "Paper/Research" | "Tool/Software" | "Website" | "Course" | "Event" | "Other";
+  kind?: "Book" | "Movie" | "Article" | "Video" | "Podcast" | "Paper/Research" | "Tool/Software" | "Website" | "Course" | "Event" | "Person" | "Organization" | "Other";
   position?: number;
   last_checked?: string;
   last_status?: string;
   added_by?: string;
+  archive_url?: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
