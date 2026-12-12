@@ -180,6 +180,8 @@ export function pageEvidence(p: Page | null): Evidence[] {
 }
 
 const ORG_WORDS = /\b(?:analytics|media|group|inc|llc|ltd|labs?|agency|network|association|university|institute|conference|summit|podcast|community|club|hub|slack|company|data|digital|interactive|studio|software|science|bananas)\b/i;
+/** Home pages of software, not of a company. */
+const TOOL_HOSTS = /(?:^|\.)(?:python\.org|r-project\.org|apache\.org|pydata\.org|tensorflow\.org|mysql\.com|sqlite\.org|java\.com|docker\.com|tidyverse\.org|webkit\.org|regex101\.com|workona\.com|goblin\.tools|coolors\.co|knime\.com)$|^(?:shiny\.rstudio|colab\.research\.google|datastudio\.google)\.com$/;
 /** "Adam Greco", "Dr. Debbie Berebichez": two or three capitalized words, no company words. */
 export function looksLikePerson(label: string): boolean {
 	const l = label.replace(/^(?:dr|prof)\.?\s+/i, "").trim();
@@ -191,7 +193,7 @@ export function looksLikePerson(label: string): boolean {
  * Person, a site's home page an Organization (Person when the label is a
  * person's name), a Wikipedia page goes by its subject.
  */
-export function structuralEvidence(url: string, label: string, page: Page | null): Evidence[] {
+export function structuralEvidence(url: string, label: string, page: Page | null, inLastCall = false): Evidence[] {
 	let u: URL;
 	try {
 		u = new URL(url);
@@ -221,20 +223,30 @@ export function structuralEvidence(url: string, label: string, page: Page | null
 	}
 	const profile =
 		/(^|\.)linkedin\.com$/.test(host) ? (/^\/in\//.test(path) ? "Person" : /^\/(company|school)\//.test(path) ? "Organization" : null)
-		: /(^|\.)(twitter|x)\.com$/.test(host) && /^\/[A-Za-z0-9_]{1,15}$/.test(path) && !/^\/(home|search|hashtag|i)$/.test(path) ? (person ? "Person" : "Organization")
+		: /(^|\.)(twitter|x)\.com$/.test(host) && /^\/[A-Za-z0-9_]{1,15}$/.test(path) && !/^\/(home|search|hashtag|i)$/.test(path) ? (!person && ORG_WORDS.test(label) ? "Organization" : "Person")
 		: /(^|\.)(medium|substack)\.com$/.test(host) && path === "" ? "Person"
 		: null;
 	if (profile) {
 		add(profile, "site", 2, `profile page (${host}${path})`);
 		if (profile === "Person" && person) add("Person", "label", 2, "the label is a person's name");
-		if (named) add(profile, "page", 1, "the page title names it");
+		// "@staceygoers" may be anyone's or a company's account: no second source for it.
+		else if (named && !/(^|\.)(twitter|x)\.com$/.test(host)) add(profile, "page", 1, "the page title names it");
+		return out;
+	}
+	if (path === "" && TOOL_HOSTS.test(host)) {
+		add("Tool/Software", "site", 2, "home page of a piece of software");
+		add("Tool/Software", "label", 1, "known software");
 		return out;
 	}
 	if (path === "" && !/(^|\.)(youtube|medium|substack|github|amazon)\./.test(host)) {
 		if (person) add("Person", "label", 2, "a home page labelled with a person's name");
 		else {
-			add("Organization", "site", 1, "a site's home page");
-			if (named) add("Organization", "page", 2, "the page title names it");
+			// Home pages are usually companies. But one recommended as a Last Call
+			// is often the site itself ("Congestion Pricing Tracker"), and a blog
+			// or a name that is a domain says nothing about a company.
+			const siteItself = (inLastCall && !ORG_WORDS.test(label)) || /\bblog\b/i.test(`${label} ${host}`) || /^[\w-]+\.[a-z]{2,6}$/i.test(label.trim());
+			add("Organization", "site", siteItself ? 2 : 1, "a site's home page");
+			if (named && !siteItself) add("Organization", "page", 2, "the page title names it");
 		}
 	}
 	return out;

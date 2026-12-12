@@ -4,7 +4,10 @@
 // writes a CSV. Nothing is written to EmDash.
 //
 //   node import/last-calls/run.ts --episodes 23,46,68 --out ../design-handoff/last-calls-test.csv
+//   --episodes all: every episode (bonus and rebroadcasts included)
+//   --links-out file.csv: the links that aren't Last Calls, with kind (when high), status and archive copy
 //   options: --db import/.work/raw.db  --cache import/.work/link-check.json  --no-fetch
+//   --no-retry: keep failed checks from the cache too; fetch only what is missing or older than 7 days
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -25,9 +28,11 @@ const { values: args } = parseArgs({
 	options: {
 		episodes: { type: "string" },
 		out: { type: "string" },
+		"links-out": { type: "string" },
 		db: { type: "string", default: resolve(here, "../.work/raw.db") },
 		cache: { type: "string", default: resolve(here, "../.work/link-check.json") },
 		"no-fetch": { type: "boolean", default: false },
+		"no-retry": { type: "boolean", default: false },
 		site: { type: "string", default: "https://analyticshour.io" },
 	},
 });
@@ -35,7 +40,7 @@ if (!args.episodes || !args.out) {
 	console.error("usage: node import/last-calls/run.ts --episodes 23,46 --out file.csv [--db …] [--cache …] [--no-fetch]");
 	process.exit(2);
 }
-const wanted = args.episodes.split(",").map(Number);
+const wanted = args.episodes === "all" ? null : args.episodes.split(",").map(Number);
 
 /** Sponsor wording inside the Last Calls segment (a mid-segment ad read). */
 const SPONSOR = /brought to you by|our sponsor|sponsored by|quick break|word from|our friends (?:at|over at)|free (?:trial|for six months)|\.com ?slash|promo code|discount code/i;
@@ -54,7 +59,7 @@ type Assign =
 type Row = Record<string, string>;
 const COLUMNS = [
 	// Section 5, in order.
-	"episode", "title", "episode_page", "timestamp", "audio_at_timestamp", "person", "last_call_text",
+	"row_id", "episode", "title", "episode_page", "timestamp", "audio_at_timestamp", "person", "last_call_text",
 	"link_label", "url", "status", "archive_url", "proposed_kind", "kind_confidence",
 	"accept", "kind_override", "reassign_to", "mark_as_sponsor_or_announcer", "add_last_call", "notes",
 	// Extra, to help the reviewer.
@@ -64,16 +69,19 @@ const COLUMNS = [
 
 const lp = JSON.parse(readFileSync(resolve(here, "../data/legacy-paths.json"), "utf8"));
 const db = new DatabaseSync(args.db!, { readOnly: true });
-const checker = new LinkChecker(args.cache!);
+const checker = new LinkChecker(args.cache!, 7, !args["no-retry"]);
 const rows: Row[] = [];
 const summary: string[] = [];
-const other: { kind: string; confidence: Confidence; status: string }[] = [];
+const other: { kind: string; confidence: Confidence; status: string; row: Row }[] = [];
+const eps: { ep: string; title: string; year: string; kind: string; found: boolean; why: string; links: number }[] = [];
 const truth: { label: string; truth: string; got: string; conf: Confidence }[] = [];
 
 const episodes = (db.prepare(SOURCE_QUERY).all() as never[])
 	.map((r) => mapPost(r, lp, Date.now()))
-	.filter((m) => !isSkip(m) && m.info.kind === "numbered" && wanted.includes(m.data.episode_number!))
-	.sort((a, b) => a.data.episode_number! - b.data.episode_number!);
+	.filter((m) => !isSkip(m) && (!wanted || (m.info.kind === "numbered" && wanted.includes(m.data.episode_number!))))
+	// By number; bonus episodes and rebroadcasts (no number) last, by date.
+	.sort((a, b) => (a.data.episode_number ?? 1e6) - (b.data.episode_number ?? 1e6) || String(a.publishedAt).localeCompare(String(b.publishedAt)));
+const transcripts = new Map<string, string>();
 
 // Check every link first (fetching is the slow part; it runs 4 at a time).
 const checks = new Map<string, Check>();
@@ -85,27 +93,43 @@ if (!args["no-fetch"]) {
 			if (l.url && !when.has(l.url)) when.set(l.url, { date: (m as { publishedAt?: string | null }).publishedAt?.slice(0, 10) ?? "", label: l.label });
 	const urls = [...when.keys()];
 	let done = 0;
+	process.on("SIGINT", () => {
+		checker.save();
+		console.error(`stopped at ${done} of ${urls.length}; run the same command to go on`);
+		process.exit(130);
+	});
+	try {
 	await Promise.all(
 		urls.map(async (u) => {
 			checks.set(u, await checker.check(u, when.get(u)!.date || undefined, when.get(u)!.label));
-			if (++done % 25 === 0) console.error(`link check: ${done} of ${urls.length}`);
+			if (++done % 100 === 0) console.error(`link check: ${done} of ${urls.length}`);
 		}),
 	);
-	checker.save();
+	} finally {
+		checker.save();
+	}
 }
 
 for (const m of episodes) {
-	const num = m.data.episode_number!;
+	const num = m.data.episode_number;
+	const ep = num ? `#${String(num).padStart(3, "0")}` : `(${m.info.kind})`;
+	const lastCallId = (c: LastCall) => `${num ? `#${num}` : ep}-${c.id}`;
+	const linkRowId = (l: LinkRecord) => `${ep}-L${l.position}`;
+	const year = String(m.publishedAt ?? "").slice(0, 4) || "scheduled";
 	const title = m.data.title as string;
 	const page = m.data.legacy_path ? args.site + m.data.legacy_path : "";
 	const audio = (m.data.audio_url as string) ?? "";
-	const { turns } = parseTurns((m.data.transcript ?? []).map(blockText), title);
+	const notesText = ((m.data.show_notes ?? []) as never[]).map(blockText).join("\n");
+	const lines = (m.data.transcript ?? []).map(blockText) as string[];
+	// Another episode's transcript pasted here by mistake (#90 has #89's) says nothing about this one.
+	const sameAs = lines.length ? transcripts.get(lines.join("\n")) : undefined;
+	if (lines.length && !sameAs) transcripts.set(lines.join("\n"), ep);
+	const { turns } = parseTurns(sameAs ? [] : lines, title, notesText);
 	const seg = findSegment(turns);
 	const calls = seg ? splitLastCalls(turns, seg) : [];
 	// Speakers' names aren't evidence of a mention; their own bio links are handled apart.
 	const speakerWords = new Set(turns.filter((t) => t.role === "host" || t.role === "guest").flatMap((t) => words(t.speaker)));
 	const index = new TranscriptIndex(turns, speakerWords);
-	const notesText = ((m.data.show_notes ?? []) as never[]).map(blockText).join("\n");
 	const sponsors = sponsorNames([notesText, ...turns.filter((t) => t.role !== "guest").map((t) => t.text)].join("\n"));
 	const links = m.info.links as LinkRecord[];
 	const itemCount = new Map<string, number>();
@@ -145,7 +169,7 @@ for (const m of episodes) {
 		const hijacked = check?.status === "hijacked";
 		const seen = (hijacked ? null : check?.page) ?? check?.archivePage ?? null;
 		ev.push(...pageEvidence(seen));
-		ev.push(...structuralEvidence(l.url, l.label, seen));
+		ev.push(...structuralEvidence(l.url, l.label, seen, a.as === "last_call"));
 		ev.push(...siteEvidence((hijacked ? null : check?.finalUrl) ?? l.url));
 		if (!hijacked && check?.finalUrl && check.finalUrl !== l.url) for (const e of siteEvidence(l.url)) if (!ev.some((x) => x.what === e.what)) ev.push(e);
 		const p = propose(paren, ev);
@@ -157,7 +181,7 @@ for (const m of episodes) {
 
 	// Rows.
 	const base = (ts: string | null, t: number | null): Row => ({
-		episode: `#${String(num).padStart(3, "0")}`,
+		episode: ep,
 		title,
 		episode_page: page,
 		timestamp: t !== null ? hms(t) : (ts ?? ""),
@@ -175,10 +199,12 @@ for (const m of episodes) {
 		}
 		if (c?.status === "hijacked") notes.push(`the site now serves something else: "${(c.page?.title ?? "").slice(0, 60)}"${c.archiveUrl ? "" : "; no safe archive copy"}`);
 		if (c?.status === "hijacked" && c.archiveUrl && !c.archivePage) notes.push("archive copy chosen by date, not read: open it to check");
-		if (c?.status === "blocked") notes.push(`site refused the check (HTTP ${c.code}): status unknown`);
+		if (c?.status === "blocked") notes.push(`site refused the check${c.code ? ` (HTTP ${c.code})` : ""}: status unknown`);
+		if (c?.status === "redirected" && c.finalUrl && new URL(c.finalUrl).pathname === "/" && new URL(l.url).pathname.length > 1) notes.push("redirects to a home page: the page may be gone");
 		if (c?.status === "error") notes.push(`check failed: ${c.error}`);
 		if (k.paren && !k.paren.kind) notes.push(`parenthetical "${k.paren.raw}" names no kind`);
 		return {
+			row_id: linkRowId(l),
 			link_label: l.label,
 			url: l.url,
 			status: c ? c.status : l.url ? "not checked" : "no-url",
@@ -206,10 +232,10 @@ for (const m of episodes) {
 			...base(t.ts, t.t),
 			person: `${c.giver} (${c.role})`,
 			last_call_text: c.text.slice(0, 700) + (c.text.length > 700 ? " …" : ""),
-			last_call_id: `#${num}-${c.id}`,
+			last_call_id: lastCallId(c),
 		};
 		if (!own.length) {
-			rows.push({ ...lcBase, row_type: "last_call (no link)", last_call_confidence: c.confidence, row_confidence: c.confidence, detector_notes: c.notes.join("; "), accept: c.confidence === "high" ? "Y" : "" });
+			rows.push({ ...lcBase, row_id: `${lastCallId(c)}-nolink`, row_type: "last_call (no link)", last_call_confidence: c.confidence, row_confidence: c.confidence, detector_notes: ["no link was matched to this Last Call", ...c.notes].join("; "), accept: "" });
 			continue;
 		}
 		for (const l of own) {
@@ -225,7 +251,8 @@ for (const m of episodes) {
 				last_call_confidence: lc,
 				row_confidence: rc,
 				added_by: a.addedBy ?? "",
-				accept: rc === "high" ? "Y" : "",
+				// Both confidences high, and the page still looks like the one cited.
+				accept: rc === "high" && !/page title doesn't match|the page may be gone|names no kind/.test(lk.detector_notes) ? "Y" : "",
 				detector_notes: [a.why, ...c.notes, lk.detector_notes].filter(Boolean).join("; "),
 			});
 		}
@@ -239,7 +266,13 @@ for (const m of episodes) {
 		if (a.as === "last_call") continue;
 		const k = kinds.get(l.position)!.p;
 		const inSeg = !!(seg && a.mention && a.mention.turn >= seg.start && a.mention.turn < seg.end);
-		other.push({ kind: k.confidence === "high" ? k.kind : "", confidence: k.confidence, status: checks.get(l.url)?.status ?? "" });
+		const ck = checks.get(l.url);
+		other.push({
+			kind: k.confidence === "high" ? k.kind : "",
+			confidence: k.confidence,
+			status: ck?.status ?? "",
+			row: { row_id: linkRowId(l), episode: ep, title, link_position: String(l.position), link_label: l.label, url: l.url, kind: k.confidence === "high" ? k.kind : "", status: ck?.status ?? "", archive_url: ck?.archiveUrl ?? "", assigned_as: a.as, page_title: (ck?.page?.title ?? "").slice(0, 160) },
+		});
 		if (!inSeg) continue;
 		const t = a.mention ? turns[a.mention.turn] : null;
 		const lk = linkCols(l);
@@ -255,11 +288,15 @@ for (const m of episodes) {
 		});
 	}
 
+	eps.push({
+		ep, title, year, kind: m.info.kind, found: !!seg, links: links.length,
+		why: seg ? "" : sameAs ? `has ${sameAs}'s transcript` : !lines.length ? "no transcript" : turns.length < 10 ? "transcript has no speaker labels" : "no Last Calls in the transcript",
+	});
 	const count = (as: string) => links.filter((l) => assigned.get(l.position)!.as === as).length;
 	const yesAnd = links.filter((l) => (assigned.get(l.position) as { addedBy?: string }).addedBy).length;
 	summary.push(
 		[
-			`#${String(num).padStart(3, "0")}`,
+			ep,
 			seg ? `${hms(turns[seg.start].t!)} ${turns[seg.start].speaker} (${seg.confidence})` : "none",
 			`${calls.length} (${calls.map((c) => c.giver.split(" ")[0]).join(", ")})`,
 			links.length,
@@ -347,8 +384,21 @@ function excerpt(t: Turn, m: Mention): string {
 }
 
 // CSV.
+// row_id is how a reviewed sheet finds its way back to the row: never write one that repeats.
+for (const [file, ids] of [["--out", rows.map((r) => r.row_id)], ["--links-out", other.map((o) => o.row.row_id)]] as const) {
+	const seen = new Set<string>();
+	const bad = new Set(ids.filter((id) => !id || seen.size === seen.add(id).size));
+	if (bad.size) {
+		console.error(`error: ${bad.size} missing or repeated row_id in ${file}: ${[...bad].slice(0, 10).join(", ")}. No CSV written.`);
+		process.exit(1);
+	}
+}
 const esc = (v: string) => `"${(v ?? "").replace(/"/g, '""')}"`;
 writeFileSync(args.out!, [COLUMNS.map(esc).join(","), ...rows.map((r) => COLUMNS.map((c) => esc(r[c] ?? "")).join(","))].join("\r\n") + "\r\n");
+if (args["links-out"]) {
+	const cols = ["row_id", "episode", "title", "link_position", "link_label", "url", "kind", "status", "archive_url", "assigned_as", "page_title"];
+	writeFileSync(args["links-out"], [cols.map(esc).join(","), ...other.map((o) => cols.map((c) => esc(o.row[c] ?? "")).join(","))].join("\r\n") + "\r\n");
+}
 
 // Console summary.
 const tally = (key: string) => {
@@ -369,7 +419,23 @@ console.log(`kind confidence: ${tally("kind_confidence")}; Last Call confidence:
 const st: Record<string, number> = {};
 for (const c of checks.values()) st[c.status] = (st[c.status] ?? 0) + 1;
 console.log(`link check (${checks.size} URLs): ${JSON.stringify(st)}`);
+console.log(`fetched in this run: ${checker.fetched.length}; from the cache: ${checks.size - checker.fetched.length} (own pages included)`);
 const right = truth.filter((x) => x.got === x.truth);
 console.log(`kind vs parentheticals (classifier run without them): ${right.length} of ${truth.length} agree`);
 for (const x of truth.filter((x) => x.got !== x.truth)) console.log(`  ${x.truth} → proposed ${x.got} (${x.conf}): ${x.label.slice(0, 80)}`);
 console.log(`wrote ${args.out}`);
+
+// By year, and the episodes with no segment.
+const yearOf = new Map(eps.map((e) => [e.ep, e.year]));
+const years = [...new Set(eps.map((e) => e.year))].sort();
+console.log("\nyear | episodes | with Last Calls | no segment | no usable transcript | rows | to review | high | medium | low");
+for (const y of years) {
+	const es = eps.filter((e) => e.year === y);
+	const rs = rows.filter((r) => yearOf.get(r.episode) === y);
+	const conf = (c: string) => rs.filter((r) => r.row_confidence === c).length;
+	const none = es.filter((e) => !e.found);
+	const spoken = none.filter((e) => e.why.startsWith("no Last Calls")).length;
+	console.log([y, es.length, es.length - none.length, spoken, none.length - spoken, rs.length, rs.filter((r) => r.accept !== "Y").length, conf("high"), conf("medium"), conf("low")].join(" | "));
+}
+console.log("\nno Last Calls segment:");
+for (const e of eps.filter((x) => !x.found)) console.log(`  ${e.year} ${e.ep} ${e.title} — ${e.why}`);

@@ -16,8 +16,8 @@ Options:
 | `transcript.ts` | Splits transcript lines into turns. Handles the four timestamp/speaker formats and expands initials (MH, TW…) to names using the hosts list and the guest named in the title. |
 | `segment.ts` | Finds where the segment starts (a host's set phrase; a short aside like "Is that gonna be your last call?" is skipped) and where it ends (the outro, "keep analyzing", thanks for coming on). Splits it into one Last Call per person, by who is handed to by name or who says "my last call". It also flags a turn that addresses its own speaker, which suggests a wrong speaker label. |
 | `match.ts` | Finds where each link is spoken. The link's words are weighted by how rare they are in the episode. Near spellings count ("Labatut"/"Labotute"), and adjacent words are joined ("Observe Point"). The speakers' own names and the show's name don't count. |
-| `kinds.ts` | Proposes a kind from the label's parenthetical (taken as ground truth, with any source kept: "… (WSJ)"), then from words near the mention, the page's og:type and title, and the site. The site alone is never enough for high confidence. Profiles are Person, home pages Organization, and a Wikipedia page goes by its subject: a birth date on the page → Person, otherwise Article. |
-| `linkcheck.ts` | Classifies each link as live, redirected (with the final URL), dead, hijacked (a live page whose title is spam or a parked domain, sharing no word with the label), or blocked (a bot wall, so the status is unknown). Dead and hijacked links get the Internet Archive copy closest to the episode's date; for a hijacked link, only one from before or within a year of the episode. It sends at most 4 requests at a time and one per site per second (one per 8 seconds to the Archive), with a named user agent and retries with backoff. |
+| `kinds.ts` | Proposes a kind from the label's parenthetical (taken as ground truth, with any source kept: "… (WSJ)"), then from words near the mention, the page's og:type and title, and the site. The site alone is never enough for high confidence. Profiles are Person, home pages Organization (Tool/Software for known software), and a Wikipedia page goes by its subject: a birth date on the page → Person, otherwise Article. |
+| `linkcheck.ts` | Classifies each link as live, redirected (with the final URL), dead (404, 410, or a domain that no longer exists; a server error is unknown, not dead), hijacked (a live page whose title is spam or a parked domain, sharing no word with the label), or blocked (a bot wall, so the status is unknown). Dead and hijacked links get the Internet Archive copy closest to the episode's date; for a hijacked link, only one from before or within a year of the episode. It sends at most 4 requests at a time and one per site per second (one per 3 seconds to the sites linked most, one per 8 to the Archive), and leaves a site alone after 8 refusals in a row, with a named user agent and retries with backoff. |
 | `run.ts` | Assigns each link to a Last Call (including "yes, and" links and their `added_by`), a sponsor read, the announcer, or the show. Then writes the CSV. |
 
 How links are assigned:
@@ -27,8 +27,18 @@ How links are assigned:
 - A link to one of the speakers (the guest's LinkedIn page, for example) is a bio link, not a Last Call.
 - A link the transcript never names is attached by list order only as a low-confidence guess.
 
+## Full run
+
+```
+node import/last-calls/run.ts --episodes all --out ../design-handoff/last-calls-full.csv --links-out ../design-handoff/last-calls-full-other-links.csv
+```
+
+Link checks are saved as they come in, so run the same command again after an interruption. Checks that failed are tried again (`--no-retry` keeps them too); the rest are reused for 7 days.
+
+`row_id` identifies a row across reruns: `#123-L7` (episode and link position) or `#123-LC2-nolink` (a Last Call with no link). The run stops without writing a CSV if one repeats.
+
 What goes in the sheet:
-- Every Last Call row. `accept` is already `Y` when both the Last Call and the kind are high confidence; the rest need review.
+- Every Last Call row. `accept` is already `Y` when both the Last Call and the kind are high confidence and the page title fits the label; the rest need review, including Last Calls with no link.
 - Sponsor reads are not Last Calls. One is listed only when its link was spoken inside the segment.
 - Other links are never listed for their kind: a high-confidence kind is used, anything else leaves `kind` empty.
 

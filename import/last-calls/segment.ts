@@ -27,7 +27,11 @@ export type LastCall = {
 
 /** A host's set phrase that opens the segment. */
 const SET_PHRASE =
-	/one (?:of the )?things? we (?:love |like )?(?:to )?do|(?:a |the )?thing we do|go(?:ing)? around|around the horn|do (?:a |our )?last calls?|share (?:a |our )?last calls?|\bour last calls?|time for (?:a |our )?last calls?|(?:do you|who) ha(?:ve|s) a last call|doing last calls|we do a last call/i;
+	/one (?:of the )?things? we (?:love |like )?(?:to )?do|(?:a |the )?thing we do|go(?:ing)? around|around the horn|do (?:a |our )?last calls?|share (?:a |our )?last calls?|\bour last calls?|time for (?:a |our )?last calls?|(?:do you|who) ha(?:ve|s) a last call|doing last calls|we do (?:a )?last calls?|do some last calls|(?:jump|get|move) into (?:our |the )?last calls?|hear your last calls?|we (?:do )?have last calls|things we(?:'ll)? (?:be |love |like )?[^.]{0,25}is (?:the|our|a|what we call our) last call|for (?:his|her|your) last call/i;
+/** The same invitation without the words "last call". */
+const NO_NAME_PHRASE = /around the horn[^.]{0,120}of interest/i;
+/** Someone is still giving or being asked for a Last Call. */
+const STILL_GOING = /\b(?:my|your)\b[^.?!]{0,20} (?:last|les) calls?\b|what about you\b/i;
 /** Handing over to the next person. */
 const HANDOFF = /what'?s your last call|what(?:'s| is| do you have)[^.?]{0,20}last call|do you have a last call|what about you|over to you|share your last call|why don't you (?:go|share|kick)|what do you have/i;
 /** First person, giving one's own. */
@@ -37,21 +41,27 @@ const SPONSOR = /brought to you by|our sponsor|quick break|word from our|our fri
 
 export function findSegment(turns: Turn[]): Segment | null {
 	const from = Math.floor(turns.length * 0.5);
+	// The host's sign-off. What follows is the outro and the outtakes.
+	const signOff = turns.findIndex((t, k) => k >= from && t.role !== "announcer" && /keep analy[sz]ing/i.test(t.text));
+	const limit = signOff >= 0 ? signOff + 1 : turns.length;
 	let start = -1;
 	let confidence: Confidence = "high";
 	let why = "";
-	for (let k = from; k < turns.length; k++) {
+	for (let k = from; k < limit; k++) {
 		const tu = turns[k];
-		if (tu.role !== "host" || !/last call/i.test(tu.text)) continue;
+		if (tu.role !== "host") continue;
 		// A short aside ("Is that gonna be your last call?") is a joke, not the start.
-		if (SET_PHRASE.test(tu.text)) {
+		// An outtake (#304), or "we're not gonna do last calls this episode".
+		if (/are we doing last calls|\b(?:not (?:gonna |going to )?do(?:ing)?|skip(?:ping)?|no) (?:a |any |the )?last calls?/i.test(tu.text)) continue;
+		const re = /last call/i.test(tu.text) && SET_PHRASE.test(tu.text) ? SET_PHRASE : NO_NAME_PHRASE.test(tu.text) ? NO_NAME_PHRASE : null;
+		if (re) {
 			start = k;
-			why = `set phrase: "${quote(tu.text, SET_PHRASE)}"`;
+			why = `set phrase: "${quote(tu.text, re)}"`;
 			break;
 		}
 	}
 	if (start < 0) {
-		for (let k = from; k < turns.length; k++) {
+		for (let k = from; k < limit; k++) {
 			const tu = turns[k];
 			if (tu.role === "host" && HANDOFF.test(tu.text) && /last call/i.test(tu.text)) {
 				start = k;
@@ -62,24 +72,29 @@ export function findSegment(turns: Turn[]): Segment | null {
 		}
 	}
 	if (start < 0) return null;
-	// End: the outro (announcer), "keep analyzing", or thanks for coming on / having me.
-	let end = turns.length;
-	for (let k = start + 1; k < turns.length; k++) {
-		const tu = turns[k];
-		if (tu.role === "announcer") {
+	// End: the sign-off, else the announcer's outro. Thanks for coming on /
+	// having me ends it sooner, unless someone still gives or is asked for a
+	// Last Call after that ("thank you for having me. My last call is …").
+	const closing = (k: number) =>
+		turns[k].text.search(
+			turns[k].role === "host"
+				? /keep analy[sz]ing|thank(?:s| you)[^.]{0,25} for having me|thank(?:s| you)[^.]{0,40} for (?:coming on|joining us|being (?:on|here|our guest))/i
+				: /keep analy[sz]ing|thank(?:s| you)[^.]{0,25} for having me/i,
+		);
+	// Some 2026 transcripts label stray lines "Announcer" mid-show; that only ends the segment when nobody goes on.
+	const goesOn = (k: number) => turns.slice(k, limit).some((t, n) => (n > 0 || t.role !== "host") && STILL_GOING.test(t.text));
+	let end = limit;
+	for (let k = start + 1; k < limit; k++) {
+		if (turns[k].role === "announcer") {
+			if (goesOn(k)) continue;
 			end = k;
 			break;
 		}
-		const close = tu.text.search(
-			tu.role === "host"
-				? /keep analyzing|thank(?:s| you)[^.]{0,25} for having me|thank(?:s| you)[^.]{0,40} for (?:coming on|joining us|being (?:on|here|our guest))/i
-				: /keep analyzing|thank(?:s| you)[^.]{0,25} for having me/i,
-		);
-		if (close >= 0) {
-			// A host's own Last Call often runs straight into the sign-off: keep that turn.
-			end = close > 200 ? k + 1 : k;
-			break;
-		}
+		const close = closing(k);
+		if (close < 0 || (k !== signOff && goesOn(k))) continue;
+		// A host's own Last Call often runs straight into the sign-off: keep that turn.
+		end = close > 200 ? k + 1 : k;
+		break;
 	}
 	return { start, end, confidence, why };
 }
