@@ -57,6 +57,12 @@ audio {
 	max-width: 100%;
 }
 
+/* Inline show-notes images carry their width and height: keep the ratio when
+   max-width scales them down. */
+img {
+	height: auto;
+}
+
 a {
 	color: var(--text);
 }
