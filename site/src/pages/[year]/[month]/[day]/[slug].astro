@@ -6,7 +6,10 @@ import { getSeoMeta, getSiteSettings } from "emdash";
 import { PortableText } from "emdash/ui";
 import AudioPlayer from "../../../../components/AudioPlayer.astro";
 import EpisodeImage from "../../../../components/EpisodeImage.astro";
+import LinkMark from "../../../../components/marks/Link.astro";
+import SearchBox from "../../../../components/SearchBox.astro";
 import Base from "../../../../layouts/Base.astro";
+import { linkAttrs } from "../../../../utils/links";
 import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
 import {
 	episodeLastCalls,
@@ -52,6 +55,8 @@ const seo = getSeoMeta(episode, {
 
 // Listen links and the topic form aren't wired up yet.
 const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
+// External links in show notes and transcripts open in a new tab.
+const ptComponents = { mark: { link: LinkMark } };
 ---
 
 <Base
@@ -64,7 +69,7 @@ const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 >
 	<section class="band">
 		<div class="container band-inner">
-			<a href="/" class="back">← All episodes</a>
+			<a href="/episodes/" class="back">← All episodes</a>
 			<div class="eyebrow band-eyebrow">Episode{date && ` · ${date}`}</div>
 			<h1>{title}</h1>
 		</div>
@@ -82,7 +87,7 @@ const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 			{
 				data.show_notes?.length ? (
 					<article class="card notes">
-						<PortableText value={data.show_notes} />
+						<PortableText value={data.show_notes} components={ptComponents} />
 					</article>
 				) : null
 			}
@@ -95,7 +100,13 @@ const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 							{links.map((l) => (
 								<li>
 									{l.kind && <span class:list={["kind", l.kind === "Book" && "kind-book"]}>{l.kind}</span>}
-									{l.url ? <a href={l.url}>{l.label}</a> : <span>{l.label}</span>}
+									{l.url ? (
+										<a href={l.url} {...linkAttrs(l.url, Astro.url)}>
+											{l.label}
+										</a>
+									) : (
+										<span>{l.label}</span>
+									)}
 								</li>
 							))}
 						</ul>
@@ -130,7 +141,7 @@ const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 							</span>
 						</summary>
 						<div class="transcript-body">
-							<PortableText value={data.transcript} />
+							<PortableText value={data.transcript} components={ptComponents} />
 						</div>
 					</details>
 				) : null
@@ -138,6 +149,7 @@ const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 		</div>
 
 		<aside class="side" aria-label="About this episode">
+			<SearchBox variant="side" />
 			<div class="card side-card">
 				<h2 class="side-title">Listen on</h2>
 				<ul class="listen">

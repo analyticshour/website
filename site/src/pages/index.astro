@@ -1,6 +1,8 @@
 ---
 import { getEmDashCollection, getEmDashEntry, getSiteSettings } from "emdash";
+import EpisodeCard from "../components/EpisodeCard.astro";
 import EpisodeImage from "../components/EpisodeImage.astro";
+import SearchBox from "../components/SearchBox.astro";
 import Base from "../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 import {
@@ -35,18 +37,15 @@ const latestUrl = latest ? episodeUrl(latest) : null;
 
 const { siteTitle, siteTagline } = resolveStarterSiteIdentity(await getSiteSettings());
 
-// Portraits come later: names on navy placeholder tiles for now.
+// Headshots are 600×600 files in public/hosts/, named by full name in
+// lowercase without spaces (Tim Wilson → timwilson.jpg); shown no larger.
 // Shown alphabetically by last name (then first name), so a new host only
-// needs adding to the list.
+// needs adding to the list (and a photo to public/hosts/).
 const lastName = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
 const hosts = ["Michael Helbling", "Moe Kiss", "Tim Wilson", "Val Kroll", "Julie Hoyer"].sort(
 	(a, b) => lastName(a).localeCompare(lastName(b), "en") || a.localeCompare(b, "en"),
 );
-const initials = (name: string) =>
-	name
-		.split(/\s+/)
-		.map((w) => w[0])
-		.join("");
+const photo = (name: string) => `/hosts/${name.toLowerCase().replace(/\s+/g, "")}.jpg`;
 ---
 
 <Base title={siteTitle} description={siteTagline} designed>
@@ -95,11 +94,7 @@ const initials = (name: string) =>
 	}
 
 	<section class="container search-wrap" aria-label="Search episodes">
-		<form class="search" role="search" data-inert-search>
-			<label for="q">Search 300+ episodes</label>
-			<input id="q" name="q" type="search" placeholder="Topics, guests or anything said on the show" />
-			<button type="submit">Search</button>
-		</form>
+		<SearchBox />
 	</section>
 
 	{
@@ -107,27 +102,16 @@ const initials = (name: string) =>
 			<section class="container recent" aria-labelledby="recent-heading">
 				<div class="section-head">
 					<h2 id="recent-heading">Recent episodes</h2>
-					<a href="#" class="all-link">
+					<a href="/episodes/" class="all-link">
 						All episodes →
 					</a>
 				</div>
 				<ul class="cards">
-					{recent.map((ep) => {
-						const url = episodeUrl(ep);
-						const date = formatEpisodeDate(ep.publishedAt, "short");
-						const meta = [typeof ep.episode_number === "number" ? `#${ep.episode_number}` : null, date]
-							.filter(Boolean)
-							.join(" · ");
-						return (
-							<li>
-								<a class="card" href={url ?? "#"}>
-									<EpisodeImage image={ep.featured_image} ratio="3/2" />
-									{meta && <div class="card-meta">{meta}</div>}
-									<h3>{ep.title}</h3>
-								</a>
-							</li>
-						);
-					})}
+					{recent.map((ep) => (
+						<li>
+							<EpisodeCard ep={ep} />
+						</li>
+					))}
 				</ul>
 			</section>
 		)
@@ -140,9 +124,7 @@ const initials = (name: string) =>
 			{
 				hosts.map((name) => (
 					<li class="host">
-						<div class="host-tile" aria-hidden="true">
-							{initials(name)}
-						</div>
+						<img class="host-photo" src={photo(name)} alt={name} width="600" height="600" loading="lazy" decoding="async" />
 						<div class="host-name">{name}</div>
 					</li>
 				))
@@ -172,8 +154,6 @@ const initials = (name: string) =>
 			else audio.pause();
 		});
 	}
-	// Search isn't wired up yet.
-	document.querySelector("[data-inert-search]")?.addEventListener("submit", (e) => e.preventDefault());
 </script>
 
 <style>
@@ -263,44 +243,6 @@ const initials = (name: string) =>
 		margin-top: -36px;
 		position: relative;
 	}
-	.search {
-		background: var(--card);
-		border-radius: var(--radius-card);
-		box-shadow: var(--shadow-float);
-		padding: 20px;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 12px;
-		align-items: center;
-	}
-	.search label {
-		font-family: var(--heading);
-		font-weight: 600;
-		font-size: 16px;
-		flex: 0 0 auto;
-	}
-	.search input {
-		flex: 1 1 260px;
-		min-width: 0;
-		height: 48px;
-		border: 1px solid var(--line);
-		border-radius: 12px;
-		padding: 0 16px;
-		font: 16px var(--body);
-		color: var(--text);
-		background: #fff;
-	}
-	.search button {
-		height: 48px;
-		padding: 0 22px;
-		border: 0;
-		border-radius: 12px;
-		background: var(--navy);
-		color: #fff;
-		font: 600 16px var(--body);
-		cursor: pointer;
-	}
-
 	.recent {
 		padding-top: 56px;
 		padding-bottom: 24px;
@@ -333,29 +275,6 @@ const initials = (name: string) =>
 		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 		gap: 28px;
 	}
-	.card {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		text-decoration: none;
-		color: var(--text);
-	}
-	.card:hover h3 {
-		text-decoration: underline;
-		text-decoration-color: var(--aqua);
-		text-decoration-thickness: 3px;
-	}
-	.card-meta {
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--muted);
-	}
-	.card h3 {
-		margin: 0;
-		font-size: 21px;
-		line-height: 1.25;
-	}
-
 	.hosts {
 		padding-top: 56px;
 		padding-bottom: 80px;
@@ -378,19 +297,15 @@ const initials = (name: string) =>
 		flex-direction: column;
 		gap: 12px;
 	}
-	.host-tile {
+	.host-photo {
+		display: block;
 		width: 100%;
+		max-width: 600px;
+		height: auto;
 		aspect-ratio: 1 / 1;
+		object-fit: cover;
 		border-radius: var(--radius-image-lg);
 		background: var(--navy);
-		color: var(--aqua);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-family: var(--heading);
-		font-weight: 700;
-		font-size: 36px;
-		letter-spacing: 0.02em;
 	}
 	.host-name {
 		font-family: var(--heading);
