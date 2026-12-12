@@ -15,38 +15,47 @@
 
 import { blockText, type PTBlock } from "./wp-episode.ts";
 
-/** The select's choices, in the order the admin shows them. "Other" is for editors; the import never assigns it. */
+/**
+ * The select's choices, in the order the admin shows them: the closed list in
+ * docs/requirements/last-calls-and-link-types.md. "Website", "Course" and
+ * "Other" are for editors and the later classifier pass; the import doesn't
+ * assign them yet.
+ */
 export const KINDS = [
 	"Book",
+	"Movie",
 	"Article",
-	"Podcast",
 	"Video",
-	"Blog post",
-	"Newsletter",
-	"Paper",
-	"Talk",
-	"Film or TV",
-	"Conference",
+	"Podcast",
+	"Paper/Research",
+	"Tool/Software",
+	"Website",
+	"Course",
 	"Event",
-	"App or tool",
 	"Other",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
-/** First match wins, tested against the lowercased prefix text. */
+/**
+ * First match wins, tested against the lowercased prefix text. The patterns
+ * are the first list's (Dec 12), each now pointing at its kind in the closed
+ * list, so the same links get a kind as before:
+ * Film or TV → Movie, Paper → Paper/Research, App or tool → Tool/Software,
+ * Blog post and Newsletter → Article, Talk → Video, Conference → Event.
+ */
 export const KIND_RULES: [RegExp, Kind][] = [
 	[/podcast/, "Podcast"],
-	[/\bted(x)?\b|\btalk\b|presentation|slides|keynote/, "Talk"],
+	[/\bted(x)?\b|\btalk\b|presentation|slides|keynote/, "Video"],
 	[/book|novel|paperback/, "Book"],
-	[/newsletter|substack/, "Newsletter"],
-	[/paper|study|report/, "Paper"],
+	[/newsletter|substack/, "Article"],
+	[/paper|study|report/, "Paper/Research"],
 	[/article/, "Article"],
-	[/blog|\bpost\b/, "Blog post"],
-	[/movie|film|documentary|docu|tv show|netflix|hulu|series/, "Film or TV"],
+	[/blog|\bpost\b/, "Article"],
+	[/movie|film|documentary|docu|tv show|netflix|hulu|series/, "Movie"],
 	[/video|youtube/, "Video"],
-	[/conference/, "Conference"],
+	[/conference/, "Event"],
 	[/event|webinar|meetup/, "Event"],
-	[/\bapps?\b|plugin|package|platform/, "App or tool"],
+	[/\bapps?\b|plugin|package|platform/, "Tool/Software"],
 ];
 
 const PREFIX_RE = /^\s*[[(]([^\])]{1,40})[\])]\s+/;

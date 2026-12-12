@@ -33,6 +33,7 @@ export interface LastCall {
   giver_role?: "host" | "guest";
   giver_name?: string;
   description?: string;
+  timestamp?: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
@@ -47,10 +48,11 @@ export interface Link {
   status: string;
   label?: string;
   url?: string;
-  kind?: "Book" | "Article" | "Podcast" | "Video" | "Blog post" | "Newsletter" | "Paper" | "Talk" | "Film or TV" | "Conference" | "Event" | "App or tool" | "Other";
+  kind?: "Book" | "Movie" | "Article" | "Video" | "Podcast" | "Paper/Research" | "Tool/Software" | "Website" | "Course" | "Event" | "Other";
   position?: number;
   last_checked?: string;
   last_status?: string;
+  added_by?: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;

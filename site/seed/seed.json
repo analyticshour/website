@@ -181,6 +181,11 @@
 					"slug": "description",
 					"label": "Description",
 					"type": "text"
+				},
+				{
+					"slug": "timestamp",
+					"label": "Timestamp (e.g. 0:47:12)",
+					"type": "string"
 				}
 			]
 		},
@@ -219,17 +224,15 @@
 					"validation": {
 						"options": [
 							"Book",
+							"Movie",
 							"Article",
-							"Podcast",
 							"Video",
-							"Blog post",
-							"Newsletter",
-							"Paper",
-							"Talk",
-							"Film or TV",
-							"Conference",
+							"Podcast",
+							"Paper/Research",
+							"Tool/Software",
+							"Website",
+							"Course",
 							"Event",
-							"App or tool",
 							"Other"
 						]
 					}
@@ -257,6 +260,11 @@
 				{
 					"slug": "last_status",
 					"label": "Last status",
+					"type": "string"
+				},
+				{
+					"slug": "added_by",
+					"label": "Added by (\"yes, and\")",
 					"type": "string"
 				}
 			]
