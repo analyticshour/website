@@ -33,6 +33,24 @@ export const HOST_PHOTOS: Record<string, string> = {
 	"Val Kroll": "valkroll.jpg",
 };
 
+/**
+ * The survey dataset: uploaded through the page's `attachment` field, and
+ * linked by the route that redirects to whatever that field holds
+ * (site/src/pages/survey/listener-survey-2024-data.xlsx.ts).
+ */
+export const DATASET = {
+	page: "survey",
+	source: "http://analyticshour.io/wp-content/uploads/2025/01/Analytics-Power-Hour-2024-Listener-Survey-Data-anonymized-.xlsx",
+	route: "/survey/listener-survey-2024-data.xlsx",
+};
+
+/** Point links to the dataset's WordPress copy at its route. */
+export const linkDataset = (blocks: PTBlock[]): PTBlock[] =>
+	blocks.map((b) => {
+		const defs = (b.markDefs as MarkDef[] | undefined) ?? [];
+		return defs.some((d) => d.href === DATASET.source) ? { ...b, markDefs: defs.map((d) => (d.href === DATASET.source ? { ...d, href: DATASET.route } : d)) } : b;
+	});
+
 export type MappedPage = { slug: string; source: string; title: string; seoTitle: string | null; publishedAt: string; content: PTBlock[]; notes: string[] };
 
 const spans = (b: PTBlock) => (b.children as Span[] | undefined) ?? [];
@@ -184,6 +202,12 @@ export function mapPage(row: RawPage, spec: PageSpec): MappedPage {
 	for (const r of REPAIRS[spec.slug] ?? []) {
 		blocks = r.run(blocks);
 		if (r.note) notes.push(r.note);
+	}
+	if (spec.slug === DATASET.page) {
+		const linked = linkDataset(blocks);
+		if (linked.every((b, i) => b === blocks[i])) throw new Error(`${spec.slug}: no link to the dataset`);
+		blocks = linked;
+		notes.push(`dataset link goes to ${DATASET.route}`);
 	}
 	// The page shows its title as the h1, so the body's leading h1 becomes the
 	// title; the WordPress title stays as the browser-tab title when it differs.

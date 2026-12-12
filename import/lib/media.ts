@@ -110,6 +110,7 @@ export type TargetMedia = {
 	id: string;
 	filename: string;
 	mimeType: string;
+	size?: number | null;
 	storageKey: string;
 	contentHash: string | null;
 	width?: number | null;
@@ -151,7 +152,8 @@ export class TargetLibrary {
 		this.existingCount = this.byHash.size;
 	}
 
-	async ensure(src: SourceMedia): Promise<TargetMedia> {
+	/** With `fieldId`, the upload is checked against that field's allowedMimeTypes instead of EmDash's default list. */
+	async ensure(src: SourceMedia, fieldId?: string): Promise<TargetMedia> {
 		const bytes = readFileSync(src.path);
 		const hash = contentHash(bytes);
 		if (src.contentHash && src.contentHash !== hash) throw new Error(`${src.storageKey}: staged file hash ${hash} differs from the raw import's ${src.contentHash}`);
@@ -167,6 +169,7 @@ export class TargetLibrary {
 		const form = new FormData();
 		form.append("file", new Blob([bytes], { type: src.mimeType }), src.filename);
 		form.append("deduplicate", "true");
+		if (fieldId) form.append("fieldId", fieldId);
 		if (src.width && src.height) {
 			form.append("width", String(src.width));
 			form.append("height", String(src.height));

@@ -3,9 +3,10 @@
 //   node import/pages.ts --url http://localhost:4321 [--dry-run]
 //
 // Separate from transform.ts on purpose: pages are edited in the admin from
-// then on. A page that already exists is never overwritten, with two
-// exceptions: the starter template's placeholder About page is replaced, and a
-// page this import created but didn't get to publish is published.
+// then on. A page that already exists is never overwritten, with three
+// exceptions: the starter template's placeholder About page is replaced, a
+// page this import created but didn't get to publish is published, and the
+// survey page gets its dataset if its attachment field is empty.
 //
 // Reads the raw import staged by stage.ts --media. Same --url rules, dev
 // bypass, EMDASH_TOKEN and EMDASH_HEADERS as transform.ts.
@@ -16,7 +17,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { HOST_PHOTOS, mapPage, PAGES, type RawPage } from "./lib/map-page.ts";
+import { DATASET, HOST_PHOTOS, linkDataset, mapPage, PAGES, type RawPage } from "./lib/map-page.ts";
 import { contentHash, imageBlock, isUnresolved, MEDIA_FILE_PREFIX, SourceLibrary, TargetLibrary, type SourceMedia } from "./lib/media.ts";
 import { blockText, type PTBlock } from "./lib/wp-episode.ts";
 
@@ -63,13 +64,15 @@ const client = new EmDashClient({
 
 const schema = await client.request("GET", "/schema/collections/pages?includeFields=true");
 const fields = new Set((schema.item.fields as { slug: string }[]).map((f) => f.slug));
+const attachmentField = (schema.item.fields as { id: string; slug: string; type: string }[]).find((f) => f.slug === "attachment");
+if (attachmentField?.type !== "file") die("the pages collection has no attachment file field; nothing was written. Run schema/2026-12-12-add-page-attachment.sh first");
 if (!fields.has("title") || !fields.has("content")) die("the pages collection lacks title or content; nothing was written");
 if (schema.item.hasSeo !== true) die("the pages collection has SEO turned off; nothing was written");
 
 // ---------------------------------------------------------------------------
 // Which pages to write
 
-type Item = { id: string; status: string; data: { title?: string; content?: PTBlock[] }; draftRevisionId: string | null; _rev?: string };
+type Item = { id: string; status: string; data: { title?: string; content?: PTBlock[]; attachment?: unknown }; publishedAt: string | null; draftRevisionId: string | null; _rev?: string };
 async function getItem(slug: string): Promise<Item | null> {
 	const res = await client.requestRaw("GET", `/content/pages/${encodeURIComponent(slug)}`);
 	if (res.status === 404) return null;
@@ -118,12 +121,6 @@ async function withMedia(p: (typeof pages)[number]): Promise<PTBlock[]> {
 			}
 			const r = source.resolve(d.href!);
 			if (isUnresolved(r)) return die(`${p.slug}: ${r.reason}`);
-			if (r.media.mimeType !== "application/pdf") {
-				// EmDash accepts images, audio, video and PDF uploads only.
-				p.notes.push(`${r.media.filename} still links to the WordPress copy: EmDash doesn't accept this file type`);
-				next.push(d);
-				continue;
-			}
 			const t = await target.ensure(r.media);
 			next.push({ ...d, href: `${MEDIA_FILE_PREFIX}${t.storageKey}` });
 			p.notes.push(`${r.media.filename} is now in EmDash media`);
@@ -170,6 +167,33 @@ for (const p of pages) {
 	outcomes.push(action);
 	console.log(`${p.slug}: ${action}`);
 }
+
+// ---------------------------------------------------------------------------
+// The survey dataset, through the attachment field
+
+/** Never replaces an attachment, and never publishes someone's unfinished edit. */
+async function attachDataset(): Promise<string> {
+	const have = await getItem(DATASET.page);
+	if (have?.data.attachment) return "already has an attachment, left alone";
+	if (have && (have.status !== "published" || have.draftRevisionId)) return "NOT attached: the survey page has unpublished changes; publish or discard them and rerun";
+	if (!have && !dryRun) return die(`${DATASET.page}: page not found`);
+	const r = source.resolve(DATASET.source);
+	if (isUnresolved(r)) return die(`dataset: ${r.reason}`);
+	const t = await target.ensure(r.media, attachmentField!.id);
+	if (dryRun || !have) return `would attach ${r.media.filename}`;
+	// The value the admin's file field stores.
+	const attachment = { id: t.id, provider: "local", filename: t.filename, mimeType: t.mimeType, ...(t.size ? { size: t.size } : {}), meta: { storageKey: t.storageKey } };
+	const path = `/content/pages/${encodeURIComponent(have.id)}`;
+	await client.request("PUT", path, { data: { attachment, content: linkDataset(have.data.content ?? []) }, _rev: have._rev });
+	await client.request("POST", `${path}/publish`, { publishedAt: have.publishedAt });
+	const now = await getItem(DATASET.page);
+	const stored = now?.data.attachment as { meta?: { storageKey?: string } } | undefined;
+	if (now?.status !== "published" || now.draftRevisionId || stored?.meta?.storageKey !== t.storageKey || now.data.title !== have.data.title || plain(now.data.content) !== plain(have.data.content))
+		return die("the survey page is not as expected after attaching the dataset");
+	return `attached ${t.filename}`;
+}
+const dataset = await attachDataset();
+console.log(`dataset: ${dataset}`);
 console.log(`media: ${target.uploads.map((u) => `${u.filename} ${u.action}`).join(", ") || "nothing to upload"}`);
 
 if (args.report) {
@@ -181,6 +205,8 @@ if (args.report) {
 		"| Page | WordPress page | Result | Blocks | Notes |",
 		"|---|---|---|---:|---|",
 		...pages.map((p, i) => `| /${p.slug}/ | /${p.source}/ | ${outcomes[i]} | ${p.content.length} | ${p.notes.join("; ")} |`),
+		"",
+		`Survey dataset (${DATASET.route}): ${dataset}.`,
 		"",
 	];
 	writeFileSync(args.report, lines.join("\n"));
