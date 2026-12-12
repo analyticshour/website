@@ -1,6 +1,6 @@
 // One-time import of the WordPress pages into EmDash's `pages` collection.
 //
-//   node import/pages.ts --url http://localhost:4321 [--dry-run]
+//   node import/pages.ts --url http://localhost:4321 [--dry-run] [--only about]
 //
 // Separate from transform.ts on purpose: pages are edited in the admin from
 // then on. A page that already exists is never overwritten, with three
@@ -17,8 +17,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { DATASET, HOST_PHOTOS, linkDataset, mapPage, PAGES, type RawPage } from "./lib/map-page.ts";
-import { contentHash, imageBlock, isUnresolved, MEDIA_FILE_PREFIX, SourceLibrary, TargetLibrary, type SourceMedia } from "./lib/media.ts";
+import { DATASET, linkDataset, mapPage, PAGES, type RawPage } from "./lib/map-page.ts";
+import { isUnresolved, MEDIA_FILE_PREFIX, SourceLibrary, TargetLibrary } from "./lib/media.ts";
 import { blockText, type PTBlock } from "./lib/wp-episode.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,6 +28,7 @@ const { values: args } = parseArgs({
 		"media-dir": { type: "string", default: resolve(here, ".work", "media") },
 		url: { type: "string", default: "http://localhost:4321" },
 		"dry-run": { type: "boolean", default: false },
+		only: { type: "string" },
 		report: { type: "string" },
 	},
 });
@@ -46,7 +47,8 @@ if (!isLocal && !process.env.EMDASH_HEADERS) die("EMDASH_HEADERS is not set (req
 // Map every page before touching the target, so a bad one stops the run.
 const db = new DatabaseSync(args.db!, { readOnly: true });
 const get = db.prepare("SELECT slug, status, title, content, published_at FROM ec_pages WHERE slug = ? AND deleted_at IS NULL");
-const pages = PAGES.map((spec) => {
+if (args.only && !PAGES.some((p) => p.slug === args.only)) die(`--only: ${args.only} is not one of ${PAGES.map((p) => p.slug).join(", ")}`);
+const pages = PAGES.filter((p) => !args.only || p.slug === args.only).map((spec) => {
 	const row = get.get(spec.source) as RawPage | undefined;
 	if (!row || row.status !== "published") return die(`page ${spec.source} is not published in ${args.db}`);
 	return mapPage(row, spec);
@@ -88,30 +90,18 @@ const existing = new Map<string, Item | null>();
 for (const p of pages) existing.set(p.slug, await getItem(p.slug));
 
 // ---------------------------------------------------------------------------
-// Media: the new host photos, and the survey questionnaire PDF
+// Media: the survey questionnaire PDF
 
 const source = new SourceLibrary(args.db!, args["media-dir"]!);
 const target = new TargetLibrary(client, dryRun);
 await target.load();
 
-async function hostPhoto(name: string) {
-	const filename = HOST_PHOTOS[name];
-	if (!filename) return die(`no new photo for host "${name}"`);
-	const path = resolve(here, "..", "site", "public", "hosts", filename);
-	const src: SourceMedia = { storageKey: filename, filename, mimeType: "image/jpeg", width: 600, height: 600, alt: name, contentHash: contentHash(readFileSync(path)), path };
-	return target.ensure(src);
-}
-
 const UPLOADS_RE = /^https?:\/\/(?:www\.)?analyticshour\.io\/wp-content\/uploads\//i;
 async function withMedia(p: (typeof pages)[number]): Promise<PTBlock[]> {
 	const out: PTBlock[] = [];
-	for (const [i, b] of p.content.entries()) {
-		if (b._type === "image") {
-			// Only About has images: one per host, followed by the host's name.
-			const name = blockText(p.content[i + 1] ?? { _type: "none" }).trim();
-			out.push({ ...imageBlock({ _type: "image", _key: b._key, alt: name }, await hostPhoto(name)), displayWidth: 160, displayHeight: 160, alignment: "left" });
-			continue;
-		}
+	for (const b of p.content) {
+		// About's host pictures were the only images, and they're on /hosts/ now.
+		if (b._type === "image") return die(`${p.slug}: no rule for images`);
 		const defs = (b.markDefs as { _type: string; _key: string; href?: string }[] | undefined) ?? [];
 		const next = [];
 		for (const d of defs) {
@@ -127,7 +117,6 @@ async function withMedia(p: (typeof pages)[number]): Promise<PTBlock[]> {
 		}
 		out.push(defs.length ? { ...b, markDefs: next } : b);
 	}
-	if (p.slug === "about") p.notes.push("old host pictures replaced with the new photos");
 	return out;
 }
 
@@ -192,7 +181,7 @@ async function attachDataset(): Promise<string> {
 		return die("the survey page is not as expected after attaching the dataset");
 	return `attached ${t.filename}`;
 }
-const dataset = await attachDataset();
+const dataset = pages.some((p) => p.slug === DATASET.page) ? await attachDataset() : "not checked (--only)";
 console.log(`dataset: ${dataset}`);
 console.log(`media: ${target.uploads.map((u) => `${u.filename} ${u.action}`).join(", ") || "nothing to upload"}`);
 

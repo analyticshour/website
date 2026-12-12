@@ -158,6 +158,49 @@
 			]
 		},
 		{
+			"slug": "hosts",
+			"label": "Hosts",
+			"labelSingular": "Host",
+			"supports": ["drafts", "revisions"],
+			"routable": false,
+			"titleField": "name",
+			"fields": [
+				{
+					"slug": "name",
+					"label": "Name",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "sort_name",
+					"label": "Sort name (last name)",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "photo",
+					"label": "Photo",
+					"type": "image"
+				},
+				{
+					"slug": "linkedin_url",
+					"label": "LinkedIn URL",
+					"type": "url"
+				},
+				{
+					"slug": "bio",
+					"label": "Bio (plain text, one paragraph)",
+					"type": "text"
+				},
+				{
+					"slug": "active",
+					"label": "Active (shown on the site)",
+					"type": "boolean",
+					"defaultValue": true
+				}
+			]
+		},
+		{
 			"slug": "last_calls",
 			"label": "Last Calls",
 			"labelSingular": "Last Call",

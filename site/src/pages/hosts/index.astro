@@ -1,0 +1,129 @@
+---
+// The show's hosts: the active ones, by last name (sort_name).
+import HostPhoto from "../../components/HostPhoto.astro";
+import Base from "../../layouts/Base.astro";
+import { activeHosts } from "../../utils/hosts";
+
+const { hosts, cacheHint } = await activeHosts();
+if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+---
+
+<Base title="Hosts" description="Meet the hosts of the Analytics Power Hour." designed>
+	<section class="band">
+		<div class="container band-inner">
+			<div class="eyebrow band-eyebrow">The show</div>
+			<h1>Hosts</h1>
+		</div>
+	</section>
+
+	<div class="container list">
+		{
+			hosts.length === 0 ? (
+				<p>No hosts yet.</p>
+			) : (
+				<ul class="hosts">
+					{hosts.map((h, i) => (
+						<li class="host">
+							<div class="photo">
+								<HostPhoto photo={h.photo} eager={i < 2} />
+							</div>
+							<div class="text">
+								<h2>{h.name}</h2>
+								{h.bio && <p>{h.bio}</p>}
+								{h.linkedin_url && (
+									<a class="linkedin" href={h.linkedin_url} target="_blank" rel="noopener">
+										LinkedIn<span class="visually-hidden">: {h.name}</span>
+									</a>
+								)}
+							</div>
+						</li>
+					))}
+				</ul>
+			)
+		}
+	</div>
+</Base>
+
+<style>
+	.band {
+		background: var(--navy);
+		color: #fff;
+	}
+	.band-inner {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding-top: 40px;
+		padding-bottom: 48px;
+	}
+	.band-eyebrow {
+		color: var(--aqua);
+	}
+	.band h1 {
+		margin: 0;
+		font-weight: 700;
+		font-size: clamp(32px, 4.6vw, 54px);
+		line-height: 1.08;
+		letter-spacing: -0.02em;
+	}
+	.list {
+		padding-top: 48px;
+		padding-bottom: 72px;
+	}
+	.hosts {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 28px;
+	}
+	.host {
+		display: flex;
+		gap: 32px;
+		align-items: flex-start;
+		padding: 28px;
+		background: var(--card);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-card);
+	}
+	.photo {
+		flex: 0 0 220px;
+	}
+	.text {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+	.text h2 {
+		margin: 0;
+		font-size: 28px;
+		line-height: 1.2;
+		letter-spacing: -0.01em;
+	}
+	.text p {
+		margin: 12px 0 8px;
+		max-width: 720px;
+		font-size: 17px;
+		line-height: 1.7;
+	}
+	.linkedin {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		font-weight: 600;
+		text-decoration-color: var(--aqua);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 6px;
+	}
+	@media (max-width: 640px) {
+		.host {
+			flex-direction: column;
+			gap: 20px;
+			padding: 20px;
+		}
+		.photo {
+			flex: none;
+			width: 100%;
+			max-width: 260px;
+		}
+	}
+</style>

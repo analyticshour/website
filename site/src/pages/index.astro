@@ -2,8 +2,10 @@
 import { getEmDashCollection, getEmDashEntry, getSiteSettings } from "emdash";
 import EpisodeCard from "../components/EpisodeCard.astro";
 import EpisodeImage from "../components/EpisodeImage.astro";
+import HostPhoto from "../components/HostPhoto.astro";
 import SearchBox from "../components/SearchBox.astro";
 import Base from "../layouts/Base.astro";
+import { activeHosts } from "../utils/hosts";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 import {
 	episodeDescription,
@@ -37,15 +39,8 @@ const latestUrl = latest ? episodeUrl(latest) : null;
 
 const { siteTitle, siteTagline } = resolveStarterSiteIdentity(await getSiteSettings());
 
-// Headshots are 600×600 files in public/hosts/, named by full name in
-// lowercase without spaces (Tim Wilson → timwilson.jpg); shown no larger.
-// Shown alphabetically by last name (then first name), so a new host only
-// needs adding to the list (and a photo to public/hosts/).
-const lastName = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
-const hosts = ["Michael Helbling", "Moe Kiss", "Tim Wilson", "Val Kroll", "Julie Hoyer"].sort(
-	(a, b) => lastName(a).localeCompare(lastName(b), "en") || a.localeCompare(b, "en"),
-);
-const photo = (name: string) => `/hosts/${name.toLowerCase().replace(/\s+/g, "")}.jpg`;
+const { hosts, cacheHint: hostsHint } = await activeHosts();
+if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 ---
 
 <Base title={siteTitle} description={siteTagline} designed>
@@ -117,20 +112,24 @@ const photo = (name: string) => `/hosts/${name.toLowerCase().replace(/\s+/g, "")
 		)
 	}
 
-	<section class="container hosts" aria-labelledby="hosts-heading">
-		<h2 id="hosts-heading">Your hosts</h2>
-		<p class="hosts-intro">Analytics topics covered conversationally, and sometimes with explicit language.</p>
-		<ul class="host-grid">
-			{
-				hosts.map((name) => (
-					<li class="host">
-						<img class="host-photo" src={photo(name)} alt={name} width="600" height="600" loading="lazy" decoding="async" />
-						<div class="host-name">{name}</div>
-					</li>
-				))
-			}
-		</ul>
-	</section>
+	{
+		hosts.length > 0 && (
+			<section class="container hosts" aria-labelledby="hosts-heading">
+				<h2 id="hosts-heading">Your hosts</h2>
+				<p class="hosts-intro">Analytics topics covered conversationally, and sometimes with explicit language.</p>
+				<ul class="host-grid">
+					{hosts.map((h) => (
+						<li>
+							<a class="host" href="/hosts/">
+								<HostPhoto photo={h.photo} />
+								<div class="host-name">{h.name}</div>
+							</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		)
+	}
 </Base>
 
 <script>
@@ -296,16 +295,12 @@ const photo = (name: string) => `/hosts/${name.toLowerCase().replace(/\s+/g, "")
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+		text-decoration: none;
 	}
-	.host-photo {
-		display: block;
-		width: 100%;
-		max-width: 600px;
-		height: auto;
-		aspect-ratio: 1 / 1;
-		object-fit: cover;
-		border-radius: var(--radius-image-lg);
-		background: var(--navy);
+	.host:hover .host-name {
+		text-decoration: underline;
+		text-decoration-color: var(--aqua);
+		text-underline-offset: 4px;
 	}
 	.host-name {
 		font-family: var(--heading);

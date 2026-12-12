@@ -75,6 +75,8 @@ like field changes, not the admin:
   does.
 - URL fields: `{"type": "url"}` through the same endpoint (the CLI's type
   list doesn't offer it).
+- Default values: `{"defaultValue": true}` on the same endpoint. The admin's
+  form for a new entry starts with it (`schema/2026-12-12-create-hosts.sh`).
 - File fields: the same endpoint with `{"type": "file", "validation":
   {"allowedMimeTypes": [...]}}`. Uploads made through the field are checked
   against this list instead of EmDash's default one, which has no
