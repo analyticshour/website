@@ -1,0 +1,47 @@
+[
+	{
+		"slug": "michael-helbling",
+		"name": "Michael Helbling",
+		"sort_name": "Helbling",
+		"photo": "michaelhelbling.jpg",
+		"linkedin_url": "https://www.linkedin.com/in/mymotech/",
+		"bio": "The show's calm, thoughtful moderator, Michael spends a good share of every episode (and more time behind the scenes) talking Tim off of various ledges. His abiding conviction is that analytics is a people business: emotional intelligence and the ability to work with stakeholders matter as much as deep analytical skill, and the best analysts never forget there are humans on both sides of the data.",
+		"active": true
+	},
+	{
+		"slug": "julie-hoyer",
+		"name": "Julie Hoyer",
+		"sort_name": "Hoyer",
+		"photo": "juliehoyer.jpg",
+		"linkedin_url": "https://www.linkedin.com/in/julie-hoyer/",
+		"bio": "Resident mathematician Julie spends her days deep in the nuts and bolts of delivering analysis to clients. Vague language doesn't get past her unprobed: if a term is fuzzy or an assumption goes unstated, she'll ask about it. She's also the host most likely to perk up when a conversation drifts toward Bayesian statistics, and the least likely to let it drift back out.",
+		"active": true
+	},
+	{
+		"slug": "moe-kiss",
+		"name": "Moe Kiss",
+		"sort_name": "Kiss",
+		"photo": "moekiss.jpg",
+		"linkedin_url": "https://www.linkedin.com/in/moekiss/",
+		"bio": "The co-host who works in-house, Moe lives the day-to-day reality of leading large data teams in a fast-moving business. She brings whatever she's wrestling with at work to each episode and treats the recording as part research, part therapy session. The result is a steady supply of hard, practical questions about teams, data culture and getting things done that no textbook quite answers.",
+		"active": true
+	},
+	{
+		"slug": "val-kroll",
+		"name": "Val Kroll",
+		"sort_name": "Kroll",
+		"photo": "valkroll.jpg",
+		"linkedin_url": "https://www.linkedin.com/in/valeriekroll/",
+		"bio": "A connector of disparate ideas, Val has worked across nearly every corner of the field: market research, digital analytics, experimentation and optimization, and product. That range shows up on the show, where she regularly links a point about research design to a test plan to a stakeholder problem that everyone else had treated as unrelated.",
+		"active": true
+	},
+	{
+		"slug": "tim-wilson",
+		"name": "Tim Wilson",
+		"sort_name": "Wilson",
+		"photo": "timwilson.jpg",
+		"linkedin_url": "https://www.linkedin.com/in/tgwilson/",
+		"bio": "The resident grumpy old man, Tim gets worked up at the drop of a hat, and his co-hosts enjoy pushing his buttons to make it happen (even on episodes he isn't on). Rumor has it he once strung together a single concise, coherent thought, but no hard evidence has turned up to back that up.",
+		"active": true
+	}
+]

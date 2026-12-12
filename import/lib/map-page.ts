@@ -24,15 +24,6 @@ export const PAGES: PageSpec[] = [
 	...["faq", "subscribe", "propose-a-topic", "propose-a-topic-confirmation", "privacy-policy", "advice", "survey", "plus"].map((slug) => ({ source: slug, slug })),
 ];
 
-/** New headshots (site/public/hosts/) that replace the old ones on About. */
-export const HOST_PHOTOS: Record<string, string> = {
-	"Michael Helbling": "michaelhelbling.jpg",
-	"Moe Kiss": "moekiss.jpg",
-	"Tim Wilson": "timwilson.jpg",
-	"Julie Hoyer": "juliehoyer.jpg",
-	"Val Kroll": "valkroll.jpg",
-};
-
 /**
  * The survey dataset: uploaded through the page's `attachment` field, and
  * linked by the route that redirects to whatever that field holds
@@ -131,7 +122,27 @@ const embedAfter =
 	};
 const giphy = (after: string, id: string, width: number, height: number) => embedAfter(after, `https://giphy.com/embed/${id}`, "Animated GIF", width, height);
 
+/** The hosts in WordPress's "Your Hosts" section on About, each a picture, a name and a job. */
+const ABOUT_HOSTS = ["Michael Helbling", "Moe Kiss", "Tim Wilson", "Julie Hoyer", "Val Kroll"];
+
 const REPAIRS: Record<string, { note: string; run: Repair }[]> = {
+	about: [
+		{
+			note: '"Your Hosts" section replaced with a link to /hosts/',
+			// The section is the rest of the page. Anything unexpected in it stops the import.
+			run: (blocks) => {
+				const i = only(blocks, "Your Hosts", (t, b) => b.style === "h2" && t === "Your Hosts");
+				const shape = blocks.slice(i + 1).map((b) => (b._type === "image" ? "image" : b.style === "h3" ? blockText(b).trim() : b._type === "block" && b.style === "normal" ? "text" : `${b._type} ${b.style}`));
+				const expected = ABOUT_HOSTS.flatMap((name) => ["image", name, "text"]);
+				if (JSON.stringify(shape) !== JSON.stringify(expected)) throw new Error(`Your Hosts: expected ${expected.join(", ")}; found ${shape.join(", ")}`);
+				const key = `${blocks[i]._key}-link`;
+				const line = textBlock(key, "normal", "Meet the hosts");
+				spans(line)[0].marks = [`${key}-l`];
+				line.markDefs = [{ _type: "link", _key: `${key}-l`, href: "/hosts/" }];
+				return [...blocks.slice(0, i), line];
+			},
+		},
+	],
 	faq: [
 		{
 			note: 'YouTube video restored under "Rock, Flag, and"',

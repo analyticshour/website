@@ -1,0 +1,34 @@
+---
+// A host's square photo, or a navy tile when there is none. `alt` is empty by
+// default: the host's name is always next to it.
+import { Image } from "emdash/ui";
+import type { HostData } from "../utils/hosts";
+
+interface Props {
+	photo: HostData["photo"];
+	alt?: string;
+	eager?: boolean;
+}
+const { photo, alt = "", eager = false } = Astro.props;
+---
+
+<div class="host-photo">
+	{photo && (photo.id || photo.src) && <Image image={photo as never} alt={alt} loading={eager ? "eager" : "lazy"} />}
+</div>
+
+<style>
+	.host-photo {
+		aspect-ratio: 1 / 1;
+		width: 100%;
+		max-width: 600px;
+		overflow: hidden;
+		border-radius: var(--radius-image-lg);
+		background: var(--navy);
+	}
+	.host-photo :global(img) {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+</style>
