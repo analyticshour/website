@@ -4,6 +4,7 @@
 
 import { parseEpisode, blockText, audioUrl, isPhotoCredit, type PTBlock } from "./wp-episode.ts";
 import { expandHtmlBlocks } from "./html-blocks.ts";
+import { linkRecords, type LinkRecord, type LinkStats } from "./links.ts";
 
 export type RawPost = {
 	slug: string;
@@ -43,6 +44,8 @@ export type Mapped = {
 		/** Inline images kept in show_notes, still pointing at the source (transform.ts resolves them). */
 		inlineImages: number;
 		linksCount: number;
+		/** The links-list items as `links` records (lib/links.ts), in list order. */
+		links: LinkRecord[];
 		/** Yoast seo_description as found, trimmed ("" if none). */
 		seoDescriptionSource: string;
 		issues: string[];
@@ -114,7 +117,7 @@ export function episodeTime(iso: string | null): string | null {
 	throw new Error(`no 01:05 ${EPISODE_TIME.zone} on ${day}`);
 }
 
-export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: number = Date.now()): Mapped | Skip {
+export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: number = Date.now(), linkStats?: LinkStats): Mapped | Skip {
 	const body = parseBody(p.content);
 	const status = p.status as Mapped["status"];
 	if (status === "draft" && bodyTextLength(body) < MIN_DRAFT_BODY_CHARS) {
@@ -267,6 +270,7 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 			featuredImageSrc,
 			inlineImages,
 			linksCount: ep.links.filter((b) => b._type === "block" && b.listItem).length,
+			links: linkRecords(ep.links, linkStats),
 			seoDescriptionSource: seoSrc,
 			issues,
 		},
