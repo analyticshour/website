@@ -9,9 +9,13 @@
 // first; only missing or different entries are written, so a rerun changes
 // nothing.
 //
+// Media: each episode's featured image and its inline show-notes images are
+// uploaded from the files stage.ts --media copied (only images an episode
+// uses), matched on content hash so a rerun uploads nothing.
+//
 // Auth, as in the schema scripts: a localhost URL uses the dev bypass. Any
-// other URL needs EMDASH_TOKEN (scopes content:read, content:write and
-// schema:read) and EMDASH_HEADERS (newline-separated "Name: Value" pairs, e.g.
+// other URL needs EMDASH_TOKEN (scopes content:read, content:write,
+// schema:read, media:read and media:write) and EMDASH_HEADERS (newline-separated "Name: Value" pairs, e.g.
 // the Cloudflare Access service-token headers), both from the environment
 // only and never printed. Before reading or writing any episode it checks
 // that the target's episodes collection has every field the import writes and
@@ -26,6 +30,7 @@ import { dirname, resolve, basename } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/compare.ts";
+import { SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
 const COLLECTION = "episodes";
@@ -35,6 +40,7 @@ const repo = resolve(here, "..");
 const { values: args } = parseArgs({
 	options: {
 		db: { type: "string", default: resolve(here, ".work", "raw.db") },
+		"media-dir": { type: "string", default: resolve(here, ".work", "media") },
 		url: { type: "string", default: "http://localhost:4321" },
 		"dry-run": { type: "boolean", default: false },
 		report: { type: "string" },
@@ -43,6 +49,7 @@ const { values: args } = parseArgs({
 		compare: { type: "string" },
 		"compare-label": { type: "string" },
 		"compare-note": { type: "string", multiple: true, default: [] },
+		"media-note": { type: "string", multiple: true, default: [] },
 	},
 });
 const url = args.url!.replace(/\/$/, "");
@@ -102,7 +109,12 @@ function differences(want: Mapped, have: Item): string[] {
 	const out: string[] = [];
 	const keys = new Set([...Object.keys(want.data), ...Object.keys(have.data ?? {})]);
 	for (const k of keys) {
-		if (canon((want.data as Record<string, unknown>)[k] ?? null) !== canon(have.data?.[k] ?? null)) out.push(k);
+		// Images compare by the media item they point at: EmDash adds details
+		// (dimensions, placeholders) to what is stored.
+		const w = (want.data as Record<string, unknown>)[k] ?? null;
+		const h = have.data?.[k] ?? null;
+		const ident = k === "featured_image" || Array.isArray(w) || Array.isArray(h) ? mediaIdentity : (x: unknown) => x;
+		if (canon(ident(w)) !== canon(ident(h))) out.push(k);
 	}
 	if ((want.seoDescription ?? null) !== (have.seo?.description ?? null)) out.push("seo.description");
 	const now = Date.now();
@@ -152,6 +164,63 @@ async function preflight() {
 	console.log(`preflight: ${url} ${COLLECTION} has all ${needed.length} fields the import writes, and SEO`);
 }
 await preflight();
+
+// ---------------------------------------------------------------------------
+// Media: resolve each episode's images to staged files, upload what the
+// target lacks, and point featured_image and inline image blocks at it.
+
+const sourceMedia = new SourceLibrary(args.db!, args["media-dir"]!);
+const targetMedia = new TargetLibrary(client, Boolean(args["dry-run"]));
+try {
+	await targetMedia.load();
+} catch (e: any) {
+	die(`listing the target's media failed: ${e?.status ?? ""} ${e?.code ?? ""} ${e?.message ?? e} (the token needs media:read and media:write)`.replace(/\s+/g, " "));
+}
+type MediaNote = { slug: string; kind: "featured" | "inline"; ref: string; note: string };
+const mediaMissing: (Unresolved & { slug: string; kind: "featured" | "inline" })[] = [];
+const mediaNotes: MediaNote[] = [];
+const featuredFilename = new Map<string, string>();
+let inlinePlaced = 0;
+for (const m of episodes) {
+	if (m.info.featuredImageSrc) {
+		const r = sourceMedia.resolve(m.info.featuredImageSrc);
+		if (isUnresolved(r)) {
+			mediaMissing.push({ ...r, slug: m.slug, kind: "featured" });
+			m.info.issues.push(`featured image not found: ${r.reason}`);
+		} else {
+			const t = await targetMedia.ensure(r.media);
+			m.data.featured_image = imageFieldValue(t, r.media.alt);
+			featuredFilename.set(m.slug, r.media.filename);
+			if (r.note) mediaNotes.push({ slug: m.slug, kind: "featured", ref: m.info.featuredImageSrc, note: r.note });
+		}
+	}
+	if (m.info.inlineImages && m.data.show_notes) {
+		const out = [];
+		for (const b of m.data.show_notes) {
+			if (b._type !== "image") {
+				out.push(b);
+				continue;
+			}
+			const asset = (b as { asset?: { url?: string; _ref?: string } }).asset ?? {};
+			const ref = asset.url || asset._ref || "";
+			const r = sourceMedia.resolve(ref);
+			if (isUnresolved(r)) {
+				mediaMissing.push({ ...r, slug: m.slug, kind: "inline" });
+				m.info.issues.push(`inline image left out: ${r.reason}`);
+				continue;
+			}
+			out.push(imageBlock(b, await targetMedia.ensure(r.media)));
+			inlinePlaced++;
+			if (r.note) mediaNotes.push({ slug: m.slug, kind: "inline", ref, note: r.note });
+		}
+		m.data.show_notes = out;
+		if (!out.length) delete m.data.show_notes;
+	}
+}
+const uploadCount = (a: string) => targetMedia.uploads.filter((u) => u.action === a).length;
+console.log(
+	`media: ${targetMedia.existingCount} file(s) already in the target; ${uploadCount(args["dry-run"] ? "would upload" : "uploaded")} ${args["dry-run"] ? "would be uploaded" : "uploaded"}${uploadCount("deduplicated by EmDash") ? `, ${uploadCount("deduplicated by EmDash")} deduplicated by EmDash` : ""}; ${featuredFilename.size} featured, ${inlinePlaced} inline, ${mediaMissing.length} not found`,
+);
 
 async function getItem(slug: string): Promise<Item | null> {
 	const res = await client.requestRaw("GET", `/content/${COLLECTION}/${encodeURIComponent(slug)}`);
@@ -250,6 +319,9 @@ L(`| With transcript (legacy_machine) | ${count((m) => m.data.transcript_source 
 L(`| Without transcript (none) | ${count((m) => m.data.transcript_source === "none")} |`);
 L(`| With a featured image in the source | ${count((m) => Boolean(m.info.featuredImageSrc))} |`);
 L(`| Without a featured image | ${count((m) => !m.info.featuredImageSrc)} |`);
+L(`| featured_image set | ${featuredFilename.size} |`);
+L(`| Inline show-notes images placed | ${inlinePlaced} (in ${count((m) => (m.data.show_notes ?? []).some((b) => b._type === "image"))} episodes) |`);
+L(`| Images not found (left out) | ${mediaMissing.length} |`);
 L(`| Yoast description in the source | ${count((m) => Boolean(m.info.seoDescriptionSource))} |`);
 L(`| … imported as-is as the SEO description (≤${SEO_DESCRIPTION_MAX} characters) | ${count((m) => Boolean(m.seoDescription))} |`);
 L(`| … left out, SEO description empty (over ${SEO_DESCRIPTION_MAX}) | ${count((m) => m.info.seoDescriptionSource.length > SEO_DESCRIPTION_MAX)} |`);
@@ -344,20 +416,44 @@ for (const m of episodes.filter((x) => x.info.seoDescriptionSource.length > SEO_
 }
 L();
 
-L(`## Featured images (not uploaded)`);
+L(`## Media`);
 L();
-L(`Media upload is out of scope. The raw import holds each image as a file in its own media store; the original WordPress URL isn't recorded there, so this lists that store's media URL and the original filename.`);
+L(`Featured images and inline show-notes images come from the raw import's media files (staged by ${code("stage.ts --media")}). Only images an imported episode uses are uploaded. Files are matched on content hash, so a file already in the target is reused and a rerun uploads nothing.`);
 L();
-L(`| Episode | Raw-import media URL | Original filename |`);
-L(`|---|---|---|`);
-for (const m of episodes.filter((x) => x.info.featuredImageSrc)) {
-	const src = m.info.featuredImageSrc!;
-	L(`| ${code(m.slug)} | ${code(src)} | ${code(mediaByKey.get(basename(src)) ?? "?")} |`);
+L(`| | Files |`);
+L(`|---|---:|`);
+L(`| Files in the raw import's media | ${sourceMedia.size} |`);
+L(`| Distinct files the episodes use | ${targetMedia.used.size} |`);
+L(`| Already in the target before this run | ${targetMedia.existingCount} |`);
+L(`| ${args["dry-run"] ? "Would be uploaded" : "Uploaded"} in this run | ${uploadCount(args["dry-run"] ? "would upload" : "uploaded")} |`);
+if (uploadCount("deduplicated by EmDash")) L(`| Deduplicated by EmDash on upload | ${uploadCount("deduplicated by EmDash")} |`);
+L();
+for (const note of args["media-note"] ?? []) L(`- ${note}`);
+if ((args["media-note"] ?? []).length) L();
+L(`Images not found, left out:`);
+L();
+if (mediaMissing.length) {
+	L(`| Episode | Kind | Source reference | Reason |`);
+	L(`|---|---|---|---|`);
+	for (const x of mediaMissing) L(`| ${code(x.slug)} | ${x.kind} | ${code(x.ref)} | ${x.reason} |`);
+} else L(`None.`);
+L();
+if (mediaNotes.length) {
+	L(`Matched by filename (the WordPress importer left the original URL in the post):`);
+	L();
+	for (const x of mediaNotes) L(`- ${code(x.slug)} (${x.kind}): ${code(x.ref)}: ${x.note}`);
+	L();
 }
+L(`### Featured images`);
+L();
+L(`| Episode | Original filename |`);
+L(`|---|---|`);
+for (const m of episodes.filter((x) => featuredFilename.has(x.slug))) L(`| ${code(m.slug)} | ${code(featuredFilename.get(m.slug)!)} |`);
 L();
 const noImage = episodes.filter((x) => !x.info.featuredImageSrc);
-L(`Without a featured image: ${noImage.map((m) => code(m.slug)).join(", ") || "none"}.`);
+L(`Without a featured image in the source (the site shows its navy tile): ${noImage.map((m) => code(m.slug)).join(", ") || "none"}.`);
 L();
+
 
 mkdirSync(dirname(reportPath), { recursive: true });
 writeFileSync(reportPath, lines.join("\n"));
@@ -373,7 +469,8 @@ console.log(`report: ${reportPath}`);
 
 function writeComparison(olderDb: string, label: string) {
 	const before = readSource(olderDb, legacyPaths, runAt);
-	const after = { rows, results, mediaByKey };
+	// Mapped afresh: the media pass above pointed this run's images at the target.
+	const after = { rows, results: rows.map((r) => mapPost(r, legacyPaths, runAt)), mediaByKey };
 	const c = compareSources(before, after);
 	const stats = (rs: (Mapped | Skip)[], raw: RawPost[]) => {
 		const eps = rs.filter((m): m is Mapped => !isSkip(m));

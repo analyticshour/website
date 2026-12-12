@@ -13,7 +13,7 @@ export type RawPost = {
 	scheduled_at: string | null;
 	content: string | null; // Portable Text JSON
 	enclosure: string | null;
-	featured_image: string | null; // JSON {src,...} pointing at the spike's media
+	featured_image: string | null; // JSON {src,...} pointing at the raw import's media
 	seo_description: string | null;
 };
 
@@ -22,6 +22,7 @@ export type EpisodeData = {
 	legacy_path?: string;
 	episode_number?: number;
 	audio_url?: string;
+	featured_image?: Record<string, unknown>;
 	show_notes?: PTBlock[];
 	photo_credit?: string;
 	transcript?: PTBlock[];
@@ -39,6 +40,8 @@ export type Mapped = {
 	info: {
 		kind: "numbered" | "bonus" | "rebroadcast" | "other";
 		featuredImageSrc: string | null;
+		/** Inline images kept in show_notes, still pointing at the source (transform.ts resolves them). */
+		inlineImages: number;
 		linksCount: number;
 		/** Yoast seo_description as found, trimmed ("" if none). */
 		seoDescriptionSource: string;
@@ -176,12 +179,13 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 
 	// Show notes: notes before the links list, then notes after it.
 	const showNotes = [...ep.notes, ...ep.notesAfterLinks];
-	const droppedImages = showNotes.filter((b) => b._type === "image").length;
-	const notesOut = showNotes.filter((b) => b._type !== "image");
-	if (droppedImages) issues.push(`${droppedImages} inline image(s) in the show notes left out (media not migrated yet)`);
+	// Inline images stay in place; transform.ts uploads them and points them at
+	// the target's media (or drops one it can't find, and says so).
+	const notesOut = showNotes;
+	const inlineImages = showNotes.filter((b) => b._type === "image").length;
 	if (ep.other.length) issues.push(`${ep.other.length} block(s) outside the show-notes column and the transcript left out`);
 	if (ep.notesAfterLinks.length) issues.push(`${ep.notesAfterLinks.length} show-notes block(s) after the links list appended to show_notes`);
-	if (notesOut.length === 0) issues.push("no show notes found");
+	if (notesOut.every((b) => b._type === "image")) issues.push("no show notes found");
 	if (expanded.converted)
 		issues.push(`${expanded.converted} raw HTML block(s) in the source (page-builder markup the WordPress importer didn't convert): converted with its htmlToPortableText before parsing`);
 
@@ -227,7 +231,7 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 	// Imported as-is when short enough; never truncated.
 	const seoDescription = seoSrc && seoSrc.length <= SEO_DESCRIPTION_MAX ? seoSrc : null;
 
-	// Featured image: reported only (media upload is out of scope).
+	// Featured image: the source reference; transform.ts uploads it and sets featured_image.
 	let featuredImageSrc: string | null = null;
 	if (p.featured_image) {
 		try {
@@ -261,6 +265,7 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 		info: {
 			kind,
 			featuredImageSrc,
+			inlineImages,
 			linksCount: ep.links.filter((b) => b._type === "block" && b.listItem).length,
 			seoDescriptionSource: seoSrc,
 			issues,
