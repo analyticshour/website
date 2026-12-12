@@ -1,62 +1,401 @@
 ---
-import { getEmDashCollection, getSiteSettings } from "emdash";
+import { getEmDashCollection, getEmDashEntry, getSiteSettings } from "emdash";
+import EpisodeImage from "../components/EpisodeImage.astro";
 import Base from "../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
-import { episodeTitle, episodeUrl, type EpisodeData } from "../utils/episodes";
+import {
+	episodeDescription,
+	episodeUrl,
+	formatEpisodeDate,
+	type EpisodeData,
+} from "../utils/episodes";
 
 const { entries, cacheHint } = await getEmDashCollection("episodes", {
 	orderBy: { published_at: "desc" },
-	limit: 20,
+	limit: 7,
 });
-const episodes = entries.map((e) => e.data as unknown as EpisodeData);
-const { siteTitle, siteTagline } = resolveStarterSiteIdentity(
-	await getSiteSettings(),
-);
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+const episodes = entries.map((e) => e.data as unknown as EpisodeData);
+
+// Collection queries don't hydrate SEO: load the latest episode itself for
+// its SEO description.
+let latest = episodes[0];
+if (entries[0]) {
+	const full = await getEmDashEntry("episodes", entries[0].id);
+	if (full.error) throw full.error;
+	if (full.entry) {
+		latest = full.entry.data as unknown as EpisodeData;
+		if (Astro.cache?.enabled && full.cacheHint) Astro.cache.set(full.cacheHint as never);
+	}
+}
+const recent = episodes.slice(1, 7);
+const latestDate = formatEpisodeDate(latest?.publishedAt);
+const latestDesc = latest ? episodeDescription(latest) : null;
+const latestUrl = latest ? episodeUrl(latest) : null;
+
+const { siteTitle, siteTagline } = resolveStarterSiteIdentity(await getSiteSettings());
+
+// Portraits come later: names on navy placeholder tiles for now.
+const hosts = ["Michael Helbling", "Moe Kiss", "Tim Wilson", "Val Kroll", "Julie Hoyer"];
+const initials = (name: string) =>
+	name
+		.split(/\s+/)
+		.map((w) => w[0])
+		.join("");
 ---
 
-<Base title={siteTitle} description={siteTagline}>
-	<h1>Recent Episodes</h1>
-
+<Base title={siteTitle} description={siteTagline} designed>
 	{
-		episodes.length === 0 ? (
-			<p>No episodes yet.</p>
-		) : (
-			<ul class="episodes">
-				{episodes.map((ep) => {
-					const url = episodeUrl(ep);
-					return (
-						<li>
-							<h2>{url ? <a href={url}>{episodeTitle(ep)}</a> : episodeTitle(ep)}</h2>
-							{ep.publishedAt && (
-								<time datetime={ep.publishedAt.toISOString()}>
-									{ep.publishedAt.toLocaleDateString("en-US", {
-										year: "numeric",
-										month: "long",
-										day: "numeric",
-										timeZone: "UTC",
-									})}
-								</time>
+		latest && (
+			<section class="hero">
+				<div class="container hero-inner">
+					<div class="hero-text">
+						<div class="eyebrow hero-eyebrow">Latest episode{latestDate && ` · ${latestDate}`}</div>
+						<h1>
+							{typeof latest.episode_number === "number" ? (
+								<>
+									<span class="num">#{latest.episode_number}:</span> {latest.title}
+								</>
+							) : (
+								latest.title
 							)}
-						</li>
-					);
-				})}
-			</ul>
+						</h1>
+						{latestDesc && <p class="hero-desc">{latestDesc}</p>}
+						<div class="hero-actions">
+							{latest.audio_url && (
+								<button type="button" class="play" data-src={latest.audio_url} aria-pressed="false">
+									<svg class="i-play" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+										<path d="M4 2.5v11l9-5.5z" fill="currentColor" />
+									</svg>
+									<svg class="i-pause" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+										<rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
+										<rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
+									</svg>
+									<span class="play-label">Play episode</span>
+								</button>
+							)}
+							{latestUrl && (
+								<a class="notes-link" href={latestUrl}>
+									Show notes &amp; transcript
+								</a>
+							)}
+						</div>
+					</div>
+					<div class="hero-image">
+						<EpisodeImage image={latest.featured_image} ratio="3/2" tone="panel" radius="lg" eager />
+					</div>
+				</div>
+			</section>
 		)
 	}
+
+	<section class="container search-wrap" aria-label="Search episodes">
+		<form class="search" role="search" data-inert-search>
+			<label for="q">Search 300+ episodes</label>
+			<input id="q" name="q" type="search" placeholder="Topics, guests or anything said on the show" />
+			<button type="submit">Search</button>
+		</form>
+	</section>
+
+	{
+		recent.length > 0 && (
+			<section class="container recent" aria-labelledby="recent-heading">
+				<div class="section-head">
+					<h2 id="recent-heading">Recent episodes</h2>
+					<a href="#" class="all-link">
+						All episodes →
+					</a>
+				</div>
+				<ul class="cards">
+					{recent.map((ep) => {
+						const url = episodeUrl(ep);
+						const date = formatEpisodeDate(ep.publishedAt, "short");
+						const meta = [typeof ep.episode_number === "number" ? `#${ep.episode_number}` : null, date]
+							.filter(Boolean)
+							.join(" · ");
+						return (
+							<li>
+								<a class="card" href={url ?? "#"}>
+									<EpisodeImage image={ep.featured_image} ratio="3/2" />
+									{meta && <div class="card-meta">{meta}</div>}
+									<h3>{ep.title}</h3>
+								</a>
+							</li>
+						);
+					})}
+				</ul>
+			</section>
+		)
+	}
+
+	<section class="container hosts" aria-labelledby="hosts-heading">
+		<h2 id="hosts-heading">Your hosts</h2>
+		<p class="hosts-intro">Analytics topics covered conversationally, and sometimes with explicit language.</p>
+		<ul class="host-grid">
+			{
+				hosts.map((name) => (
+					<li class="host">
+						<div class="host-tile" aria-hidden="true">
+							{initials(name)}
+						</div>
+						<div class="host-name">{name}</div>
+					</li>
+				))
+			}
+		</ul>
+	</section>
 </Base>
 
+<script>
+	// Play/pause the latest episode in place.
+	const button = document.querySelector<HTMLButtonElement>(".hero .play");
+	if (button?.dataset.src) {
+		let audio: HTMLAudioElement | null = null;
+		const label = button.querySelector(".play-label");
+		const sync = (playing: boolean) => {
+			button.setAttribute("aria-pressed", String(playing));
+			if (label) label.textContent = playing ? "Pause episode" : "Play episode";
+		};
+		button.addEventListener("click", () => {
+			if (!audio) {
+				audio = new Audio(button.dataset.src);
+				audio.addEventListener("play", () => sync(true));
+				audio.addEventListener("pause", () => sync(false));
+				audio.addEventListener("ended", () => sync(false));
+			}
+			if (audio.paused) void audio.play();
+			else audio.pause();
+		});
+	}
+	// Search isn't wired up yet.
+	document.querySelector("[data-inert-search]")?.addEventListener("submit", (e) => e.preventDefault());
+</script>
+
 <style>
-	.episodes {
+	.hero {
+		background: var(--navy);
+		color: #fff;
+	}
+	.hero-inner {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 48px;
+		align-items: center;
+		padding-top: 48px;
+		padding-bottom: 84px;
+	}
+	.hero-text {
+		flex: 1 1 420px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+	.hero-eyebrow {
+		color: var(--aqua);
+	}
+	.hero h1 {
+		margin: 0;
+		font-weight: 700;
+		font-size: clamp(34px, 5vw, 56px);
+		line-height: 1.05;
+		letter-spacing: -0.02em;
+	}
+	.hero .num {
+		color: var(--aqua);
+	}
+	.hero-desc {
+		margin: 0;
+		font-size: 18px;
+		line-height: 1.6;
+		color: var(--on-navy);
+		max-width: 560px;
+	}
+	.hero-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: center;
+	}
+	.play {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 48px;
+		background: var(--aqua);
+		color: var(--navy);
+		border: 0;
+		border-radius: var(--radius-pill);
+		padding: 14px 24px;
+		font: 600 16px var(--body);
+		cursor: pointer;
+	}
+	.play .i-pause,
+	.play[aria-pressed="true"] .i-play {
+		display: none;
+	}
+	.play[aria-pressed="true"] .i-pause {
+		display: block;
+	}
+	.notes-link {
+		color: #fff;
+		font-weight: 600;
+		padding: 14px 8px;
+		text-decoration: underline;
+		text-decoration-color: var(--aqua);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 6px;
+	}
+	.notes-link:hover {
+		color: var(--aqua);
+	}
+	.hero-image {
+		flex: 1 1 420px;
+		min-width: 0;
+	}
+
+	.search-wrap {
+		margin-top: -36px;
+		position: relative;
+	}
+	.search {
+		background: var(--card);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-float);
+		padding: 20px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: center;
+	}
+	.search label {
+		font-family: var(--heading);
+		font-weight: 600;
+		font-size: 16px;
+		flex: 0 0 auto;
+	}
+	.search input {
+		flex: 1 1 260px;
+		min-width: 0;
+		height: 48px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		padding: 0 16px;
+		font: 16px var(--body);
+		color: var(--text);
+		background: #fff;
+	}
+	.search button {
+		height: 48px;
+		padding: 0 22px;
+		border: 0;
+		border-radius: 12px;
+		background: var(--navy);
+		color: #fff;
+		font: 600 16px var(--body);
+		cursor: pointer;
+	}
+
+	.recent {
+		padding-top: 56px;
+		padding-bottom: 24px;
+	}
+	.section-head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
+		margin-bottom: 28px;
+	}
+	.section-head h2,
+	.hosts h2 {
+		margin: 0;
+		font-size: 32px;
+		letter-spacing: -0.01em;
+	}
+	.all-link {
+		font-weight: 600;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+	.cards {
 		list-style: none;
+		margin: 0;
 		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+		gap: 28px;
 	}
-	.episodes h2 {
-		font-size: 1.125rem;
-		margin-bottom: 0.25rem;
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		text-decoration: none;
+		color: var(--text);
 	}
-	.episodes time {
-		color: #666;
-		font-size: 0.875rem;
+	.card:hover h3 {
+		text-decoration: underline;
+		text-decoration-color: var(--aqua);
+		text-decoration-thickness: 3px;
+	}
+	.card-meta {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	.card h3 {
+		margin: 0;
+		font-size: 21px;
+		line-height: 1.25;
+	}
+
+	.hosts {
+		padding-top: 56px;
+		padding-bottom: 80px;
+	}
+	.hosts-intro {
+		margin: 8px 0 28px;
+		font-size: 17px;
+		color: var(--muted);
+	}
+	.host-grid {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+		gap: 24px;
+	}
+	.host {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.host-tile {
+		width: 100%;
+		aspect-ratio: 1 / 1;
+		border-radius: var(--radius-image-lg);
+		background: var(--navy);
+		color: var(--aqua);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-family: var(--heading);
+		font-weight: 700;
+		font-size: 36px;
+		letter-spacing: 0.02em;
+	}
+	.host-name {
+		font-family: var(--heading);
+		font-weight: 600;
+		font-size: 18px;
+	}
+	@media (max-width: 480px) {
+		.host-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 16px;
+		}
 	}
 </style>

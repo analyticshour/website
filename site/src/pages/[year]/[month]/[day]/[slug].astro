@@ -4,12 +4,15 @@
 // date. Every other dated path is a 404.
 import { getSeoMeta, getSiteSettings } from "emdash";
 import { PortableText } from "emdash/ui";
+import AudioPlayer from "../../../../components/AudioPlayer.astro";
+import EpisodeImage from "../../../../components/EpisodeImage.astro";
 import Base from "../../../../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
 import {
 	episodeTitle,
 	episodeUrl,
 	findEpisodeByPath,
+	formatEpisodeDate,
 	showNotesSnippet,
 	type EpisodeData,
 } from "../../../../utils/episodes";
@@ -23,6 +26,7 @@ if (Astro.cache?.enabled && cacheHint) Astro.cache.set(cacheHint as never);
 const data = episode.data as unknown as EpisodeData & Record<string, any>;
 const title = episodeTitle(data);
 const path = episodeUrl(data) ?? Astro.url.pathname;
+const date = formatEpisodeDate(data.publishedAt);
 const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
 
 // Description: the SEO description if set, else the start of the show notes.
@@ -34,6 +38,9 @@ const seo = getSeoMeta(episode, {
 	defaultTitle: title,
 	defaultDescription: showNotesSnippet(data) ?? title,
 });
+
+// Listen links and the topic form aren't wired up yet.
+const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
 ---
 
 <Base
@@ -42,60 +49,274 @@ const seo = getSeoMeta(episode, {
 	description={seo.description}
 	canonical={seo.canonical}
 	content={{ collection: "episodes", id: data.id, slug: data.slug }}
+	designed
 >
-	<article class="episode">
-		<h1>{title}</h1>
+	<section class="band">
+		<div class="container band-inner">
+			<a href="/" class="back">← All episodes</a>
+			<div class="eyebrow band-eyebrow">Episode{date && ` · ${date}`}</div>
+			<h1>{title}</h1>
+		</div>
+	</section>
 
-		{
-			data.publishedAt && (
-				<time datetime={data.publishedAt.toISOString()}>
-					{data.publishedAt.toLocaleDateString("en-US", {
-						year: "numeric",
-						month: "long",
-						day: "numeric",
-						timeZone: "UTC",
-					})}
-				</time>
-			)
-		}
+	<div class="container layout">
+		<div class="primary">
+			<figure class="figure">
+				<EpisodeImage image={data.featured_image} ratio="16/9" tone="panel" radius="lg" shadow eager />
+				{data.photo_credit && <figcaption class="photo-credit">{data.photo_credit}</figcaption>}
+			</figure>
 
-		{data.audio_url && <audio controls preload="none" src={data.audio_url} />}
+			{data.audio_url && <AudioPlayer src={data.audio_url} title={title} />}
 
-		{data.show_notes && <PortableText value={data.show_notes} />}
+			{
+				data.show_notes?.length ? (
+					<article class="card notes">
+						<PortableText value={data.show_notes} />
+					</article>
+				) : null
+			}
 
-		{data.photo_credit && <p class="photo-credit">Photo credit: {data.photo_credit}</p>}
+			{
+				data.transcript?.length ? (
+					<details class="card transcript">
+						<summary>
+							<span>Episode Transcript</span>
+							<span class="summary-hint" aria-hidden="true">
+								<span class="when-closed">Show ▾</span>
+								<span class="when-open">Hide ▴</span>
+							</span>
+						</summary>
+						<div class="transcript-body">
+							<PortableText value={data.transcript} />
+						</div>
+					</details>
+				) : null
+			}
+		</div>
 
-		{
-			data.transcript?.length ? (
-				<details class="transcript">
-					<summary>Episode Transcript</summary>
-					<PortableText value={data.transcript} />
-				</details>
-			) : (
-				<p class="transcript-missing">No transcript available.</p>
-			)
-		}
-	</article>
+		<aside class="side" aria-label="About this episode">
+			<div class="card side-card">
+				<h2 class="side-title">Listen on</h2>
+				<ul class="listen">
+					{listen.map((label) => (
+						<li>
+							<a href="#">{label}</a>
+						</li>
+					))}
+				</ul>
+			</div>
+			<div class="side-card topic">
+				<h2 class="side-title">Got a topic for the show?</h2>
+				<p>Tell us what you'd like to hear the hosts dig into.</p>
+				<a href="#" class="topic-link">Propose a topic</a>
+			</div>
+		</aside>
+	</div>
 </Base>
 
 <style>
-	.episode audio {
-		display: block;
-		width: 100%;
-		margin: 1rem 0;
+	.band {
+		background: var(--navy);
+		color: #fff;
 	}
-	.episode time {
-		color: #666;
+	.band-inner {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding-top: 32px;
+		padding-bottom: 140px;
+	}
+	.back {
+		align-self: flex-start;
+		color: var(--on-navy-muted);
+		font-size: 14px;
+		font-weight: 500;
+		text-decoration: none;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		margin: -12px 0 -12px;
+	}
+	.back:hover {
+		color: var(--aqua);
+	}
+	.band-eyebrow {
+		color: var(--aqua);
+	}
+	.band h1 {
+		margin: 0;
+		font-weight: 700;
+		font-size: clamp(32px, 4.6vw, 54px);
+		line-height: 1.08;
+		letter-spacing: -0.02em;
+		max-width: 900px;
+	}
+
+	.layout {
+		margin-top: -110px;
+		padding-bottom: 72px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 40px;
+		align-items: flex-start;
+	}
+	.primary {
+		flex: 999 1 560px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 28px;
+	}
+	.side {
+		flex: 1 1 280px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+	.figure {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 	}
 	.photo-credit {
-		font-size: 0.875rem;
-		color: #666;
+		font-size: 13px;
+		color: var(--muted);
 	}
+	.card {
+		background: var(--card);
+		border-radius: var(--radius-card);
+	}
+
+	.notes {
+		padding: 32px;
+		font-size: 18px;
+		line-height: 1.7;
+	}
+	.notes :global(> :first-child) {
+		margin-top: 0;
+	}
+	.notes :global(> :last-child) {
+		margin-bottom: 0;
+	}
+	.notes :global(p) {
+		margin: 0 0 16px;
+	}
+	.notes :global(a),
+	.transcript :global(a) {
+		text-decoration-color: var(--text-hover);
+		text-underline-offset: 3px;
+	}
+	.notes :global(ul),
+	.notes :global(ol) {
+		padding-left: 1.3em;
+	}
+
 	.transcript {
-		margin-top: 2rem;
+		padding: 24px 32px;
 	}
 	.transcript summary {
-		cursor: pointer;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		min-height: 44px;
+		font-family: var(--heading);
 		font-weight: 600;
+		font-size: 22px;
+		cursor: pointer;
+		list-style: none;
+	}
+	.transcript summary::-webkit-details-marker {
+		display: none;
+	}
+	.summary-hint {
+		font: 500 14px var(--body);
+		color: var(--muted);
+		flex: 0 0 auto;
+	}
+	.transcript .when-open,
+	.transcript[open] .when-closed {
+		display: none;
+	}
+	.transcript[open] .when-open {
+		display: inline;
+	}
+	.transcript-body {
+		margin-top: 16px;
+		font-size: 16px;
+		line-height: 1.6;
+	}
+	.transcript-body :global(p) {
+		margin: 0 0 12px;
+	}
+
+	.side-card {
+		border-radius: var(--radius-card);
+		padding: 24px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.side-title {
+		margin: 0;
+		font-size: 18px;
+		font-weight: 600;
+	}
+	.listen {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.listen a {
+		font-weight: 500;
+		min-height: 40px;
+		display: flex;
+		align-items: center;
+	}
+	.topic {
+		background: var(--aqua-panel);
+	}
+	.topic p {
+		margin: 0;
+		font-size: 15px;
+		line-height: 1.5;
+	}
+	.topic-link {
+		align-self: flex-start;
+		background: var(--navy);
+		color: #fff;
+		text-decoration: none;
+		padding: 12px 18px;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		border-radius: var(--radius-pill);
+		font-weight: 600;
+		font-size: 15px;
+	}
+	.topic-link:hover {
+		color: var(--aqua);
+	}
+
+	@media (max-width: 600px) {
+		.band-inner {
+			padding-bottom: 96px;
+		}
+		.layout {
+			margin-top: -72px;
+			gap: 28px;
+		}
+		.notes,
+		.transcript {
+			padding: 22px 20px;
+		}
+		.notes {
+			font-size: 17px;
+		}
+		.transcript summary {
+			font-size: 20px;
+		}
 	}
 </style>

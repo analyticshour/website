@@ -1,7 +1,7 @@
 import cloudflare from "@astrojs/cloudflare";
 import react from "@astrojs/react";
 import { d1, r2 } from "@emdash-cms/cloudflare";
-import { defineConfig } from "astro/config";
+import { defineConfig, fontProviders } from "astro/config";
 import emdash from "emdash/astro";
 
 export default defineConfig({
@@ -19,4 +19,25 @@ export default defineConfig({
 		}),
 	],
 	devToolbar: { enabled: false },
+	// Downloaded at build time and served from the site (no Google Fonts requests).
+	fonts: [
+		{
+			provider: fontProviders.google(),
+			name: "Space Grotesk",
+			cssVariable: "--font-heading",
+			weights: [500, 600, 700],
+			styles: ["normal"],
+			subsets: ["latin"],
+			fallbacks: ["system-ui", "sans-serif"],
+		},
+		{
+			provider: fontProviders.google(),
+			name: "Inter",
+			cssVariable: "--font-body",
+			weights: [400, 500, 600],
+			styles: ["normal", "italic"],
+			subsets: ["latin"],
+			fallbacks: ["system-ui", "sans-serif"],
+		},
+	],
 });

@@ -1,0 +1,73 @@
+---
+// An episode's featured image, cropped to `ratio` with object-fit, or a navy
+// tile when there is none (featured images aren't migrated yet). No filters.
+import { Image } from "emdash/ui";
+import type { EpisodeData } from "../utils/episodes";
+
+interface Props {
+	image: EpisodeData["featured_image"];
+	ratio: "16/9" | "3/2";
+	/** "panel" for a tile on navy (deep panel color), "navy" on light backgrounds. */
+	tone?: "navy" | "panel";
+	radius?: "md" | "lg";
+	shadow?: boolean;
+	eager?: boolean;
+	class?: string;
+}
+
+const { image, ratio, tone = "navy", radius = "md", shadow = false, eager = false, class: cls } = Astro.props;
+const has = !!(image && (image.id || image.src));
+---
+
+<div
+	class:list={["episode-image", `tone-${tone}`, `radius-${radius}`, { shadow }, cls]}
+	style={`aspect-ratio: ${ratio.replace("/", " / ")}`}
+>
+	{
+		has ? (
+			<Image image={image as never} alt={image?.alt ?? ""} loading={eager ? "eager" : "lazy"} class="fill" />
+		) : (
+			<img src="/brand/aph-logo-reverse.svg" alt="" class="mark" loading={eager ? "eager" : "lazy"} />
+		)
+	}
+</div>
+
+<style>
+	.episode-image {
+		position: relative;
+		width: 100%;
+		overflow: hidden;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.tone-navy {
+		background: var(--navy);
+	}
+	.tone-panel {
+		background: var(--navy-panel);
+	}
+	.radius-md {
+		border-radius: var(--radius-image);
+	}
+	.radius-lg {
+		border-radius: var(--radius-image-lg);
+	}
+	.shadow {
+		box-shadow: var(--shadow-image);
+	}
+	.episode-image :global(.fill),
+	.episode-image :global(img.fill) {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.mark {
+		width: 38%;
+		max-width: 220px;
+		height: auto;
+		opacity: 0.35;
+	}
+</style>
