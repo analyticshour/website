@@ -2,6 +2,8 @@
 // Episode audio player card: play/pause, seek, speed, download. Duration
 // isn't stored yet, so only the elapsed time shows. Without JavaScript the
 // browser's own player is shown instead.
+import { linkAttrs } from "../utils/links";
+
 interface Props {
 	src: string;
 	title: string;
@@ -26,7 +28,7 @@ const { src, title } = Astro.props;
 	</div>
 	<div class="extras">
 		<button type="button" class="speed" aria-label="Playback speed: 1×">1×</button>
-		<a class="download" href={src} download>Download</a>
+		<a class="download" href={src} download {...linkAttrs(src, Astro.url)}>Download</a>
 	</div>
 	<noscript>
 		<audio controls preload="none" src={src}></audio>

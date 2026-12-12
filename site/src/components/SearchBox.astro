@@ -1,0 +1,79 @@
+---
+// Episode search box. Not wired up yet (#15: EmDash built-in search at
+// launch), so submitting does nothing. "panel" is the home page's wide card;
+// "side" is the narrower card in the episode page's sidebar.
+interface Props {
+	variant?: "panel" | "side";
+	id?: string;
+}
+const { variant = "panel", id = "q" } = Astro.props;
+---
+
+<form class:list={["search", variant]} role="search" data-inert-search>
+	<label for={id}>Search 300+ episodes</label>
+	<input id={id} name="q" type="search" placeholder="Topics, guests or anything said on the show" />
+	<button type="submit">Search</button>
+</form>
+
+<script>
+	for (const form of document.querySelectorAll("[data-inert-search]")) {
+		form.addEventListener("submit", (e) => e.preventDefault());
+	}
+</script>
+
+<style>
+	.search {
+		background: var(--card);
+		border-radius: var(--radius-card);
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: center;
+	}
+	.panel {
+		box-shadow: var(--shadow-float);
+		padding: 20px;
+	}
+	.side {
+		padding: 24px;
+	}
+	label {
+		font-family: var(--heading);
+		font-weight: 600;
+		font-size: 16px;
+		flex: 0 0 auto;
+	}
+	.side label {
+		flex-basis: 100%;
+		font-size: 18px;
+	}
+	input {
+		flex: 1 1 260px;
+		min-width: 0;
+		height: 48px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		padding: 0 16px;
+		font: 16px var(--body);
+		color: var(--text);
+		background: #fff;
+	}
+	.side input {
+		flex-basis: 160px;
+		height: 44px;
+	}
+	button {
+		height: 48px;
+		padding: 0 22px;
+		border: 0;
+		border-radius: 12px;
+		background: var(--navy);
+		color: #fff;
+		font: 600 16px var(--body);
+		cursor: pointer;
+	}
+	.side button {
+		height: 44px;
+		padding: 0 18px;
+	}
+</style>

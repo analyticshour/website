@@ -1,0 +1,19 @@
+---
+// Portable Text link mark: external links open in a new tab, links within
+// the site in the same tab (src/utils/links.ts), whatever the stored mark's
+// `blank` flag says. Only http(s), mailto:, tel:, relative and #anchor hrefs
+// are rendered as links.
+import { linkAttrs } from "../../utils/links";
+
+interface Props {
+	node: { markDef: { href?: string; title?: unknown } };
+}
+
+const { node } = Astro.props;
+const raw = typeof node?.markDef?.href === "string" ? node.markDef.href.trim() : "";
+const safe = /^(https?:|mailto:|tel:|\/|#|\.{0,2}\/|[^:]*$)/i.test(raw) ? raw : "#";
+const rawTitle = node?.markDef?.title;
+const title = typeof rawTitle === "string" && rawTitle.trim() ? rawTitle : undefined;
+---
+
+<a href={safe} title={title} {...linkAttrs(safe, Astro.url)}><slot /></a>

@@ -1,0 +1,47 @@
+---
+// An episode card: image, "#N · date", title. Used by the home page's recent
+// episodes and the All episodes page.
+import EpisodeImage from "./EpisodeImage.astro";
+import { episodeUrl, formatEpisodeDate, type EpisodeData } from "../utils/episodes";
+
+interface Props {
+	ep: EpisodeData;
+}
+const { ep } = Astro.props;
+const url = episodeUrl(ep);
+const date = formatEpisodeDate(ep.publishedAt, "short");
+const meta = [typeof ep.episode_number === "number" ? `#${ep.episode_number}` : null, date]
+	.filter(Boolean)
+	.join(" · ");
+---
+
+<a class="card" href={url ?? "#"}>
+	<EpisodeImage image={ep.featured_image} ratio="3/2" />
+	{meta && <div class="card-meta">{meta}</div>}
+	<h3>{ep.title}</h3>
+</a>
+
+<style>
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		text-decoration: none;
+		color: var(--text);
+	}
+	.card:hover h3 {
+		text-decoration: underline;
+		text-decoration-color: var(--aqua);
+		text-decoration-thickness: 3px;
+	}
+	.card-meta {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	h3 {
+		margin: 0;
+		font-size: 21px;
+		line-height: 1.25;
+	}
+</style>

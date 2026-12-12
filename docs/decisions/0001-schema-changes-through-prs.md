@@ -67,6 +67,12 @@ like field changes, not the admin:
 - Select choices: the same fields endpoint with `{"type": "select",
   "validation": {"options": [...]}}` (or `multiSelect`). The CLI can create a
   select but can't set its choices.
+- Changing a select's choices when entries hold values that are leaving:
+  widen the choices to old + new, rewrite the stored values through the
+  content API, check none is left, then narrow to the new list. The content
+  writes need a second token with `content:read` and `content:write`
+  (`EMDASH_CONTENT_TOKEN`), as `schema/2026-12-12-link-kinds-timestamp-added-by.sh`
+  does.
 - URL fields: `{"type": "url"}` through the same endpoint (the CLI's type
   list doesn't offer it).
 - A collection without public routes (`"routable": false`) and its admin

@@ -1,0 +1,115 @@
+---
+// All episodes, newest first, 24 to a page. Pages follow EmDash's cursor:
+// ?cursor=… for older pages; "Newer" goes back through the cursors seen so
+// far (?prev=…), and "Newest" to the first page.
+import { getEmDashCollection } from "emdash";
+import EpisodeCard from "../../components/EpisodeCard.astro";
+import Base from "../../layouts/Base.astro";
+import type { EpisodeData } from "../../utils/episodes";
+
+const PER_PAGE = 24;
+const cursor = Astro.url.searchParams.get("cursor") || undefined;
+const trail = (Astro.url.searchParams.get("prev") || "").split(",").filter(Boolean);
+const { entries, cacheHint, nextCursor } = await getEmDashCollection("episodes", {
+	orderBy: { published_at: "desc" },
+	limit: PER_PAGE,
+	cursor,
+});
+if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+const episodes = entries.map((e) => e.data as unknown as EpisodeData);
+const page = trail.length + (cursor ? 2 : 1);
+
+const href = (c: string | undefined, prev: string[]) => {
+	const q = new URLSearchParams();
+	if (c) q.set("cursor", c);
+	if (prev.length) q.set("prev", prev.join(","));
+	const s = q.toString();
+	return s ? `/episodes/?${s}` : "/episodes/";
+};
+const older = nextCursor ? href(nextCursor, cursor ? [...trail, cursor] : trail) : null;
+const newer = cursor ? href(trail.at(-1), trail.slice(0, -1)) : null;
+---
+
+<Base title={page > 1 ? `All episodes (page ${page})` : "All episodes"} designed>
+	<section class="band">
+		<div class="container band-inner">
+			<div class="eyebrow band-eyebrow">The archive{page > 1 && ` · page ${page}`}</div>
+			<h1>All episodes</h1>
+		</div>
+	</section>
+
+	<div class="container list">
+		{
+			episodes.length === 0 ? (
+				<p>No episodes yet.</p>
+			) : (
+				<ul class="cards">
+					{episodes.map((ep) => (
+						<li>
+							<EpisodeCard ep={ep} />
+						</li>
+					))}
+				</ul>
+			)
+		}
+
+		{
+			(newer || older) && (
+				<nav class="pager" aria-label="Pages">
+					{newer ? <a href={newer}>← Newer</a> : <span />}
+					{cursor && trail.length > 0 && <a href="/episodes/">Newest</a>}
+					{older ? <a href={older}>Older →</a> : <span />}
+				</nav>
+			)
+		}
+	</div>
+</Base>
+
+<style>
+	.band {
+		background: var(--navy);
+		color: #fff;
+	}
+	.band-inner {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding-top: 40px;
+		padding-bottom: 48px;
+	}
+	.band-eyebrow {
+		color: var(--aqua);
+	}
+	.band h1 {
+		margin: 0;
+		font-weight: 700;
+		font-size: clamp(32px, 4.6vw, 54px);
+		line-height: 1.08;
+		letter-spacing: -0.02em;
+	}
+	.list {
+		padding-top: 48px;
+		padding-bottom: 72px;
+	}
+	.cards {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+		gap: 28px;
+	}
+	.pager {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 16px;
+		margin-top: 48px;
+		font-weight: 600;
+	}
+	.pager a {
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+</style>
