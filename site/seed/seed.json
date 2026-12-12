@@ -121,8 +121,177 @@
 					"slug": "transcript",
 					"label": "Transcript",
 					"type": "portableText"
+				},
+				{
+					"slug": "links",
+					"label": "Links",
+					"type": "reference",
+					"validation": {
+						"multiple": true,
+						"relation": "links_episode",
+						"relationSide": "child",
+						"targetCollection": "links"
+					}
+				},
+				{
+					"slug": "last_calls",
+					"label": "Last Calls",
+					"type": "reference",
+					"validation": {
+						"multiple": true,
+						"relation": "last_calls_episode",
+						"relationSide": "child",
+						"targetCollection": "last_calls"
+					}
 				}
 			]
+		},
+		{
+			"slug": "last_calls",
+			"label": "Last Calls",
+			"labelSingular": "Last Call",
+			"supports": ["revisions"],
+			"routable": false,
+			"titleField": "giver_name",
+			"fields": [
+				{
+					"slug": "episode",
+					"label": "Episode",
+					"type": "reference",
+					"validation": {
+						"targetCollection": "episodes",
+						"relation": "last_calls_episode",
+						"relationSide": "parent"
+					}
+				},
+				{
+					"slug": "giver_role",
+					"label": "Giver role",
+					"type": "select",
+					"validation": {
+						"options": ["host", "guest"]
+					}
+				},
+				{
+					"slug": "giver_name",
+					"label": "Giver name",
+					"type": "string"
+				},
+				{
+					"slug": "description",
+					"label": "Description",
+					"type": "text"
+				}
+			]
+		},
+		{
+			"slug": "links",
+			"label": "Links",
+			"labelSingular": "Link",
+			"supports": ["revisions"],
+			"routable": false,
+			"titleField": "label",
+			"fields": [
+				{
+					"slug": "episode",
+					"label": "Episode",
+					"type": "reference",
+					"validation": {
+						"targetCollection": "episodes",
+						"relation": "links_episode",
+						"relationSide": "parent"
+					}
+				},
+				{
+					"slug": "label",
+					"label": "Label",
+					"type": "string"
+				},
+				{
+					"slug": "url",
+					"label": "URL",
+					"type": "url"
+				},
+				{
+					"slug": "kind",
+					"label": "Kind",
+					"type": "select",
+					"validation": {
+						"options": [
+							"Book",
+							"Article",
+							"Podcast",
+							"Video",
+							"Blog post",
+							"Newsletter",
+							"Paper",
+							"Talk",
+							"Film or TV",
+							"Conference",
+							"Event",
+							"App or tool",
+							"Other"
+						]
+					}
+				},
+				{
+					"slug": "position",
+					"label": "Position in the episode",
+					"type": "integer"
+				},
+				{
+					"slug": "last_call",
+					"label": "Last Call",
+					"type": "reference",
+					"validation": {
+						"targetCollection": "last_calls",
+						"relation": "links_last_call",
+						"relationSide": "parent"
+					}
+				},
+				{
+					"slug": "last_checked",
+					"label": "Last checked",
+					"type": "datetime"
+				},
+				{
+					"slug": "last_status",
+					"label": "Last status",
+					"type": "string"
+				}
+			]
+		}
+	],
+	"relations": [
+		{
+			"slug": "last_calls_episode",
+			"parentCollection": "last_calls",
+			"childCollection": "episodes",
+			"parentLabel": "Last Calls",
+			"parentLabelSingular": "Last Call",
+			"childLabel": "Episode",
+			"maxChildrenPerParent": 1,
+			"maxParentsPerChild": null
+		},
+		{
+			"slug": "links_episode",
+			"parentCollection": "links",
+			"childCollection": "episodes",
+			"parentLabel": "Links",
+			"parentLabelSingular": "Link",
+			"childLabel": "Episode",
+			"maxChildrenPerParent": 1,
+			"maxParentsPerChild": null
+		},
+		{
+			"slug": "links_last_call",
+			"parentCollection": "links",
+			"childCollection": "last_calls",
+			"parentLabel": "Links",
+			"parentLabelSingular": "Link",
+			"childLabel": "Last Call",
+			"maxChildrenPerParent": 1,
+			"maxParentsPerChild": null
 		}
 	],
 	"taxonomies": [

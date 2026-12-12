@@ -55,10 +55,30 @@ like field changes, not the admin:
   the current one.
 - Date column: `PUT /_emdash/api/schema/collections/{slug}` with
   `{"dateField": "publishedAt"}` (or a datetime field's slug).
+- Reference fields (added Dec 12): the CLI's `add-field --type reference`
+  can't name the target, and the server refuses a reference field without
+  one. `POST /_emdash/api/schema/collections/{slug}/fields` with
+  `{"type": "reference", "validation": {"targetCollection": "episodes"}}`
+  creates the field and the relation behind it. A field on the target that
+  reads the other end binds to that relation by its slug:
+  `{"validation": {"relation": "links_episode", "relationSide": "child",
+  "multiple": true}}`. Content writes reference values through the content
+  API's `references` property, not `data`.
+- Select choices: the same fields endpoint with `{"type": "select",
+  "validation": {"options": [...]}}` (or `multiSelect`). The CLI can create a
+  select but can't set its choices.
+- URL fields: `{"type": "url"}` through the same endpoint (the CLI's type
+  list doesn't offer it).
+- A collection without public routes (`"routable": false`) and its admin
+  Title column (`"titleField"`): `POST /_emdash/api/schema/collections` and
+  `PUT /_emdash/api/schema/collections/{slug}`.
 
 Scripts call the API through the `emdash` package's own client (token from
 `EMDASH_TOKEN`, headers from `EMDASH_HEADERS`), as
-`schema/2026-12-11-episodes-admin-layout.sh` does. Keep `seed.json` in step.
+`schema/2026-12-11-episodes-admin-layout.sh` and
+`schema/2026-12-12-create-links-and-last-calls.sh` do. They follow the same
+rules as CLI scripts: check what exists first, stop before changing anything
+if an existing field differs, and print the schema before and after. Keep `seed.json` in step.
 
 ## How to run a schema script
 
