@@ -85,6 +85,11 @@ like field changes, not the admin:
   Title column (`"titleField"`): `POST /_emdash/api/schema/collections` and
   `PUT /_emdash/api/schema/collections/{slug}`.
 
+- Taxonomies and their terms: `POST /_emdash/api/taxonomies` and
+  `POST /_emdash/api/taxonomies/{name}/terms`. The schema scopes don't cover
+  them: the token needs `content:read` and `taxonomies:manage`, which
+  `content:write` includes (`schema/2026-12-12-create-topics-taxonomy.sh`).
+
 Scripts call the API through the `emdash` package's own client (token from
 `EMDASH_TOKEN`, headers from `EMDASH_HEADERS`), as
 `schema/2026-12-11-episodes-admin-layout.sh` and

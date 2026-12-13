@@ -1,0 +1,339 @@
+{
+ "_note": "Agreed Dec 12 (APH Topics mapping Sheet). Topics for an episode = union of: its WordPress tags mapped through by_tag, and by_episode (keyed by legacy path). Tags that map to [] add nothing. Categories are ignored.",
+ "topics": [
+  {
+   "slug": "ai",
+   "name": "AI",
+   "description": "Generative AI, LLMs and machine learning applied to analytics work"
+  },
+  {
+   "slug": "statistics-and-data-science",
+   "name": "Statistics & Data Science",
+   "description": "Statistical methods, modeling, causal inference, data science practice"
+  },
+  {
+   "slug": "experimentation-and-testing",
+   "name": "Experimentation & Testing",
+   "description": "A/B tests, optimization programs, test design and analysis"
+  },
+  {
+   "slug": "marketing-measurement",
+   "name": "Marketing Measurement",
+   "description": "Attribution, MMM, incrementality, media and campaign measurement"
+  },
+  {
+   "slug": "tracking-and-implementation",
+   "name": "Tracking & Implementation",
+   "description": "Data collection, tag management, web and app analytics tools"
+  },
+  {
+   "slug": "data-and-analytics-engineering",
+   "name": "Data & Analytics Engineering",
+   "description": "Pipelines, warehouses, data modeling, code and tooling for analysts"
+  },
+  {
+   "slug": "privacy-governance-and-ethics",
+   "name": "Privacy, Governance & Ethics",
+   "description": "Consent and regulation, data quality and governance, ethical use of data"
+  },
+  {
+   "slug": "storytelling-and-visualization",
+   "name": "Storytelling & Visualization",
+   "description": "Reporting, dashboards, charts and presenting findings"
+  },
+  {
+   "slug": "stakeholders-and-business-value",
+   "name": "Stakeholders & Business Value",
+   "description": "Working with the business, goals and KPIs, showing the value of analytics"
+  },
+  {
+   "slug": "careers-and-mentorship",
+   "name": "Careers & Mentorship",
+   "description": "Getting into analytics, career moves, skills, mentoring"
+  },
+  {
+   "slug": "leading-analytics-teams",
+   "name": "Leading Analytics Teams",
+   "description": "Hiring, managing and structuring analytics teams"
+  },
+  {
+   "slug": "industry-trends",
+   "name": "Industry Trends",
+   "description": "Where the industry and the analyst's role are heading"
+  }
+ ],
+ "by_tag": {
+  "Industry Trends": [
+   "Industry Trends"
+  ],
+  "Working with Stakeholders": [
+   "Stakeholders & Business Value"
+  ],
+  "Career Development": [
+   "Careers & Mentorship"
+  ],
+  "Managing Teams": [
+   "Leading Analytics Teams"
+  ],
+  "Data Science / Statistics": [
+   "Statistics & Data Science"
+  ],
+  "Reporting": [
+   "Storytelling & Visualization"
+  ],
+  "Governance": [
+   "Privacy, Governance & Ethics"
+  ],
+  "Implementation": [
+   "Tracking & Implementation"
+  ],
+  "Data Engineering": [
+   "Data & Analytics Engineering"
+  ],
+  "Digital Marketing / Media": [
+   "Marketing Measurement"
+  ],
+  "Privacy": [
+   "Privacy, Governance & Ethics"
+  ],
+  "Testing / Optimization": [
+   "Experimentation & Testing"
+  ],
+  "AI": [
+   "AI"
+  ],
+  "Programming / Code": [
+   "Data & Analytics Engineering",
+   "Statistics & Data Science"
+  ],
+  "Digital Analytics": [],
+  "Analysis": []
+ },
+ "by_episode": {
+  "/2015/05/26/011-these-are-a-few-of-our-favorite-insights/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2015/08/18/017-data-visualization-and-communication-with-lea-pica/": [
+   "Storytelling & Visualization"
+  ],
+  "/2016/03/01/031-personalization-the-other-faustian-bargain/": [
+   "Experimentation & Testing"
+  ],
+  "/2016/03/15/032-questions-and-answers-with-tom-miller/": [
+   "Industry Trends"
+  ],
+  "/2016/03/29/033-winning-with-analytics/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2016/04/12/034-live-from-emetrics-its-the-digital-analytics-power-hour/": [
+   "Industry Trends"
+  ],
+  "/2016/05/10/036-attribution-revisited-with-jim-novo/": [
+   "Marketing Measurement"
+  ],
+  "/2016/08/02/042-data-storytelling-with-brent-dykes/": [
+   "Storytelling & Visualization"
+  ],
+  "/2016/08/30/044-artificial-intelligence-with-dennis-mortensen/": [
+   "AI"
+  ],
+  "/2016/09/13/045-identifying-and-prioritizing-hypotheses/": [
+   "Experimentation & Testing",
+   "Stakeholders & Business Value"
+  ],
+  "/2016/10/11/047-assessing-analytics-job-descriptions/": [
+   "Careers & Mentorship"
+  ],
+  "/2017/01/31/055-systems-thinking-with-christopher-berry/": [
+   "Industry Trends"
+  ],
+  "/2017/02/14/056-live-superweek/": [
+   "Industry Trends"
+  ],
+  "/2017/03/28/059-display-ads-ad-fraud-john-nardone/": [
+   "Marketing Measurement"
+  ],
+  "/2017/05/09/062-role-analyst-end/": [
+   "Careers & Mentorship"
+  ],
+  "/2017/08/15/069-biases-analyst/": [
+   "Careers & Mentorship"
+  ],
+  "/2017/11/21/076-insights-please-actionable-ones-rod-jacka/": [
+   "Industry Trends"
+  ],
+  "/2017/12/05/077-lions-gdpr-bears-oh/": [
+   "Privacy, Governance & Ethics"
+  ],
+  "/2018/01/02/079-stakeholder-just-doesnt-get/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2018/01/30/081-career-growth-conundrum-lead-people-crunch-data/": [
+   "Careers & Mentorship"
+  ],
+  "/2018/02/27/083-kpis-absence-clear-conversion-amy-sample/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2018/04/10/086-avoiding-analytics-rabbit-holes/": [
+   "Statistics & Data Science"
+  ],
+  "/2018/05/08/088-user-research-meets-analytics-with-els-aerts/": [
+   "Storytelling & Visualization"
+  ],
+  "/2018/07/17/093-the-proclivities-and-primary-perspectives-of-the-analyst/": [
+   "Careers & Mentorship"
+  ],
+  "/2018/08/21/bonus-11-with-jodi-daniels-gdpr-and-ccpa-privacy-updates/": [
+   "Privacy, Governance & Ethics"
+  ],
+  "/2018/10/23/100-listener-questions-answered/": [
+   "Careers & Mentorship"
+  ],
+  "/2019/06/18/117-whats-in-a-job-title-maybe-the-data-shows/": [
+   "Careers & Mentorship"
+  ],
+  "/2019/07/02/118-ethics-in-ai-with-finn-lattimore/": [
+   "AI"
+  ],
+  "/2019/07/16/119-marketing-analytics-summit/": [
+   "Industry Trends"
+  ],
+  "/2019/09/10/123-ad-fraud-with-dr-augustine-fou/": [
+   "Marketing Measurement"
+  ],
+  "/2019/10/08/125-modern-browsers-and-the-destruction-of-the-analysts-dreams-with-cory-underwood/": [
+   "Privacy, Governance & Ethics"
+  ],
+  "/2019/11/05/127-the-death-of-multi-touch-attribution-with-priscilla-cheung/": [
+   "Marketing Measurement"
+  ],
+  "/2019/11/19/neuroscience-the-customer-experience-and-the-data-therein-with-diana-lucaci/": [
+   "Industry Trends",
+   "Statistics & Data Science"
+  ],
+  "/2019/12/17/data-stories-with-nancy-duarte/": [
+   "Storytelling & Visualization"
+  ],
+  "/2020/05/05/episode-140-the-analyst-as-cartographer-customer-journey-mapping-with-monica-weiler/": [
+   "Industry Trends"
+  ],
+  "/2020/06/02/episode-142-analytics-tribe-of-mentors-with-jen-yacenda/": [
+   "Careers & Mentorship"
+  ],
+  "/2020/10/06/151-the-rise-of-the-analytics-engineer-with-claire-carroll/": [
+   "Data & Analytics Engineering"
+  ],
+  "/2020/12/01/155-attribution-without-cookies-with-joe-sutherland/": [
+   "Marketing Measurement"
+  ],
+  "/2021/04/06/88-rebroadcast-user-research-meets-analytics/": [
+   "Storytelling & Visualization"
+  ],
+  "/2021/11/02/179-teaching-data-nerds-how-to-work-with-people-with-james-hayes/": [
+   "Leading Analytics Teams"
+  ],
+  "/2021/11/16/180-media-mix-modeling-does-it-deserve-at-least-a-third-of-our-love/": [
+   "Marketing Measurement"
+  ],
+  "/2022/02/08/186-where-to-work-so-many-types-of-companies-to-choose-from/": [
+   "Careers & Mentorship"
+  ],
+  "/2022/08/09/199-media-measurement-revisited-matched-markets-media-mix-and-more-with-john-wallace/": [
+   "Marketing Measurement"
+  ],
+  "/2022/09/06/201-getting-to-clarity-about-statistical-uncertainty-with-dr-rebecca-goldin/": [
+   "Statistics & Data Science"
+  ],
+  "/2022/09/20/202-owning-vs-helping-in-analytics/": [
+   "Leading Analytics Teams"
+  ],
+  "/2022/11/15/206-ai-through-a-social-justice-lens-with-renee-cummings/": [
+   "AI"
+  ],
+  "/2022/11/29/207-data-visualization-in-a-low-attention-world-with-philip-bump/": [
+   "Storytelling & Visualization"
+  ],
+  "/2022/12/13/208-charting-your-path-into-data-leadership-with-katie-bauer/": [
+   "Careers & Mentorship"
+  ],
+  "/2023/04/18/217-rethinking-privacy-with-jodi-daniels/": [
+   "Privacy, Governance & Ethics"
+  ],
+  "/2023/05/16/219-to-generalize-or-to-specialize-that-is-the-question/": [
+   "Careers & Mentorship"
+  ],
+  "/2023/07/11/223-explainability-in-ai-with-dr-janet-bastiman/": [
+   "AI"
+  ],
+  "/2023/08/08/225-from-stakeholder-buy-in-to-stakeholder-knowledge-of-what-that-means/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2023/09/05/227-demystifying-complex-data-science-concepts-for-non-technical-audiences-with-dr-nicholas-cifuentes-goodbody/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2023/09/19/228-what-ai-cant-do-with-dr-brandeis-marshall/": [
+   "AI"
+  ],
+  "/2023/10/17/230-first-we-must-discover-then-we-can-explore-with-viyaleta-apgar/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2023/11/14/232-the-reality-of-uncertainty-meets-the-imperative-of-actionability-with-michael-kaminsky/": [
+   "Marketing Measurement"
+  ],
+  "/2023/11/28/233-analytics-mentors-having-one-being-one/": [
+   "Careers & Mentorship"
+  ],
+  "/2023/12/12/234-establishing-expectations-for-analysts/": [
+   "Leading Analytics Teams"
+  ],
+  "/2024/01/09/236-the-ai-ecosystem-with-matthew-lynley/": [
+   "AI"
+  ],
+  "/2024/01/23/237-crossing-the-chasm-from-the-data-to-meaningful-outcomes-with-kathleen-maley/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2024/05/28/246-ive-got-99-analytical-methodologies-and-need-to-pick-just-one/": [
+   "Statistics & Data Science"
+  ],
+  "/2024/06/11/247-professional-development-analytically-speaking-with-helen-crossley/": [
+   "Careers & Mentorship"
+  ],
+  "/2024/08/06/251-the-continued-rise-of-the-analytics-engineer/": [
+   "Data & Analytics Engineering"
+  ],
+  "/2024/08/20/252-the-ever-shifting-operating-environment-of-the-data-professional/": [
+   "Industry Trends"
+  ],
+  "/2024/09/03/253-adopting-a-just-in-time-just-enough-data-mindset-with-matt-gershoff/": [
+   "Privacy, Governance & Ethics"
+  ],
+  "/2024/09/17/254-is-your-use-of-benchmarks-above-average-with-eric-sandosham/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2024/10/01/255-dear-aph-y-career-inflection-points/": [
+   "Careers & Mentorship"
+  ],
+  "/2024/10/29/257-analyst-use-cases-for-generative-ai/": [
+   "AI"
+  ],
+  "/2024/11/12/258-goals-kpis-and-targets-oh-my-with-tim-wilson/": [
+   "Stakeholders & Business Value"
+  ],
+  "/2024/12/10/260-once-upon-a-data-story-with-duncan-clark/": [
+   "Storytelling & Visualization"
+  ],
+  "/2025/10/14/282-using-and-creating-data-to-understand-pop-culture/": [
+   "Industry Trends"
+  ],
+  "/2026/02/03/290-always-be-learning/": [
+   "Experimentation & Testing"
+  ],
+  "/2026/03/17/293-tool-selection-and-the-unhelpfulness-of-feature-comparisons/": [
+   "Data & Analytics Engineering",
+   "Tracking & Implementation"
+  ]
+ },
+ "drop_episodes": {
+  "/2018/07/11/video-bonus-conversion-rates-meet-distributions-with-tim-wilson/": "Not imported; 301 to the YouTube video (URL from Tim)"
+ }
+}

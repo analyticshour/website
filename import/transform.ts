@@ -14,6 +14,9 @@
 // "<episode slug>--link-<position>", so a rerun writes nothing. Links that
 // point at an episode but match none of its records are listed, not deleted.
 //
+// Topics: each episode's terms in the `topics` taxonomy are set to its mapped
+// WordPress tags plus the per-episode additions (lib/topics.ts).
+//
 // Media: each episode's featured image and its inline show-notes images are
 // uploaded from the files stage.ts --media copied (only images an episode
 // uses), matched on content hash so a rerun uploads nothing.
@@ -37,10 +40,12 @@ import { parseArgs } from "node:util";
 import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/compare.ts";
 import { SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
 import { emptyStats, KINDS, type LinkRecord } from "./lib/links.ts";
+import { TOPICS, unusedEpisodePaths } from "./lib/topics.ts";
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
 const COLLECTION = "episodes";
 const LINKS = "links";
+const TAXONOMY = "topics";
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..");
 
@@ -188,8 +193,17 @@ async function preflight() {
 	const badKinds = KINDS.filter((k) => !choices.has(k));
 	if (badKinds.length) die(`${url}: ${LINKS}.kind lacks the choice(s) ${badKinds.join(", ")}; nothing was written.`);
 	console.log(`preflight: ${url} ${LINKS} has the fields the import writes (episode: relation ${linksRelation})`);
+
+	const run = "Run schema/2026-12-12-create-topics-taxonomy.sh first.";
+	const def = (await client.taxonomies()).find((t: { name: string }) => t.name === TAXONOMY) as { collections?: string[] } | undefined;
+	if (!def?.collections?.includes(COLLECTION)) die(`${url}: there is no ${TAXONOMY} taxonomy on ${COLLECTION}; nothing was written. ${run}`);
+	for (const t of (await client.terms(TAXONOMY, { includeCounts: false })).items) termIds.set(t.slug, t.id);
+	const noTerm = TOPICS.filter((t) => !termIds.has(t.slug));
+	if (noTerm.length) die(`${url}: ${TAXONOMY} has no term(s) ${noTerm.map((t) => t.slug).join(", ")}; nothing was written. ${run}`);
+	console.log(`preflight: ${url} ${TAXONOMY} has all ${TOPICS.length} topics`);
 }
 let linksRelation = "";
+const termIds = new Map<string, string>();
 await preflight();
 
 // ---------------------------------------------------------------------------
@@ -316,6 +330,35 @@ const stored: Item[] = [];
 for await (const it of client.listAll(COLLECTION, { limit: 100 })) stored.push(it as Item);
 
 // ---------------------------------------------------------------------------
+// Topics: the episode's terms are exactly the mapped ones. Written apart from
+// the episode's fields, so a topic change makes no new revision.
+
+const topicOutcomes: Outcome[] = [];
+async function syncEpisodeTopics(m: Mapped) {
+	const epId = episodeId.get(m.slug);
+	if (!epId) {
+		topicOutcomes.push({ slug: m.slug, action: "would create" });
+		return;
+	}
+	const path = `/content/${COLLECTION}/${encodeURIComponent(epId)}/terms/${TAXONOMY}`;
+	const have: { id: string; slug: string }[] = (await client.request("GET", path)).terms;
+	const add = m.topics.filter((s) => !have.some((t) => t.slug === s));
+	const remove = have.filter((t) => !m.topics.includes(t.slug)).map((t) => t.slug);
+	if (!add.length && !remove.length) {
+		topicOutcomes.push({ slug: m.slug, action: "unchanged" });
+		return;
+	}
+	const changed = [...add.map((s) => `+${s}`), ...remove.map((s) => `-${s}`)];
+	if (args["dry-run"]) {
+		topicOutcomes.push({ slug: m.slug, action: "would update", changed });
+		return;
+	}
+	// `expected`: refuse to write if someone changed the terms since the read.
+	await client.request("POST", path, { termIds: m.topics.map((s) => termIds.get(s)!), expected: have.map((t) => t.id) });
+	topicOutcomes.push({ slug: m.slug, action: "updated", changed });
+}
+
+// ---------------------------------------------------------------------------
 // Links
 
 const linkSlug = (episodeSlug: string, position: number) => `${episodeSlug}--link-${position}`;
@@ -392,7 +435,7 @@ async function syncEpisodeLinks(m: Mapped) {
 	}
 }
 
-// A few episodes at a time: each link is two small requests.
+// A few episodes at a time: each link is two small requests, topics one or two.
 const LINK_CONCURRENCY = 6;
 {
 	const queue = [...episodes];
@@ -400,8 +443,9 @@ const LINK_CONCURRENCY = 6;
 	await Promise.all(
 		Array.from({ length: LINK_CONCURRENCY }, async () => {
 			for (let m = queue.shift(); m; m = queue.shift()) {
+				await syncEpisodeTopics(m);
 				await syncEpisodeLinks(m);
-				if (++done % 50 === 0) console.log(`links: ${done} of ${episodes.length} episodes checked`);
+				if (++done % 50 === 0) console.log(`topics and links: ${done} of ${episodes.length} episodes checked`);
 			}
 		}),
 	);
@@ -413,6 +457,8 @@ const summarize = (list: { action: string }[]) =>
 		.map(([a, n]) => `${n} ${a}`)
 		.join(", ") || "none";
 const linkRun = summarize(linkOutcomes);
+const topicRun = summarize(topicOutcomes);
+console.log(`topics: ${topicRun}`);
 console.log(`links: ${linkRun}; ${linkExtras.length} not in the source (left in place)`);
 
 // ---------------------------------------------------------------------------
@@ -468,14 +514,14 @@ const runSummary = ["created", "updated", "unchanged", "would create", "would up
 	.filter(([, n]) => n > 0)
 	.map(([a, n]) => `${n} ${a}`)
 	.join(", ");
-L(`Last run against ${code(url)}: episodes ${runSummary}; links ${linkRun}${linkExtras.length ? `; ${linkExtras.length} links not in the source (left in place, listed under Links)` : ""}.`);
+L(`Last run against ${code(url)}: episodes ${runSummary}; topics ${topicRun}; links ${linkRun}${linkExtras.length ? `; ${linkExtras.length} links not in the source (left in place, listed under Links)` : ""}.`);
 L();
 
 if (args.compare) writeComparison(args.compare, args["compare-label"] ?? code(basename(args.compare)));
 
 L(`## Skipped`);
 L();
-L(`Rule: drafts with under ${MIN_DRAFT_BODY_CHARS} characters of body text are skipped.`);
+L(`Rule: drafts with under ${MIN_DRAFT_BODY_CHARS} characters of body text are skipped, and so are the posts in ${code("drop_episodes")} (${code("import/data/topics.json")}).`);
 L();
 L(`| Slug | Title | Status | Reason |`);
 L(`|---|---|---|---|`);
@@ -546,6 +592,23 @@ for (const m of episodes.filter((x) => x.info.seoDescriptionSource.length > SEO_
 	L(`| ${code(m.slug)} | ${m.info.seoDescriptionSource.length} | ${first.replace(/\|/g, "\\|")}… |`);
 }
 L();
+
+L(`## Topics`);
+L();
+L(`Mapped from the WordPress tags plus per-episode additions (${code("import/data/topics.json")}). Categories are ignored.`);
+L();
+L(`| Topic | Episodes |`);
+L(`|---|---:|`);
+for (const t of TOPICS) L(`| ${t.name} | ${count((m) => m.topics.includes(t.slug))} |`);
+L();
+const noTopics = episodes.filter((m) => !m.topics.length);
+L(`Episodes with no topics (${noTopics.length}): ${noTopics.map((m) => code(m.slug)).join(", ") || "none"}.`);
+L();
+const unusedPaths = unusedEpisodePaths(new Set(episodes.flatMap((m) => m.data.legacy_path ?? [])));
+if (unusedPaths.length) {
+	L(`Per-episode additions whose path is no imported episode's: ${unusedPaths.map(code).join(", ")}.`);
+	L();
+}
 
 L(`## Links`);
 L();
@@ -618,7 +681,10 @@ mkdirSync(dirname(reportPath), { recursive: true });
 writeFileSync(reportPath, lines.join("\n"));
 
 console.log(`source posts: ${rows.length}, mapped: ${episodes.length}, skipped: ${skipped.length}`);
-console.log(`run: episodes ${runSummary}; links ${linkRun}`);
+console.log(`run: episodes ${runSummary}; topics ${topicRun}; links ${linkRun}`);
+for (const t of TOPICS) console.log(`  topic ${t.name}: ${count((m) => m.topics.includes(t.slug))}`);
+console.log(`episodes with no topics: ${noTopics.map((m) => m.slug).join(", ") || "none"}`);
+if (unusedPaths.length) console.log(`by_episode paths with no episode: ${unusedPaths.join(", ")}`);
 for (const o of outcomes.filter((o) => o.changed)) console.log(`  ${o.action} ${o.slug}: ${o.changed!.join(", ")}`);
 console.log(`legacy_path: ${exactlyOne.length}/${pathEntries.length} held by exactly one episode, ${noEpisode.length} by none, ${several.length} by several, ${strayPaths.length} stray`);
 console.log(`report: ${reportPath}`);
@@ -647,6 +713,7 @@ function writeComparison(olderDb: string, label: string) {
 			["With a featured image in the source", cnt((m) => Boolean(m.info.featuredImageSrc))],
 			["Yoast description in the source", cnt((m) => Boolean(m.info.seoDescriptionSource))],
 			["… imported as the SEO description", cnt((m) => Boolean(m.seoDescription))],
+			["Without topics", cnt((m) => !m.topics.length)],
 			["With photo credit", cnt((m) => Boolean(m.data.photo_credit))],
 			["Links-list items", eps.reduce((n, m) => n + m.info.linksCount, 0)],
 			["Episodes with parser issues", cnt((m) => m.info.issues.length > 0)],

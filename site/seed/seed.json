@@ -397,6 +397,75 @@
 					"label": "Example"
 				}
 			]
+		},
+		{
+			"name": "topics",
+			"label": "Topics",
+			"labelSingular": "Topic",
+			"hierarchical": false,
+			"collections": ["episodes"],
+			"terms": [
+				{
+					"slug": "ai",
+					"label": "AI",
+					"description": "Generative AI, LLMs and machine learning applied to analytics work"
+				},
+				{
+					"slug": "statistics-and-data-science",
+					"label": "Statistics & Data Science",
+					"description": "Statistical methods, modeling, causal inference, data science practice"
+				},
+				{
+					"slug": "experimentation-and-testing",
+					"label": "Experimentation & Testing",
+					"description": "A/B tests, optimization programs, test design and analysis"
+				},
+				{
+					"slug": "marketing-measurement",
+					"label": "Marketing Measurement",
+					"description": "Attribution, MMM, incrementality, media and campaign measurement"
+				},
+				{
+					"slug": "tracking-and-implementation",
+					"label": "Tracking & Implementation",
+					"description": "Data collection, tag management, web and app analytics tools"
+				},
+				{
+					"slug": "data-and-analytics-engineering",
+					"label": "Data & Analytics Engineering",
+					"description": "Pipelines, warehouses, data modeling, code and tooling for analysts"
+				},
+				{
+					"slug": "privacy-governance-and-ethics",
+					"label": "Privacy, Governance & Ethics",
+					"description": "Consent and regulation, data quality and governance, ethical use of data"
+				},
+				{
+					"slug": "storytelling-and-visualization",
+					"label": "Storytelling & Visualization",
+					"description": "Reporting, dashboards, charts and presenting findings"
+				},
+				{
+					"slug": "stakeholders-and-business-value",
+					"label": "Stakeholders & Business Value",
+					"description": "Working with the business, goals and KPIs, showing the value of analytics"
+				},
+				{
+					"slug": "careers-and-mentorship",
+					"label": "Careers & Mentorship",
+					"description": "Getting into analytics, career moves, skills, mentoring"
+				},
+				{
+					"slug": "leading-analytics-teams",
+					"label": "Leading Analytics Teams",
+					"description": "Hiring, managing and structuring analytics teams"
+				},
+				{
+					"slug": "industry-trends",
+					"label": "Industry Trends",
+					"description": "Where the industry and the analyst's role are heading"
+				}
+			]
 		}
 	],
 	"menus": [
