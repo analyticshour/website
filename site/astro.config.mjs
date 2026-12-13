@@ -6,8 +6,7 @@ import emdash from "emdash/astro";
 
 // The video behind the one post that isn't imported (drop_episodes in
 // import/data/topics.json).
-// TODO before merging: Tim's link. The .invalid address goes nowhere on purpose.
-const YOUTUBE_URL = "https://youtube-url-needed.invalid/";
+const YOUTUBE_URL = "https://www.youtube.com/watch?v=ZmJdv2JiBgo";
 
 export default defineConfig({
 	output: "server",
