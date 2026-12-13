@@ -1,0 +1,63 @@
+---
+// One link from an episode's show notes: its kind pill and its label. A dead
+// link goes to its archived copy, or shows as plain text when there is none.
+// The parent lays the two out; `onNavy` is for the Last Calls box.
+import { linkTarget, type LinkData } from "../utils/episodes";
+import { linkAttrs } from "../utils/links";
+
+interface Props {
+	link: LinkData;
+	onNavy?: boolean;
+}
+const { link, onNavy = false } = Astro.props;
+const { href, archived } = linkTarget(link);
+---
+
+{link.kind && <span class:list={["kind", link.kind === "Book" && "kind-book", onNavy && "kind-navy"]}>{link.kind}</span>}
+{
+	href ? (
+		<a class:list={["label", onNavy && "label-navy"]} href={href} title={archived ? "Archived copy (the original page is gone)" : undefined} {...linkAttrs(href, Astro.url)}>
+			{link.label}
+		</a>
+	) : (
+		<span class="label">{link.label}</span>
+	)
+}
+
+<style>
+	.label {
+		min-width: 0;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+	a.label {
+		text-decoration-color: var(--text-hover);
+		text-underline-offset: 3px;
+	}
+	a.label-navy {
+		color: #fff;
+		text-decoration-color: var(--aqua);
+	}
+	a.label-navy:hover {
+		color: var(--aqua);
+	}
+	.kind {
+		flex: 0 0 auto;
+		font-size: 12px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		background: #eeecf8;
+		color: var(--text-hover);
+		padding: 3px 8px;
+		border-radius: 6px;
+	}
+	.kind-book {
+		background: var(--aqua-panel);
+		color: var(--aqua-panel-text);
+	}
+	.kind-navy {
+		background: var(--navy-panel);
+		color: var(--on-navy);
+	}
+</style>

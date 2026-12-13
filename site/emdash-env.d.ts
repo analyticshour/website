@@ -118,6 +118,7 @@ export interface EpisodeReferences {
 
 export interface LastCallReferences {
   episode: ReferencePage<Episode>;
+  links: ReferencePage<Link>;
 }
 
 export interface LinkReferences {

@@ -67,7 +67,7 @@ The Sheet's edits are imported back as a **corrections layer** that the importer
 ## 7. Site display
 
 - All external links open in a new tab (`target="_blank" rel="noopener"`). Internal links (other episodes, guest pages) open in the same tab.
-- Last Calls block on the episode page, grouped by person, showing kind pills.
+- Last Calls block on the episode page, grouped by person, showing kind pills. It shows when the episode has at least one Last Call link; the other links go under "Mentioned in the show", which is left out when every link is a Last Call (launch version, decided Dec 12).
 - Search box available on the episode page (missing from the mockup).
 
 ## Source fixes

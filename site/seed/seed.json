@@ -240,6 +240,17 @@
 					"slug": "timestamp",
 					"label": "Timestamp (e.g. 0:47:12)",
 					"type": "string"
+				},
+				{
+					"slug": "links",
+					"label": "Links",
+					"type": "reference",
+					"validation": {
+						"multiple": true,
+						"relation": "links_last_call",
+						"relationSide": "child",
+						"targetCollection": "links"
+					}
 				}
 			]
 		},
