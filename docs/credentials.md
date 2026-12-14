@@ -9,5 +9,6 @@ Names only. Never put a value in the repo, a PR, a log or a chat.
 | `aph-staging-access-id` | Cloudflare Access service token ID. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Id` |
 | `aph-staging-access-secret` | Cloudflare Access service token secret. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Secret` |
 | `aph-form-webhook-secret` | `FORM_WEBHOOK_SECRET`: signs Propose a Topic submissions to the Topic Manager. A Worker secret on staging; locally, passed to `astro dev` in the environment with `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` |
+| `aph-cloudflare-d1-token` | Cloudflare API token for D1 (edit): scripts in `schema/` for tables the Worker owns (decision 0001, Dec 14 addendum) and Time Travel restore points. Passed as `CLOUDFLARE_API_TOKEN` |
 
 Read them with `security find-generic-password -s <name> -w`, straight into the environment variable.

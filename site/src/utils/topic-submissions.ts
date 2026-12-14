@@ -6,6 +6,7 @@
 // delivered stays pending and the Worker's cron retries it (worker.ts), so an
 // outage there delays a submission instead of losing it. The Topic Manager
 // treats a repeated submissionId as a duplicate, so sending twice is safe.
+// Submissions are kept indefinitely (decided Dec 14): nothing here deletes them.
 //
 // Nothing here logs a submission's contents: logs carry the submission ID,
 // HTTP statuses and error names only.
@@ -18,9 +19,6 @@ export const LIMITS = {
 	description: 20000,
 	possibleGuests: 2000,
 } as const;
-
-/** Delivered submissions are deleted this long after delivery (retention is still to be decided). */
-export const DELIVERED_RETENTION_DAYS = 30;
 
 const SEND_TIMEOUT_MS = 8000;
 const RETRY_BATCH = 20;
@@ -260,8 +258,8 @@ export async function deliver(env: FormEnv, id: string, now = new Date()): Promi
 	return "retry";
 }
 
-/** Cron: retries due pending submissions, then deletes delivered ones past retention. */
-export async function runFormMaintenance(env: FormEnv, now = new Date()): Promise<void> {
+/** Cron: retries due pending submissions, a batch per run. */
+export async function retryPendingSubmissions(env: FormEnv, now = new Date()): Promise<void> {
 	try {
 		const due = await env.DB.prepare(
 			`SELECT id FROM topic_submissions WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?`,
@@ -275,13 +273,7 @@ export async function runFormMaintenance(env: FormEnv, now = new Date()): Promis
 				console.error(`[topic-form] ${id} retry failed: ${(error as Error).message}`);
 			}
 		}
-		const cutoff = new Date(now.getTime() - DELIVERED_RETENTION_DAYS * 86_400_000).toISOString();
-		const removed = await env.DB.prepare(`DELETE FROM topic_submissions WHERE status = 'delivered' AND delivered_at < ?`)
-			.bind(cutoff)
-			.run();
-		if (removed.meta.changes > 0)
-			console.log(`[topic-form] Deleted ${removed.meta.changes} submission(s) delivered over ${DELIVERED_RETENTION_DAYS} days ago`);
 	} catch (error) {
-		console.error(`[topic-form] maintenance failed: ${(error as Error).message}`);
+		console.error(`[topic-form] retry run failed: ${(error as Error).message}`);
 	}
 }

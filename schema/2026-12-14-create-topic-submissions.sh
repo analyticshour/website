@@ -6,6 +6,7 @@
 # outside the seed and EmDash's schema API, and this script creates it with
 # wrangler. One row per form submission, saved before it is posted to the
 # Topic Manager, so an outage there delays a submission instead of losing it.
+# Rows are kept indefinitely (decided Dec 14).
 #
 #   id               the submissionId sent to the Topic Manager (UUID)
 #   name, email, topic, description, possible_guests (nullable)
@@ -16,11 +17,15 @@
 #                    HTTP status or error name, never the submission
 #   delivered_at     when the Topic Manager answered 200 or 201
 #
+# A table the Worker owns, not an EmDash collection: see the Dec 14 addendum
+# in docs/decisions/0001-schema-changes-through-prs.md.
+#
 # Additive. Run it before deploying the code that uses it. Row type:
 # site/src/utils/topic-submissions.ts (TopicSubmissionRow).
 #
 # Usage, from the site/ directory (needs its node_modules):
-#   CLOUDFLARE_API_TOKEN=... ../schema/2026-12-14-create-topic-submissions.sh aph-site-staging
+#   CLOUDFLARE_API_TOKEN=$(security find-generic-password -s aph-cloudflare-d1-token -w) \
+#     ../schema/2026-12-14-create-topic-submissions.sh aph-site-staging
 #   ../schema/2026-12-14-create-topic-submissions.sh aph-site-staging --local   # wrangler dev's database
 # The token needs D1 edit on the account. It is not printed. Take a restore
 # point (wrangler d1 time-travel info <db>) before running it remotely.
@@ -66,7 +71,6 @@ d1 "CREATE TABLE IF NOT EXISTS topic_submissions (
 	last_error TEXT,
 	delivered_at TEXT
 );
-CREATE INDEX IF NOT EXISTS topic_submissions_due ON topic_submissions (status, next_attempt_at);
-CREATE INDEX IF NOT EXISTS topic_submissions_delivered ON topic_submissions (status, delivered_at);"
+CREATE INDEX IF NOT EXISTS topic_submissions_due ON topic_submissions (status, next_attempt_at);"
 
 show after
