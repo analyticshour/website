@@ -71,6 +71,15 @@ const { siteKey, values = {}, errors = {}, formError } = Astro.props;
 			}
 		});
 	}
+	// Back from the confirmation page: the browser may restore the page as the
+	// script left it, so make the button usable again.
+	window.addEventListener("pageshow", (event) => {
+		if (!event.persisted) return;
+		for (const button of document.querySelectorAll<HTMLButtonElement>(".topic-form button[type=submit]")) {
+			button.disabled = false;
+			button.textContent = "Submit";
+		}
+	});
 </script>
 
 <style>

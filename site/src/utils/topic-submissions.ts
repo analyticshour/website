@@ -127,8 +127,15 @@ export async function verifyTurnstile(
 			return "unavailable";
 		}
 		const result = (await res.json()) as { success?: boolean; "error-codes"?: string[] };
-		if (!result.success) console.warn(`[topic-form] Turnstile refused: ${(result["error-codes"] ?? []).join(",")}`);
-		return result.success === true ? "ok" : "failed";
+		if (result.success === true) return "ok";
+		const codes = result["error-codes"] ?? [];
+		// Our configuration or Cloudflare's side, not the visitor.
+		if (codes.some((c) => ["missing-input-secret", "invalid-input-secret", "internal-error"].includes(c))) {
+			console.error(`[topic-form] Turnstile siteverify: ${codes.join(",")}`);
+			return "unavailable";
+		}
+		console.warn(`[topic-form] Turnstile refused: ${codes.join(",")}`);
+		return "failed";
 	} catch (error) {
 		console.error(`[topic-form] Turnstile siteverify failed: ${(error as Error).name}`);
 		return "unavailable";
