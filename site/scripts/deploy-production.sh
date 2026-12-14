@@ -24,8 +24,8 @@
 # Worker already exists.
 #
 # Until cutover (ACCESS_EXPECTED=1 below), a deploy refuses unless the
-# workers.dev address answers without credentials with an Access redirect, a
-# 4xx (Access, or workers.dev still off), never a page.
+# workers.dev address answers without credentials with a redirect to a
+# Cloudflare Access sign-in; a page, or a 404 (workers.dev off), is refused.
 #
 # Each schema script carries a "# deploy-production: <how>" line:
 #   skip                 never run (superseded)
@@ -87,6 +87,9 @@ must() { if [[ $DRY_RUN -eq 1 ]]; then echo "warning (dry run): $*"; else die "$
 git fetch --quiet origin main
 [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || must "this checkout is not the same as origin/main (pull first)"
 COMMIT="$(git rev-parse --short HEAD)"
+# The lockfile's dependencies, as Workers Builds gives staging, for both the
+# schema scripts (emdash's client) and the build.
+npm ci --no-audit --no-fund --loglevel=error
 echo "commit $COMMIT, mode $MODE$([[ $DRY_RUN -eq 1 ]] && echo ' (dry run)')"
 
 # The Cloudflare token, read once. ${VAR:+x} tests presence without expanding it.
@@ -125,6 +128,15 @@ if [[ $MODE == deploy && $ACCESS_EXPECTED -eq 1 ]]; then
 fi
 
 stage_end
+
+# --- Restore point --------------------------------------------------------
+if [[ $DRY_RUN -eq 0 ]]; then
+	stage_start "restore point"
+	# Undoes D1 only (EmDash's model, content, users, the ledger), not media in R2.
+	wr d1 time-travel info "$DB" | grep -E "bookmark|restore" || die "couldn't read a Time Travel bookmark for $DB"
+	echo "taken at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	stage_end
+fi
 
 # --- Which schema scripts are pending -------------------------------------
 stage_start "schema scripts: what is pending"
@@ -186,15 +198,6 @@ else
 fi
 stage_end
 
-# --- Restore point --------------------------------------------------------
-if [[ $DRY_RUN -eq 0 ]]; then
-	stage_start "restore point"
-	# Undoes D1 only (EmDash's model, content, users, the ledger), not media in R2.
-	wr d1 time-travel info "$DB" | grep -E "bookmark|restore" || die "couldn't read a Time Travel bookmark for $DB"
-	echo "taken at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-	stage_end
-fi
-
 # --- Record the scripts seed.json already covers -------------------------
 # Not on --first-deploy: they are only true once the setup wizard has applied
 # the seed.
@@ -246,9 +249,7 @@ unset SCHEMA_TOKEN CONTENT_TOKEN EMDASH_HEADERS
 [[ $MODE == schema-only ]] && { echo; echo "done: schema only, nothing deployed (${SECONDS}s)"; exit 0; }
 
 # --- Build and deploy -----------------------------------------------------
-stage_start "install dependencies (npm ci) and build (CLOUDFLARE_ENV=production)"
-# The lockfile's dependencies, as Workers Builds gives staging.
-npm ci --no-audit --no-fund
+stage_start "build (CLOUDFLARE_ENV=production)"
 CLOUDFLARE_ENV=production npm run build
 generated=dist/server/wrangler.json
 [[ "$(jq -r .name "$generated")" == "$WORKER" ]] || die "the build's config isn't for $WORKER"
@@ -264,7 +265,10 @@ stage_start "deploy $WORKER"
 if [[ $DRY_RUN -eq 1 ]]; then
 	wr deploy --dry-run
 else
-	wr deploy
+	# wrangler can ask "Would you like to continue?" (the Worker was changed in
+	# the dashboard) and a "no" exits 0 without deploying: check it deployed.
+	deploy_out="$(wr deploy 2>&1 | tee /dev/stderr)"
+	grep -q "Current Version ID" <<<"$deploy_out" || die "wrangler didn't report a new version: nothing was deployed"
 fi
 stage_end
 

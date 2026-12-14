@@ -39,7 +39,8 @@ deploy must never carry content.
   Dec 14 assume the model they started from and stop on the finished one, so
   they are marked `seed` and recorded as applied without running. The topics
   script (its terms come with sample content, which stays off) and the D1
-  table script run. `seed` is refused on any script dated after Dec 14.
+  table script run. `seed` is refused on any script dated after Dec 14
+  (`SEED_BASELINE`, which must match the seed.json the setup wizard applied).
 - **Content is never deployed.** Episodes, pages and hosts are entered in the
   production admin; the one-time import at cutover is the exception
   (`docs/production.md`).

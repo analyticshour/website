@@ -94,6 +94,9 @@
 			"workers_dev": true,
 			// No per-version preview URLs: Access covers the workers.dev address only.
 			"preview_urls": false,
+			// Not staging's previews block (staging's D1, R2 and KV): production
+			// has no previews.
+			"previews": {},
 			// Until cutover: FORM_WEBHOOK_TEST "true" (every submission goes with
 			// test: true) and Cloudflare's always-pass Turnstile site key; the
 			// matching test secret is TURNSTILE_SECRET_KEY, a Worker secret. The
