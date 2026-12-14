@@ -1,0 +1,163 @@
+---
+// The Propose a Topic form, shown under the /propose-a-topic/ page's text.
+// [slug].astro handles the POST and passes back the values and any errors.
+import { LIMITS, type FieldErrors, type TopicFields } from "../utils/topic-submissions";
+
+interface Props {
+	siteKey: string;
+	values?: Partial<TopicFields>;
+	errors?: FieldErrors;
+	/** A problem with the whole form rather than one field. */
+	formError?: string;
+}
+const { siteKey, values = {}, errors = {}, formError } = Astro.props;
+---
+
+<form class="topic-form" method="post" action="/propose-a-topic/">
+	{
+		formError && (
+			<p class="form-error" role="alert">
+				{formError}
+			</p>
+		)
+	}
+
+	<div class="field">
+		<label for="tf-name">Name</label>
+		<input id="tf-name" name="name" type="text" autocomplete="name" required maxlength={LIMITS.name} value={values.name} aria-invalid={errors.name ? "true" : undefined} aria-describedby={errors.name ? "tf-name-error" : undefined} />
+		{errors.name && <p class="field-error" id="tf-name-error">{errors.name}</p>}
+	</div>
+
+	<div class="field">
+		<label for="tf-email">Email</label>
+		<input id="tf-email" name="email" type="email" autocomplete="email" required maxlength={LIMITS.email} value={values.email} aria-invalid={errors.email ? "true" : undefined} aria-describedby={errors.email ? "tf-email-error" : undefined} />
+		{errors.email && <p class="field-error" id="tf-email-error">{errors.email}</p>}
+	</div>
+
+	<div class="field">
+		<label for="tf-topic">Proposed Topic</label>
+		<input id="tf-topic" name="topic" type="text" required maxlength={LIMITS.topic} value={values.topic} aria-invalid={errors.topic ? "true" : undefined} aria-describedby={errors.topic ? "tf-topic-error" : undefined} />
+		{errors.topic && <p class="field-error" id="tf-topic-error">{errors.topic}</p>}
+	</div>
+
+	<div class="field">
+		<label for="tf-description">Topic Description</label>
+		<textarea id="tf-description" name="description" rows="7" required maxlength={LIMITS.description} aria-invalid={errors.description ? "true" : undefined} aria-describedby={errors.description ? "tf-description-error" : undefined}>{values.description}</textarea>
+		{errors.description && <p class="field-error" id="tf-description-error">{errors.description}</p>}
+	</div>
+
+	<div class="field">
+		<label for="tf-guests">Possible Guest(s) <span class="optional">(optional)</span></label>
+		<input id="tf-guests" name="possibleGuests" type="text" maxlength={LIMITS.possibleGuests} value={values.possibleGuests} aria-invalid={errors.possibleGuests ? "true" : undefined} aria-describedby={errors.possibleGuests ? "tf-guests-error" : undefined} />
+		{errors.possibleGuests && <p class="field-error" id="tf-guests-error">{errors.possibleGuests}</p>}
+	</div>
+
+	<div class="cf-turnstile" data-sitekey={siteKey} data-action="propose-a-topic"></div>
+
+	<button type="submit">Submit</button>
+</form>
+
+<script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+
+<script>
+	// One submission per click: a second POST would reuse the single-use
+	// Turnstile token and show an error although the first was saved.
+	for (const form of document.querySelectorAll<HTMLFormElement>(".topic-form")) {
+		form.addEventListener("submit", () => {
+			const button = form.querySelector("button[type=submit]");
+			if (button instanceof HTMLButtonElement) {
+				button.disabled = true;
+				button.textContent = "Sending…";
+			}
+		});
+	}
+	// Back from the confirmation page: the browser may restore the page as the
+	// script left it, so make the button usable again.
+	window.addEventListener("pageshow", (event) => {
+		if (!event.persisted) return;
+		for (const button of document.querySelectorAll<HTMLButtonElement>(".topic-form button[type=submit]")) {
+			button.disabled = false;
+			button.textContent = "Submit";
+		}
+	});
+</script>
+
+<style>
+	.topic-form {
+		clear: both;
+		max-width: 640px;
+		margin-top: 32px;
+		display: grid;
+		gap: 20px;
+	}
+	.field {
+		display: grid;
+		gap: 8px;
+	}
+	label {
+		font-family: var(--heading);
+		font-weight: 600;
+		font-size: 16px;
+	}
+	.optional {
+		font-family: var(--body);
+		font-weight: 400;
+		color: var(--muted);
+	}
+	input,
+	textarea {
+		width: 100%;
+		box-sizing: border-box;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		padding: 12px 16px;
+		font: 16px var(--body);
+		color: var(--text);
+		background: #fff;
+	}
+	input {
+		height: 48px;
+	}
+	textarea {
+		resize: vertical;
+		min-height: 160px;
+	}
+	input:focus-visible,
+	textarea:focus-visible {
+		outline: 2px solid var(--text-hover);
+		outline-offset: 1px;
+	}
+	[aria-invalid="true"] {
+		border-color: #b3261e;
+	}
+	.field-error,
+	.form-error {
+		margin: 0;
+		color: #b3261e;
+		font-size: 15px;
+	}
+	.form-error {
+		padding: 12px 16px;
+		border: 1px solid #b3261e;
+		border-radius: 12px;
+		background: #fdf2f1;
+	}
+	button {
+		justify-self: start;
+		height: 48px;
+		padding: 0 28px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: var(--navy);
+		color: #fff;
+		font: 600 16px var(--body);
+		cursor: pointer;
+	}
+	button:hover {
+		color: var(--aqua);
+	}
+	button:disabled {
+		opacity: 0.7;
+		cursor: default;
+	}
+</style>

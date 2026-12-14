@@ -6,6 +6,17 @@
 	"main": "./src/worker.ts",
 	"compatibility_date": "2026-02-24",
 	"compatibility_flags": ["nodejs_compat"],
+	// Propose a Topic form (#51). FORM_WEBHOOK_SECRET is a Worker secret, not here.
+	// Staging only: FORM_WEBHOOK_TEST "true" makes every submission go with
+	// test: true, and the Turnstile keys are Cloudflare's public always-pass test
+	// keys. Production needs its own site key, the secret key as a Worker
+	// secret, and FORM_WEBHOOK_TEST "false".
+	"vars": {
+		"TOPIC_MANAGER_URL": "https://aph-guests-app.vercel.app",
+		"FORM_WEBHOOK_TEST": "true",
+		"TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+		"TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA",
+	},
 	"d1_databases": [
 		{
 			"binding": "DB",
@@ -31,7 +42,8 @@
 	},
 	// Sandboxed plugins require Worker Loader, available on Workers paid plans. Uncomment to enable:
 	// "worker_loaders": [{ "binding": "LOADER" }],
-	// General maintenance cron trigger
+	// General maintenance cron trigger; also retries undelivered Propose a
+	// Topic submissions (src/worker.ts)
 	"triggers": {
 		"crons": ["* * * * *"],
 	},
@@ -40,6 +52,13 @@
 	// shows staging's content. Durable Objects get a namespace per preview.
 	// Cron triggers can't target previews, so none are listed here.
 	"previews": {
+		// Same as the top-level vars: previews send test: true too.
+		"vars": {
+			"TOPIC_MANAGER_URL": "https://aph-guests-app.vercel.app",
+			"FORM_WEBHOOK_TEST": "true",
+			"TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+			"TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA",
+		},
 		"d1_databases": [
 			{
 				"binding": "DB",

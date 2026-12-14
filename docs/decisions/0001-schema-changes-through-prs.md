@@ -97,6 +97,25 @@ Scripts call the API through the `emdash` package's own client (token from
 rules as CLI scripts: check what exists first, stop before changing anything
 if an existing field differs, and print the schema before and after. Keep `seed.json` in step.
 
+## Addendum (Dec 14): tables the Worker owns
+
+Some D1 tables are read and written by the site's Worker directly and are not
+EmDash collections (first: `topic_submissions`, the Propose a Topic form's
+submissions). EmDash's CLI and schema API don't manage them, so:
+
+- Each is created or changed by a dated, rerunnable script in `schema/`
+  (`schema/2026-12-14-create-topic-submissions.sh`), reviewed in a PR like any
+  other schema change.
+- The script takes the D1 database name as its argument (`--local` for
+  wrangler dev's database) and the Cloudflare API token from
+  `CLOUDFLARE_API_TOKEN` (keychain `aph-cloudflare-d1-token`), never as an
+  argument or from a file.
+- Otherwise the same rules: stop on the first error, print the table before
+  and after, a rerun changes nothing, restore point first, run before the
+  code that uses it is deployed.
+- They are not in `seed.json`, which holds only EmDash's model. They are
+  listed in the production run order in `docs/decisions/README.md` instead.
+
 ## How to run a schema script
 
 1. Back up the preview database (SQLite: `sqlite3 data.db ".backup 'x.db'"`
