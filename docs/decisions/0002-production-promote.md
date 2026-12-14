@@ -29,9 +29,17 @@ deploy must never carry content.
   describes. A recorded script whose file has changed stops the promote: a
   script that has run on production never changes; add a new dated one.
 - **Every script in `schema/` says how production runs it**, in a
-  `# deploy-production: <how>` line (`skip`, `d1`, `site-schema`,
-  `site-content`, `site-schema-content`; see the script's header). A script
-  without one stops the promote before anything changes.
+  `# deploy-production: <how>` line (`skip`, `seed`, `d1`, `site-schema`,
+  `site-content`, `site-schema-content`; see the promote script's header). A
+  script without one stops the promote before anything changes. Scripts run in
+  file-name order.
+- **The scripts already in `seed.json` are a baseline, not runs.** Production
+  is created empty and the setup wizard applies `seed.json`, which holds the
+  whole model (0001 keeps it in step). The scripts written for staging before
+  Dec 14 assume the model they started from and stop on the finished one, so
+  they are marked `seed` and recorded as applied without running. The topics
+  script (its terms come with sample content, which stays off) and the D1
+  table script run. `seed` is refused on any script dated after Dec 14.
 - **Content is never deployed.** Episodes, pages and hosts are entered in the
   production admin; the one-time import at cutover is the exception
   (`docs/production.md`).
@@ -43,8 +51,10 @@ deploy must never carry content.
 - **The first deploy creates the Worker with workers.dev off**
   (`--first-deploy`), so the site is never reachable before Access protects
   it. `wrangler.jsonc` says `workers_dev: true`, so every later deploy keeps it
-  on; at cutover the custom domains are added and workers.dev can be turned off
-  in the same PR.
+  on, and until cutover the promote refuses unless the address answers with a
+  Cloudflare Access sign-in. At cutover the launch PR sets `workers_dev: false`
+  after the custom domains are attached (dashboard changes to it would be undone
+  by the next deploy).
 - **Every secret is a Worker secret** (`wrangler secret put … --env
   production`), never a var in `wrangler.jsonc` or a dashboard Text variable:
   a deploy deletes dashboard variables. Production has its own
@@ -58,6 +68,6 @@ deploy must never carry content.
 - A merged PR is on staging within minutes but on production only after
   someone runs the promote. The PR says what production needs.
 - A new schema script needs its `deploy-production` line; the promote refuses
-  it otherwise.
+  it otherwise. Two scripts on the same date are named so they sort in run order.
 - Restore points cover D1 only. Media uploaded to R2 after a restore point
   stays in the bucket if D1 is rolled back.

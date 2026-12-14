@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deploy-production: site-schema
+# deploy-production: seed
 # Schema change 2026-12-11: add the required field episodes.title (string,
 # label "Title"). 2026-12-11-create-episodes.sh created the collection without
 # a title field; posts define title as an ordinary field the same way.

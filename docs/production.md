@@ -24,9 +24,19 @@ the keychain, never typed or printed; see `docs/credentials.md`):
 | `TURNSTILE_SECRET_KEY` | until launch, Cloudflare's always-pass test secret; at launch, the analyticshour.io widget's secret |
 
 ```bash
-# from site/
+# from site/. Each `secret put` deploys the secret by itself: no deploy follows.
+# The encryption key, once: generated straight into the keychain, never shown
+key="$(npx emdash secrets generate | grep -oE 'emdash_enc_v1_[A-Za-z0-9_-]{43}')" &&
+  printf 'add-generic-password -a aph -s aph-production-emdash-encryption-key -w %s\n' "$key" | security -i; unset key
+security find-generic-password -s aph-production-emdash-encryption-key -w | npx wrangler secret put EMDASH_ENCRYPTION_KEY --env production
 security find-generic-password -s aph-form-webhook-secret -w | npx wrangler secret put FORM_WEBHOOK_SECRET --env production
+# Cloudflare's public always-pass test secret, until launch
+printf '%s' 1x0000000000000000000000000000000AA | npx wrangler secret put TURNSTILE_SECRET_KEY --env production
 ```
+
+The key goes into `security` on its input, not as an argument. Copy it from
+the keychain to the Passwords note: production backups with encrypted settings
+can't be read without it.
 
 Never add a variable in the dashboard: the next deploy deletes it.
 
@@ -39,15 +49,22 @@ npm run deploy:production -- --dry-run   # what would run; builds; changes nothi
 npm run deploy:production                # restore point, pending schema scripts, deploy
 ```
 
-It stops unless the checkout is a clean main equal to origin/main. It prints
-the D1 restore point first, then runs every `schema/` script not yet recorded
-in production's `aph_schema_runs` table, in date order, then builds with
+It stops unless the checkout is a clean main equal to origin/main and, until
+cutover, the workers.dev address answers with a Cloudflare Access sign-in. It
+prints the D1 restore point first, then runs every `schema/` script not yet
+recorded in production's `aph_schema_runs` table, in file-name (date) order,
+then installs the lockfile's dependencies (`npm ci`), builds with
 `CLOUDFLARE_ENV=production` and deploys. Each stage prints its time.
+
+Scripts marked `seed` were already in `seed.json` when production was created,
+which the setup wizard applied; the first non-dry run after the wizard records
+them as applied without running them. Only scripts added after Dec 14 run for
+real (plus the topics terms and the `topic_submissions` table).
 
 - `--schema-only`: the scripts, no deploy (the cutover import starts with this).
 - `--first-deploy`: once, to create the Worker with workers.dev off.
 - A new schema script needs a `# deploy-production: <how>` line (values in the
-  script's header).
+  header of `site/scripts/deploy-production.sh`); `seed` is refused after Dec 14.
 - Credentials: `aph-cloudflare-production-token`; for EmDash scripts also
   `aph-production-emdash-token`, `aph-production-emdash-media-token`,
   `aph-production-access-id` and `aph-production-access-secret`.
@@ -60,16 +77,20 @@ for the database. The restore doesn't remove files added to R2 since.
 
 1. `npm run deploy:production -- --first-deploy`: creates the Worker with
    workers.dev off and creates the `topic_submissions` table.
-2. Set the three secrets above.
+2. Set the three secrets above (no deploy after: a deploy now would refuse,
+   since workers.dev is off).
 3. Dashboard (Tim): an Access application for the workers.dev address with
-   staging's policy and the production service token; then turn workers.dev on.
-4. The EmDash setup wizard at the workers.dev address. Leave sample content
-   off: the topics come from the schema script. Then Settings → Backups on, with
-   staging's retention.
+   staging's policy and production's own service token (`aph-production-cli`,
+   keychain `aph-production-access-id` / `-secret`); then turn workers.dev on.
+4. The EmDash setup wizard at the workers.dev address, before any other
+   promote. Leave sample content off: the topics come from the schema script.
+   Then Settings → Backups on, with staging's retention.
 5. Invite Michael. Create the two API tokens (scopes as staging's, in
    `docs/credentials.md`) and put them in the keychain.
 6. A Turnstile widget for analyticshour.io, www.analyticshour.io and the
-   workers.dev host. Its keys are used at launch.
+   workers.dev host. Its secret goes in the keychain as
+   `aph-production-turnstile-secret`; its site key goes in the launch PR. Both
+   are used at launch.
 
 ## The import (rehearsal and cutover)
 
@@ -90,18 +111,21 @@ Order from `docs/decisions/README.md`. Each step is rerunnable; time each.
 
 In this order, right after an episode publishes (decisions README: after #313):
 
-1. Final import (above) against production; old-URL check passes.
-2. PR: `FORM_WEBHOOK_TEST` "false" and the real `TURNSTILE_SITE_KEY` in
-   `env.production.vars`; `SITE_URL` in `scripts/deploy-production.sh` to
-   https://analyticshour.io. Merge, then
-   `npm run deploy:production`.
-3. The real Turnstile secret as a Worker secret:
-   `security find-generic-password -s aph-production-turnstile-secret -w | npx wrangler secret put TURNSTILE_SECRET_KEY --env production`.
-4. Attach analyticshour.io and www.analyticshour.io to `aph-site-production` as
-   custom domains, removing the two WordPress A records as you do.
-5. Remove Cloudflare Access from production (and the workers.dev address with
-   it, or turn workers.dev off).
-6. Check admin sign-in on analyticshour.io (passkeys are tied to the host they
-   were made on).
+1. Final import (above) against production; the old-URL check passes.
+2. Attach analyticshour.io and www.analyticshour.io to `aph-site-production` as
+   custom domains, removing the two WordPress A records as you do. The site is
+   public on them from here.
+3. Merge the launch PR: `FORM_WEBHOOK_TEST` "false" and the real
+   `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
+   `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
+   https://analyticshour.io and `ACCESS_EXPECTED=0`.
+4. The real Turnstile secret, then the promote straight after (the test site
+   key and the real secret don't work together in between):
+   `security find-generic-password -s aph-production-turnstile-secret -w | npx wrangler secret put TURNSTILE_SECRET_KEY --env production`,
+   then `npm run deploy:production`.
+5. Remove the Cloudflare Access application for the workers.dev address (the
+   deploy turned that address off).
+6. Check admin sign-in on analyticshour.io for Tim and Michael: passkeys made on
+   the workers.dev host don't work on another host.
 7. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@.

@@ -23,13 +23,22 @@
 # seed.json, and --schema-only runs the rest afterwards). It refuses if the
 # Worker already exists.
 #
+# Until cutover (ACCESS_EXPECTED=1 below), a deploy refuses unless the
+# workers.dev address answers without credentials with an Access redirect, a
+# 4xx (Access, or workers.dev still off), never a page.
+#
 # Each schema script carries a "# deploy-production: <how>" line:
 #   skip                 never run (superseded)
+#   seed                 already in seed.json when production was created
+#                        (SEED_BASELINE): recorded as applied, never run. Only
+#                        for scripts dated on or before SEED_BASELINE
 #   d1                   argument: the D1 database name; CLOUDFLARE_API_TOKEN
 #   site-schema          argument: the site URL; EMDASH_TOKEN = schema token
 #   site-content         argument: the site URL; EMDASH_TOKEN = content/media token
 #   site-schema-content  as site-schema, plus EMDASH_CONTENT_TOKEN = content/media token
 # A script without that line stops the run before anything is changed.
+# Scripts run in file-name order: two on the same date must be named so they
+# sort in the order they are meant to run.
 #
 # Credentials come from the macOS keychain (docs/credentials.md) straight into
 # environment variables, only when a script that needs them is pending. They
@@ -37,7 +46,13 @@
 
 set -euo pipefail
 
-SITE_URL="https://aph-site-production.analytics-power-hour.workers.dev" # analyticshour.io after cutover
+# At cutover (docs/production.md, launch checklist): SITE_URL https://analyticshour.io
+# and ACCESS_EXPECTED=0, in the launch PR, after the domains are attached.
+SITE_URL="https://aph-site-production.analytics-power-hour.workers.dev"
+ACCESS_EXPECTED=1
+# The day production was created from seed.json. A "seed" script after it
+# would never reach production, so it stops the run.
+SEED_BASELINE="2026-12-14"
 DB="aph-production"
 WORKER="aph-site-production"
 LEDGER="aph_schema_runs"
@@ -97,6 +112,18 @@ else
 	# A plain deploy would create it with workers.dev on and no Access in front.
 	[[ $MODE == first-deploy ]] || die "$WORKER doesn't exist yet: run --first-deploy, then the setup in docs/production.md"
 fi
+if [[ $MODE == deploy && $ACCESS_EXPECTED -eq 1 ]]; then
+	# No credentials sent. Only a redirect to Cloudflare Access will do: a page
+	# means anyone can see the site (and, before setup, claim it), and a 404
+	# (workers.dev still off) would be switched on by this deploy, unprotected.
+	read -r code location < <(curl -s -o /dev/null --max-time 20 -w '%{http_code} %{redirect_url}\n' "$SITE_URL/" || echo "000 -")
+	if [[ "$code" == 30[23] && "$location" == https://*.cloudflareaccess.com/* ]]; then
+		echo "$SITE_URL is behind Cloudflare Access"
+	else
+		must "$SITE_URL answered $code ${location:-} without credentials, not a Cloudflare Access sign-in: Access must be in front of it and workers.dev on before a deploy (docs/production.md)"
+	fi
+fi
+
 stage_end
 
 # --- Which schema scripts are pending -------------------------------------
@@ -118,12 +145,13 @@ fi
 
 pending=()
 pending_how=()
+baseline=()
 for path in "$SCHEMA_DIR"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.sh; do
 	name="$(basename "$path")"
 	[[ "$name" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+\.sh$ ]] || die "unexpected schema script name: $name"
 	how="$(sed -nE 's/^# deploy-production: ([a-z0-9-]+)$/\1/p' "$path" | head -1)"
 	case "$how" in
-		skip | d1 | site-schema | site-content | site-schema-content) ;;
+		skip | seed | d1 | site-schema | site-content | site-schema-content) ;;
 		"") die "$name has no '# deploy-production: <how>' line (see the top of $0)" ;;
 		*) die "$name: unknown deploy-production value '$how'" ;;
 	esac
@@ -135,6 +163,12 @@ for path in "$SCHEMA_DIR"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.sh; do
 		continue
 	fi
 	[[ "$how" == skip ]] && continue
+	if [[ "$how" == seed ]]; then
+		[[ ! "${name:0:10}" > "$SEED_BASELINE" ]] ||
+			die "$name is marked seed but is dated after $SEED_BASELINE, when production was created: mark it with how to run it"
+		baseline+=("$name")
+		continue
+	fi
 	if [[ $MODE == first-deploy && "$how" != d1 ]]; then
 		echo "later (after the setup wizard, with --schema-only): $name"
 		continue
@@ -142,8 +176,11 @@ for path in "$SCHEMA_DIR"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.sh; do
 	pending+=("$name")
 	pending_how+=("$how")
 done
+if [[ ${#baseline[@]} -gt 0 ]]; then
+	echo "already in seed.json, to record as applied without running: ${#baseline[@]} script(s)"
+fi
 if [[ ${#pending[@]} -eq 0 ]]; then
-	echo "none"
+	echo "none to run"
 else
 	for i in "${!pending[@]}"; do echo "pending: ${pending[$i]} (${pending_how[$i]})"; done
 fi
@@ -158,6 +195,19 @@ if [[ $DRY_RUN -eq 0 ]]; then
 	stage_end
 fi
 
+# --- Record the scripts seed.json already covers -------------------------
+# Not on --first-deploy: they are only true once the setup wizard has applied
+# the seed.
+if [[ $DRY_RUN -eq 0 && $MODE != first-deploy && ${#baseline[@]} -gt 0 ]]; then
+	stage_start "record seed.json baseline"
+	for name in "${baseline[@]}"; do
+		sha="$(shasum -a 256 "$SCHEMA_DIR/$name" | cut -d' ' -f1)"
+		d1 "INSERT INTO $LEDGER (script, sha256, applied_at, git_commit) VALUES ('$name', '$sha', '$(date -u +%Y-%m-%dT%H:%M:%SZ) (seed)', '$COMMIT')" >/dev/null
+		echo "recorded $name (in seed.json)"
+	done
+	stage_end
+fi
+
 # --- Run the pending scripts ----------------------------------------------
 need_site=0
 for how in "${pending_how[@]+"${pending_how[@]}"}"; do [[ "$how" == site-* ]] && need_site=1; done
@@ -165,11 +215,13 @@ if [[ $DRY_RUN -eq 0 && $need_site -eq 1 ]]; then
 	kc() { security find-generic-password -s "$1" -w 2>/dev/null; }
 	SCHEMA_TOKEN="$(kc aph-production-emdash-token)" || die "keychain item aph-production-emdash-token not found"
 	CONTENT_TOKEN="$(kc aph-production-emdash-media-token)" || die "keychain item aph-production-emdash-media-token not found"
-	ACCESS_ID="$(kc aph-production-access-id)" || die "keychain item aph-production-access-id not found"
-	ACCESS_SECRET="$(kc aph-production-access-secret)" || die "keychain item aph-production-access-secret not found"
-	EMDASH_HEADERS="CF-Access-Client-Id: $ACCESS_ID"$'\n'"CF-Access-Client-Secret: $ACCESS_SECRET"
-	unset ACCESS_ID ACCESS_SECRET
-	export EMDASH_HEADERS
+	if [[ $ACCESS_EXPECTED -eq 1 ]]; then
+		ACCESS_ID="$(kc aph-production-access-id)" || die "keychain item aph-production-access-id not found"
+		ACCESS_SECRET="$(kc aph-production-access-secret)" || die "keychain item aph-production-access-secret not found"
+		EMDASH_HEADERS="CF-Access-Client-Id: $ACCESS_ID"$'\n'"CF-Access-Client-Secret: $ACCESS_SECRET"
+		unset ACCESS_ID ACCESS_SECRET
+		export EMDASH_HEADERS
+	fi
 fi
 
 if [[ $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
@@ -194,7 +246,9 @@ unset SCHEMA_TOKEN CONTENT_TOKEN EMDASH_HEADERS
 [[ $MODE == schema-only ]] && { echo; echo "done: schema only, nothing deployed (${SECONDS}s)"; exit 0; }
 
 # --- Build and deploy -----------------------------------------------------
-stage_start "build (CLOUDFLARE_ENV=production)"
+stage_start "install dependencies (npm ci) and build (CLOUDFLARE_ENV=production)"
+# The lockfile's dependencies, as Workers Builds gives staging.
+npm ci --no-audit --no-fund
 CLOUDFLARE_ENV=production npm run build
 generated=dist/server/wrangler.json
 [[ "$(jq -r .name "$generated")" == "$WORKER" ]] || die "the build's config isn't for $WORKER"

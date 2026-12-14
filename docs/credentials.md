@@ -1,8 +1,8 @@
 # Working together: credentials
 
-## Staging
-
 Names only. Never put a value in the repo, a PR, a log or a chat.
+
+## Staging
 
 | Keychain item (macOS) | What it's for |
 |---|---|
