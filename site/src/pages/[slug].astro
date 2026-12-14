@@ -1,9 +1,21 @@
 ---
 import { getEmDashEntry, getSeoMeta, decodeSlug, getSiteSettings } from "emdash";
 import { PortableText } from "emdash/ui";
+import { env } from "cloudflare:workers";
 import LinkMark from "../components/marks/Link.astro";
+import ProposeTopicForm from "../components/ProposeTopicForm.astro";
 import Base from "../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
+import {
+	deliver,
+	readFields,
+	saveSubmission,
+	validate,
+	verifyTurnstile,
+	type FieldErrors,
+	type FormEnv,
+	type TopicFields,
+} from "../utils/topic-submissions";
 
 const slug = decodeSlug(Astro.params.slug);
 
@@ -14,10 +26,59 @@ if (!slug) {
 const { entry: page, error, cacheHint } = await getEmDashEntry("pages", slug);
 if (error) throw error;
 
-if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+const isPost = Astro.request.method === "POST";
+if (Astro.cache?.enabled && !isPost) Astro.cache.set(cacheHint);
 
 if (!page) {
 	return Astro.rewrite("/404");
+}
+
+// The Propose a Topic form (#51): shown under that page's text, posted back here.
+const showTopicForm = slug === "propose-a-topic";
+const formEnv = env as unknown as FormEnv & { TURNSTILE_SITE_KEY?: string };
+let formValues: Partial<TopicFields> = {};
+let formErrors: FieldErrors = {};
+let formError: string | undefined;
+if (showTopicForm && isPost) {
+	const data = await Astro.request.formData().catch(() => null);
+	if (!data) {
+		formError = "Sorry, that didn't come through. Please try again.";
+		Astro.response.status = 400;
+	} else {
+		formValues = readFields(data);
+		formErrors = validate(formValues as TopicFields);
+		if (Object.keys(formErrors).length > 0) {
+			Astro.response.status = 400;
+		} else if (
+			!(await verifyTurnstile(
+				formEnv,
+				String(data.get("cf-turnstile-response") ?? ""),
+				Astro.request.headers.get("CF-Connecting-IP"),
+			))
+		) {
+			formError = "We couldn't confirm you're not a robot. Please complete the check and submit again.";
+			Astro.response.status = 400;
+		} else {
+			let id: string | undefined;
+			try {
+				id = await saveSubmission(formEnv, formValues as TopicFields);
+			} catch (e) {
+				console.error(`[topic-form] save failed: ${(e as Error).message}`);
+				formError = "Sorry, something went wrong and your topic wasn't saved. Please try again.";
+				Astro.response.status = 500;
+			}
+			if (id) {
+				// Saved: the visitor is done. Send it now; the cron retries if this fails.
+				const sending = deliver(formEnv, id).catch((e) =>
+					console.error(`[topic-form] ${id} send failed: ${(e as Error).message}`),
+				);
+				const ctx = Astro.locals.cfContext;
+				if (ctx) ctx.waitUntil(sending);
+				else await sending;
+				return Astro.redirect("/propose-a-topic-confirmation/", 303);
+			}
+		}
+	}
 }
 const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
 
@@ -42,6 +103,12 @@ const ptComponents = { mark: { link: LinkMark } };
 		<h1 {...page.edit.title}>{page.data.title}</h1>
 
 		<PortableText value={page.data.content} components={ptComponents} />
+
+		{
+			showTopicForm && (
+				<ProposeTopicForm siteKey={formEnv.TURNSTILE_SITE_KEY ?? ""} values={formValues} errors={formErrors} formError={formError} />
+			)
+		}
 	</article>
 </Base>
 
