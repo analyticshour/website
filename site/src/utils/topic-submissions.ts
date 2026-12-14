@@ -84,23 +84,34 @@ export function readFields(form: FormData): TopicFields {
 export function validate(fields: TopicFields): FieldErrors {
 	const errors: FieldErrors = {};
 	if (!fields.name) errors.name = "Please enter your name.";
-	else if (fields.name.length > LIMITS.name) errors.name = `Please keep your name under ${LIMITS.name} characters.`;
+	else if (fields.name.length > LIMITS.name) errors.name = `Please keep your name to ${LIMITS.name} characters or fewer.`;
 	if (!fields.email) errors.email = "Please enter your email address.";
 	else if (fields.email.length > LIMITS.email || !EMAIL.test(fields.email))
 		errors.email = "Please enter a valid email address.";
 	if (!fields.topic) errors.topic = "Please enter a topic.";
-	else if (fields.topic.length > LIMITS.topic) errors.topic = `Please keep the topic under ${LIMITS.topic} characters.`;
+	else if (fields.topic.length > LIMITS.topic) errors.topic = `Please keep the topic to ${LIMITS.topic} characters or fewer.`;
 	if (!fields.description) errors.description = "Please describe the topic.";
 	else if (fields.description.length > LIMITS.description)
-		errors.description = `Please keep the description under ${LIMITS.description.toLocaleString("en-US")} characters.`;
+		errors.description = `Please keep the description to ${LIMITS.description.toLocaleString("en-US")} characters or fewer.`;
 	if (fields.possibleGuests.length > LIMITS.possibleGuests)
-		errors.possibleGuests = `Please keep this under ${LIMITS.possibleGuests.toLocaleString("en-US")} characters.`;
+		errors.possibleGuests = `Please keep this to ${LIMITS.possibleGuests.toLocaleString("en-US")} characters or fewer.`;
 	return errors;
 }
 
-/** Cloudflare Turnstile server-side check. False on a failed or missing token, or when siteverify can't be reached. */
-export async function verifyTurnstile(env: FormEnv, token: string, ip: string | null): Promise<boolean> {
-	if (!token || !env.TURNSTILE_SECRET_KEY) return false;
+/**
+ * Cloudflare Turnstile server-side check. "failed": missing or refused token.
+ * "unavailable": no secret key configured, or siteverify can't be reached.
+ */
+export async function verifyTurnstile(
+	env: FormEnv,
+	token: string,
+	ip: string | null,
+): Promise<"ok" | "failed" | "unavailable"> {
+	if (!env.TURNSTILE_SECRET_KEY) {
+		console.error("[topic-form] TURNSTILE_SECRET_KEY is not set");
+		return "unavailable";
+	}
+	if (!token) return "failed";
 	const body = new FormData();
 	body.append("secret", env.TURNSTILE_SECRET_KEY);
 	body.append("response", token);
@@ -113,14 +124,14 @@ export async function verifyTurnstile(env: FormEnv, token: string, ip: string | 
 		});
 		if (!res.ok) {
 			console.error(`[topic-form] Turnstile siteverify answered HTTP ${res.status}`);
-			return false;
+			return "unavailable";
 		}
 		const result = (await res.json()) as { success?: boolean; "error-codes"?: string[] };
 		if (!result.success) console.warn(`[topic-form] Turnstile refused: ${(result["error-codes"] ?? []).join(",")}`);
-		return result.success === true;
+		return result.success === true ? "ok" : "failed";
 	} catch (error) {
 		console.error(`[topic-form] Turnstile siteverify failed: ${(error as Error).name}`);
-		return false;
+		return "unavailable";
 	}
 }
 
@@ -195,7 +206,8 @@ export async function deliver(env: FormEnv, id: string, now = new Date()): Promi
 	if (!claim) return "skipped";
 
 	const body = webhookBody(claim);
-	const timestamp = String(Math.floor(now.getTime() / 1000));
+	// Signed at send time, not at the start of a cron run (the Topic Manager allows 5 minutes).
+	const timestamp = String(Math.floor(Date.now() / 1000));
 	let status = 0;
 	let error: string | null = null;
 	try {
@@ -250,7 +262,11 @@ export async function runFormMaintenance(env: FormEnv, now = new Date()): Promis
 			.bind(now.toISOString(), RETRY_BATCH)
 			.all<{ id: string }>();
 		for (const { id } of due.results) {
-			await deliver(env, id, now);
+			try {
+				await deliver(env, id, now);
+			} catch (error) {
+				console.error(`[topic-form] ${id} retry failed: ${(error as Error).message}`);
+			}
 		}
 		const cutoff = new Date(now.getTime() - DELIVERED_RETENTION_DAYS * 86_400_000).toISOString();
 		const removed = await env.DB.prepare(`DELETE FROM topic_submissions WHERE status = 'delivered' AND delivered_at < ?`)

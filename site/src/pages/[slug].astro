@@ -49,16 +49,22 @@ if (showTopicForm && isPost) {
 		formErrors = validate(formValues as TopicFields);
 		if (Object.keys(formErrors).length > 0) {
 			Astro.response.status = 400;
-		} else if (
-			!(await verifyTurnstile(
-				formEnv,
-				String(data.get("cf-turnstile-response") ?? ""),
-				Astro.request.headers.get("CF-Connecting-IP"),
-			))
-		) {
+		}
+		const check =
+			Object.keys(formErrors).length > 0
+				? null
+				: await verifyTurnstile(
+						formEnv,
+						String(data.get("cf-turnstile-response") ?? ""),
+						Astro.request.headers.get("CF-Connecting-IP"),
+					);
+		if (check === "failed") {
 			formError = "We couldn't confirm you're not a robot. Please complete the check and submit again.";
 			Astro.response.status = 400;
-		} else {
+		} else if (check === "unavailable") {
+			formError = "The spam check isn't responding right now. Please try again in a few minutes.";
+			Astro.response.status = 503;
+		} else if (check === "ok") {
 			let id: string | undefined;
 			try {
 				id = await saveSubmission(formEnv, formValues as TopicFields);

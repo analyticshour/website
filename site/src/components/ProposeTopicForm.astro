@@ -59,6 +59,20 @@ const { siteKey, values = {}, errors = {}, formError } = Astro.props;
 
 <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
+<script>
+	// One submission per click: a second POST would reuse the single-use
+	// Turnstile token and show an error although the first was saved.
+	for (const form of document.querySelectorAll<HTMLFormElement>(".topic-form")) {
+		form.addEventListener("submit", () => {
+			const button = form.querySelector("button[type=submit]");
+			if (button instanceof HTMLButtonElement) {
+				button.disabled = true;
+				button.textContent = "Sending…";
+			}
+		});
+	}
+</script>
+
 <style>
 	.topic-form {
 		clear: both;
@@ -132,5 +146,9 @@ const { siteKey, values = {}, errors = {}, formError } = Astro.props;
 	}
 	button:hover {
 		color: var(--aqua);
+	}
+	button:disabled {
+		opacity: 0.7;
+		cursor: default;
 	}
 </style>
