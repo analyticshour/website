@@ -4,8 +4,8 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 
 ## Platform and process
 - Platform: EmDash on Astro, on Cloudflare Workers with D1 (database) and R2 (media). Two-step import (raw WordPress export, then transform into the clean content model).
-- Content through the admin; code and schema through PRs. Schema changes are scripts in schema/ with seed and types updated (docs/decisions/0001-schema-changes-through-prs.md). Imports are rerunnable and never overwrite edits made in the admin.
-- Hard cutover: one switch, no parallel publishing on WordPress, right after an episode publishes (after #313 on Dec 22). Production import order: schema scripts in date order, then import/transform.ts (with a fresh export of the Last Calls review Sheet), import/pages.ts, import/hosts.ts.
+- Content through the admin; code and schema through PRs. Schema changes are scripts in schema/ with seed and types updated (docs/decisions/0001-schema-changes-through-prs.md). Tables the Worker owns (not EmDash collections) are created by a rerunnable script in schema/ that takes the database name; they are not in the seed (0001, Dec 14 addendum). Imports are rerunnable and never overwrite edits made in the admin.
+- Hard cutover: one switch, no parallel publishing on WordPress, right after an episode publishes (after #313 on Dec 22). Production import order: schema scripts in date order (including those for tables the Worker owns, such as schema/2026-12-14-create-topic-submissions.sh, run with the database name), then import/transform.ts (with a fresh export of the Last Calls review Sheet), import/pages.ts, import/hosts.ts.
 - Pages are edited only on production once it exists; the production import brings WordPress text, not staging edits.
 - Staging is behind Cloudflare Access; scripts use the Access service token. Secrets live in the macOS keychain (docs/credentials.md) and Worker secrets.
 
@@ -35,6 +35,7 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 - A repeated submissionId is safe (no second item). Unsent submissions are retried, so a Topic Manager outage delays a submission instead of losing it.
 - Cloudflare Turnstile on the form. Staging always sends test: true.
 - The Topic Manager stores the item and emails a copy to contact@; the site sends no email.
+- Submissions are kept in the site's D1 indefinitely; nothing deletes them (decided Dec 14).
 
 ## DNS and mail
-- analyticshour.io DNS is on Cloudflare (since Dec 14); all records DNS only until launch. Mail stays at DreamHost for now. The registration is at Squarespace (Michael).
+- analyticshour.io DNS is on Cloudflare (since Dec 14); all records DNS only until launch. Mail stays at DreamHost for now. The registration is at Squarespace (a co-host).
