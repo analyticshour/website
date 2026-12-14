@@ -1,0 +1,41 @@
+# Decisions
+
+A one-page summary of every agreed decision (the numbered files in this folder hold the full reasoning for some). The agreed rules for the analyticshour.io replatform, summarised from the hub doc's decision log (the hub is the source of truth; this copy is for Claude Code sessions). Update this file in the same PR when a decision changes.
+
+## Platform and process
+- Platform: EmDash on Astro, on Cloudflare Workers with D1 (database) and R2 (media). Two-step import (raw WordPress export, then transform into the clean content model).
+- Content through the admin; code and schema through PRs. Schema changes are scripts in schema/ with seed and types updated (docs/decisions/0001-schema-changes-through-prs.md). Tables the Worker owns (not EmDash collections) are created by a rerunnable script in schema/ that takes the database name; they are not in the seed (0001, Dec 14 addendum). Imports are rerunnable and never overwrite edits made in the admin.
+- Hard cutover: one switch, no parallel publishing on WordPress, right after an episode publishes (after #313 on Dec 22). Production import order: schema scripts in date order (including those for tables the Worker owns, such as schema/2026-12-14-create-topic-submissions.sh, run with the database name), then import/transform.ts (with a fresh export of the Last Calls review Sheet), import/pages.ts, import/hosts.ts.
+- Pages are edited only on production once it exists; the production import brings WordPress text, not staging edits.
+- Staging is behind Cloudflare Access; scripts use the Access service token. Secrets live in the macOS keychain (docs/credentials.md) and Worker secrets.
+
+## Episodes and URLs
+- Episodes are their own collection. URLs stay /YYYY/MM/DD/slug/; old episodes route from legacy_path; every old URL must keep working.
+- Titles are stored without "#NNN:"; the design adds it from episode_number. SEO descriptions over 200 characters are left empty.
+- Episodes publish at 1:05 AM Eastern; imported episodes get 1:05 AM Eastern on their original date.
+- Transcripts on episode pages. Comments dropped. The podcast feed stays with Libsyn; /feed/podcast/ gets a 301.
+
+## Content model
+- Links: one standard links heading; links are their own collection with a closed list of kinds.
+- Last Calls (launch version): an episode with at least one Last Call link shows a Last Calls box grouped by person; its other links show as "Mentioned in the show". Source: the review Sheet ("Last Call?" Y = Last Call, N or blank = ordinary link; kind_override and reassign_to; no-link rows never imported).
+- Topics: 12 topics as a taxonomy on episodes, replacing WordPress tags and categories.
+- Guests: a taxonomy; no per-guest pages; /episodes/ filters by one or more guests; the 196 old /guests/<name>/ URLs redirect to that filter.
+- Hosts: a hosts collection, /hosts/ page alphabetical by last name, LinkedIn links.
+- WordPress pages brought over: About, FAQ, Subscribe, Propose a Topic, Privacy, Dear APH-y, Survey, APH+. /themes/ becomes a generated Where to start page.
+
+## Site features
+- Search: EmDash's built-in search at launch (episodes and pages); the APH Librarian MCP later.
+- Analytics: Cloudflare Web Analytics.
+- Sponsors at launch: sponsor text from show notes shown as styled sponsor blocks; the sponsor planner comes after launch.
+- Privacy policy must be updated before launch to cover analytics, embeds, the topic form and stored data.
+
+## Propose a Topic (agreed Dec 12)
+- The site form saves each submission in D1, then posts it to the Topic Manager's endpoint (aph-guests-app, POST /api/webhooks/form), signed with FORM_WEBHOOK_SECRET: HMAC-SHA256 of "<timestamp>.<raw body>", headers X-Form-Timestamp and X-Form-Signature: sha256=<hex>; requests older than 5 minutes are refused.
+- Body fields: name, email, topic, description, possibleGuests (optional), submissionId, submittedAt; test: true is checked and signed but stores and sends nothing. Responses: 201 stored, 200 duplicate or test, 400 bad body, 401 bad signature.
+- A repeated submissionId is safe (no second item). Unsent submissions are retried, so a Topic Manager outage delays a submission instead of losing it.
+- Cloudflare Turnstile on the form. Staging always sends test: true.
+- The Topic Manager stores the item and emails a copy to contact@; the site sends no email.
+- Submissions are kept in the site's D1 indefinitely; nothing deletes them (decided Dec 14).
+
+## DNS and mail
+- analyticshour.io DNS is on Cloudflare (since Dec 14); all records DNS only until launch. Mail stays at DreamHost for now. The registration is at Squarespace (a co-host).
