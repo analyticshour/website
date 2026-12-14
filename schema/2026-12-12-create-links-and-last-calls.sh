@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: site-schema
 # Schema change 2026-12-12: the "links" and "last_calls" collections.
 #
 #   last_calls (Last Calls / Last Call), no public route:

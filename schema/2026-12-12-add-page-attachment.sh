@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: site-schema
 # Schema change 2026-12-12 (4): pages.attachment, a file field.
 #
 #   pages.attachment   file, optional   a download that belongs to the page

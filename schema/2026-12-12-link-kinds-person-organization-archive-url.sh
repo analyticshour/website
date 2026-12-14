@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: site-schema
 # Schema change 2026-12-12 (3): kinds Person and Organization; links.archive_url.
 # See docs/requirements/last-calls-and-link-types.md.
 #

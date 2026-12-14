@@ -8,6 +8,8 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 - Hard cutover: one switch, no parallel publishing on WordPress, right after an episode publishes (after #313 on Dec 22). Production import order: schema scripts in date order (including those for tables the Worker owns, such as schema/2026-12-14-create-topic-submissions.sh, run with the database name), then import/transform.ts (with a fresh export of the Last Calls review Sheet), import/pages.ts, import/hosts.ts.
 - Pages are edited only on production once it exists; the production import brings WordPress text, not staging edits.
 - Staging is behind Cloudflare Access; scripts use the Access service token. Secrets live in the macOS keychain (docs/credentials.md) and Worker secrets.
+- Production (Dec 14, docs/decisions/0002-production-promote.md): its own Worker aph-site-production, D1 aph-production, R2 aph-media-production and KV. Code reaches it only through `npm run deploy:production` (pending schema scripts in date order, then wrangler deploy); no Workers Builds. Content is entered in the production admin, never deployed. Every schema script carries a `# deploy-production:` line. Every secret is a Worker secret, never a dashboard variable.
+- Until cutover, production's workers.dev address is behind Cloudflare Access (no noindex tag anywhere) and FORM_WEBHOOK_TEST stays "true"; the launch checklist is in docs/production.md. Daily EmDash backups on, cron on, as on staging.
 
 ## Episodes and URLs
 - Episodes are their own collection. URLs stay /YYYY/MM/DD/slug/; old episodes route from legacy_path; every old URL must keep working.

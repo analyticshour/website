@@ -1,0 +1,63 @@
+# 0002: Production is its own environment, and code reaches it only by a manual promote
+
+Status: accepted · Date: 2026-12-14 · Issue: #47
+
+## Context
+
+Staging (Worker `aph-site-staging`) deploys from main through Workers Builds,
+and its PRs get preview URLs. Production needs the opposite: nothing ships
+unless someone decides it should, and schema scripts run before the code that
+needs them (0001). Content on production is entered in the admin, so a
+deploy must never carry content.
+
+## Decision
+
+- **Separate resources.** Production has its own Worker `aph-site-production`,
+  D1 `aph-production`, R2 `aph-media-production` and Session KV
+  `aph-production-session`. Nothing is shared with staging. They are the
+  `production` environment in `site/wrangler.jsonc`; the top level stays staging.
+- **Code ships only by the promote step**, `npm run deploy:production` in
+  `site/` (`site/scripts/deploy-production.sh`). It runs only from a clean
+  main that matches origin/main, prints a D1 restore point, runs every
+  `schema/` script not yet applied to production in date order, then builds
+  with `CLOUDFLARE_ENV=production` and runs `wrangler deploy`. There is no
+  Workers Builds hookup for production. `--schema-only` runs the scripts
+  without deploying; `--dry-run` changes nothing.
+- **Which scripts have run** is recorded in production's own D1, table
+  `aph_schema_runs` (script, sha256, applied_at, git_commit), which the promote
+  script creates. A Time Travel restore rewinds it along with the schema it
+  describes. A recorded script whose file has changed stops the promote: a
+  script that has run on production never changes; add a new dated one.
+- **Every script in `schema/` says how production runs it**, in a
+  `# deploy-production: <how>` line (`skip`, `d1`, `site-schema`,
+  `site-content`, `site-schema-content`; see the script's header). A script
+  without one stops the promote before anything changes.
+- **Content is never deployed.** Episodes, pages and hosts are entered in the
+  production admin; the one-time import at cutover is the exception
+  (`docs/production.md`).
+- **Until cutover**, production's workers.dev address is behind Cloudflare
+  Access (issue #47 said Access off; changed Dec 14 so nobody sees or claims
+  the site before launch). No noindex tag anywhere: Access keeps crawlers out,
+  and a forgotten noindex would hide the real site. `FORM_WEBHOOK_TEST` stays
+  "true". Removing Access and setting it to "false" are launch-checklist items.
+- **The first deploy creates the Worker with workers.dev off**
+  (`--first-deploy`), so the site is never reachable before Access protects
+  it. `wrangler.jsonc` says `workers_dev: true`, so every later deploy keeps it
+  on; at cutover the custom domains are added and workers.dev can be turned off
+  in the same PR.
+- **Every secret is a Worker secret** (`wrangler secret put … --env
+  production`), never a var in `wrangler.jsonc` or a dashboard Text variable:
+  a deploy deletes dashboard variables. Production has its own
+  `EMDASH_ENCRYPTION_KEY`.
+- **Backups:** EmDash's daily backups (Settings → Backups, on), stored in
+  `aph-media-production` under `backups/`, run by the cron trigger, as on
+  staging. D1 Time Travel gives restore points for the last 30 days.
+
+## Consequences
+
+- A merged PR is on staging within minutes but on production only after
+  someone runs the promote. The PR says what production needs.
+- A new schema script needs its `deploy-production` line; the promote refuses
+  it otherwise.
+- Restore points cover D1 only. Media uploaded to R2 after a restore point
+  stays in the bucket if D1 is rolled back.

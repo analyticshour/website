@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: site-schema
 # Schema change 2026-12-12 (5): the "hosts" collection.
 #
 #   hosts (Hosts / Host), no public route of its own (/hosts/ lists them):

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: site-schema
 # Schema change 2026-12-11: episodes admin layout.
 #   - Field order (all nine fields, every time), as Tim set it on staging:
 #       episode_number, title, audio_url, show_notes, featured_image,
