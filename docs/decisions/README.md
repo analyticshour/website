@@ -20,7 +20,7 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 
 ## Content model
 - Links: one standard links heading; links are their own collection with a closed list of kinds.
-- Last Calls (launch version): an episode with at least one Last Call link shows a Last Calls box grouped by person; its other links show as "Mentioned in the show". Source: the review Sheet ("Last Call?" Y = Last Call, N or blank = ordinary link; kind_override and reassign_to; no-link rows never imported). Asides, and things someone else brings up during a Last Call, count as Last Calls (Dec 15).
+- Last Calls (launch version): an episode with at least one Last Call link shows a Last Calls box grouped by person; its other links show as "Mentioned in the show". Source: the review Sheet ("Last Call?" Y = Last Call, N or blank = ordinary link; kind_override and reassign_to; no-link rows never imported). Asides, and things someone else brings up during a Last Call, count as Last Calls (Dec 15). A Last Call belongs to the person the Sheet ends up naming (`reassign_to`, otherwise `person`), one per person per episode; `last_call_id` never decides whose it is. Someone with none in that episode gets one, also from a row with no `last_call_id` (Dec 15).
 - Topics: 12 topics as a taxonomy on episodes, replacing WordPress tags and categories.
 - Guests: a taxonomy; no per-guest pages; /episodes/ filters by one or more guests; the 196 old /guests/<name>/ URLs redirect to that filter.
 - Hosts: a hosts collection, /hosts/ page alphabetical by last name, LinkedIn links.

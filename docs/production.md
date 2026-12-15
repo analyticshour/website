@@ -239,15 +239,14 @@ Changed since, so the numbers above are not what cutover will see:
 Writing can't be made faster by doing more at once. Measured on staging: 3.4 s a
 record (a link or Last Call) with one episode at a time, 3.3 s with 6, 3.4 s with
 16, with no errors. The database takes one write at a time, so the others wait.
-Six at once does make reading faster. Expected times on production, at the
-rehearsal's 2.7 s a record:
+Six at once does make reading faster. Expected times on production:
 
-| Run | Expect |
-|---|---:|
-| Dry run, or a rerun with nothing to write | 2 min |
-| Cutover, after a fresh WordPress import | 2 min, plus 2.7 s a changed link or Last Call, a few seconds a changed episode and about a minute a new one |
-| The final Sheet, before cutover (below) | 50 min |
-| Everything from empty (4,400 records) | 3 h 45 min |
+| Run | Expect | Based on |
+|---|---:|---|
+| Dry run, or a rerun with nothing to write | 2 min | Measured on production, Dec 15: a dry run took 1 min 39 s (episodes are now read six at a time) |
+| Cutover, after a fresh WordPress import | 5 min | Estimate: 2 min, plus 2.7 s a changed link or Last Call, 4 s a changed episode and about a minute a new one with its links |
+| The final Sheet, before cutover (below) | 50 min | Estimate: 1,077 records at the rehearsal's 2.7 s |
+| Everything from empty | 3 h 45 min | Estimate: 4,400 records at 2.7 s, plus 20 min for episodes and images |
 
 ### The final Sheet, before cutover
 
@@ -261,9 +260,15 @@ OUT=~/aph-wp-import/$(date +%F)-sheet && mkdir -p "$OUT"
 node import/stage.ts "$IN/d1.sqlite" --media "$IN/wrangler-state/v3/r2"
 ```
 
-Expect 2 episodes "would update" (#82 and #153), 2 files uploaded, and, with the
-AI pass's 721 rows in the Sheet, about 722 links "would update" and 355 Last Calls
-"would create". Read the names in the line "last calls the sheet doesn't list":
+Expect 2 episodes "would update" (#82 and #153) and 2 files uploaded. The rest
+depends on the Sheet:
+
+| In the Sheet | Links "would update" | Last Calls "would create" | New people |
+|---|---:|---:|---:|
+| The AI pass's 721 rows | 722 | 355 | 0 |
+| Also the 19 high-confidence Ys it left to Tim | 741 | 368 | 13 |
+
+Read the names in the line "last calls the sheet doesn't list":
 a misspelled guest would be there. In step 6 use
 `--source-label "WordPress import of 2026-12-15"`.
 

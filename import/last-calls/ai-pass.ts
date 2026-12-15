@@ -106,7 +106,7 @@ function onlyBefore(e: Episode, r: Row): Mention | null {
 	return ms.some((m) => m.turn >= e.seg!.start) ? null : (ms[0] ?? null);
 }
 
-/** Everyone the sheet knows gave a Last Call in the episode: the only people reassign_to can name. */
+/** Everyone the sheet knows gave a Last Call in the episode. */
 function givers(n: number): Set<string> {
 	return new Set(sheet.filter((r) => epOf(r) === n && r.last_call_id).map((r) => r.person));
 }
