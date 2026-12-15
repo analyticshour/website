@@ -224,6 +224,11 @@ have commenters' email addresses).
   alone. Not measured. Creating the 323 episodes took 15 minutes, so about 20
   minutes is a fair guess.
 - After a wipe, or a restore to before the rehearsal, allow 4 hours again.
+- The rehearsal ran before the AI pass (#72) was in the Sheet. Pasting its 721
+  `fill` = yes rows in adds about 1,076 writes (721 links, 355 new Last Calls),
+  roughly 50 minutes at the rehearsal's pace. Once the Sheet is final, run steps
+  1, 5 and 6 again before cutover day, with the Dec 15 `raw.db` still staged:
+  nothing else changes, and cutover day is short again.
 - Restore point from before the import:
   `0000000e-00000048-00005142-aba57327c5255359744c57559a9b745c` (16:57 UTC).
 - The Sheet's row `#293-L8` stopped the first dry run: marked Y and reassigned to
