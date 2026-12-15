@@ -43,3 +43,21 @@ What goes in the sheet:
 - Other links are never listed for their kind: a high-confidence kind is used, anything else leaves `kind` empty.
 
 Only spam and parked pages are marked hijacked automatically. Any other title that shares no word with the label gets a note in the sheet, because most of those are the right page under another name.
+
+## The AI pass
+
+Proposes "Last Call?" and `reassign_to` for the rows Tim hasn't filled, so he reviews only the uncertain ones. It works on local files: it fetches nothing and never changes the sheet. `ai-pass.ts` prepares, scores and writes; a model does the judging in between, with `ai-pass-prompt.md` as its instructions.
+
+```
+node import/last-calls/ai-pass.ts prep  --work <dir>
+#   subagents, about 9 episodes each, follow ai-pass-prompt.md and write <dir>/answers/<n>.json
+node import/last-calls/ai-pass.ts score --work <dir>
+node import/last-calls/ai-pass.ts write --work <dir> --fill high:Y --out ../design-handoff/last-calls-ai-pass.csv
+```
+
+- `prep` leaves out Tim's values and the detector's confidence, so the calibration is blind.
+- `score` compares the answers with Tim's values for the episodes he has reviewed (#290 and up, `--reviewed-from`), per confidence band, next to the original detector. Run it on those episodes before judging the rest, and don't change the prompt in between.
+- `write` covers the blank rows with a link below that episode. `--fill` names the bands that go in without review (`fill` = yes). A row the import would refuse (a `reassign_to` who has no Last Call in the sheet for that episode, or a Y on a row with no `last_call_id`) is always left to Tim, with the reason in its note. Before writing, it checks that the sheet with the filled rows still imports.
+- A link spoken only before the announcement is N without asking the model. The detector already leaves those out of the sheet, so in practice this only guards against a detector change.
+
+The CSV holds `row_id`, `last_call`, `reassign_to`, `confidence`, `note` and `fill`. It is not in the repository.
