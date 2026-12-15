@@ -40,4 +40,4 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 - Submissions are kept in the site's D1 indefinitely; nothing deletes them (decided Dec 14).
 
 ## DNS and mail
-- analyticshour.io DNS is on Cloudflare (since Dec 14); all records DNS only until launch. Mail stays at DreamHost for now. The registration is at Squarespace (a co-host).
+- analyticshour.io DNS is on Cloudflare (since Dec 14); all records DNS only until launch. At launch, www.analyticshour.io redirects (301) to analyticshour.io through a zone Redirect Rule (decided Dec 14; docs/production.md). Mail stays at DreamHost for now. The registration is at Squarespace (a co-host).

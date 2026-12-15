@@ -102,6 +102,12 @@ for the database. The restore doesn't remove files added to R2 since.
 ## The import (rehearsal and cutover)
 
 Order from `docs/decisions/README.md`. Each step is rerunnable; time each.
+The cutover import runs on top of the rehearsal's data: no wipe (decided
+Dec 14). What a rerun does to what is already there (`import/README.md`):
+episodes are brought back in line with WordPress (fields, topics, links), so
+don't edit imported episodes in the production admin before cutover; pages and
+hosts that exist are left alone, so a WordPress page edited after the rehearsal
+isn't brought over again.
 The exact commands are settled in the rehearsal (#47 step 3): `stage.ts` reads
 the database of a scratch site that ran EmDash's WordPress importer, plus its
 media (`--media`), not the WordPress export itself.
@@ -122,16 +128,17 @@ media (`--media`), not the WordPress export itself.
 In this order, right after an episode publishes (decisions README: after #313):
 
 1. Final import (above) against production; the old-URL check passes.
-2. Attach analyticshour.io and www.analyticshour.io to `aph-site-production` as
-   custom domains, removing the two WordPress A records as you do. The site is
-   public on them from here, still with the test Turnstile keys and
-   `FORM_WEBHOOK_TEST` "true": keep steps 2 to 4 short.
-3. Move the admin to analyticshour.io before workers.dev goes away (Tim and
-   Michael both, so Michael is needed in the cutover window):
+2. Attach analyticshour.io to `aph-site-production` as a custom domain,
+   removing its WordPress A record as you do. Replace www's WordPress A record
+   with a proxied record (AAAA `100::`) so the www Redirect Rule (below, made
+   beforehand) answers it. The site is public from here, still with the test
+   Turnstile keys and `FORM_WEBHOOK_TEST` "true": keep steps 2 to 4 short.
+3. Move the admin to analyticshour.io before workers.dev goes away (every
+   admin; see "Michael's sign-in" below):
    - Settings → General → "Change domain" to https://analyticshour.io. It checks
      the domain answers, so it fails until step 2's domain and certificate are
-     active: wait and retry. Skip its "Email all users?" offer (Michael does his
-     own below). Invite and sign-in links use the new domain from then on.
+     active: wait and retry. Skip its "Email all users?" offer: production has
+     no email provider, so it can't send. Invite and sign-in links use the new domain from then on.
    - Each admin, signed in at the workers.dev address, uses "Continue on
      analyticshour.io" to add a passkey there (a passkey only works on the host
      it was made on; the handover only works for the signed-in user), then signs
@@ -146,6 +153,32 @@ In this order, right after an episode publishes (decisions README: after #313):
    then `npm run deploy:production`.
 6. Remove the Cloudflare Access application for the workers.dev address (the
    deploy turned that address off).
-7. Check again that Tim and Michael can sign in on analyticshour.io.
+7. Check again that every admin can sign in on analyticshour.io, and that
+   https://www.analyticshour.io/about/?x=1 redirects (301) to
+   https://analyticshour.io/about/?x=1.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@.
+
+Before launch day:
+
+- **www Redirect Rule** (Cloudflare dashboard, zone analyticshour.io → Rules →
+  Redirect Rules): when hostname equals `www.analyticshour.io`, redirect to
+  `concat("https://analyticshour.io", http.request.uri.path)`, status 301,
+  preserve query string. It does nothing while www is DNS only, so it can be
+  made ahead and checked in step 7.
+
+### Michael's sign-in
+
+Production has no email provider (no SMTP in Settings → Email, no email
+plugin): invites still work, but the admin shows the link to pass on by hand,
+and magic links and recovery emails are unavailable. EmDash refuses an invite
+for an email address that already has a user, and has no way to delete one. So
+either:
+
+- Michael is invited before cutover and does the handover in step 3 himself
+  during the cutover window; or
+- Michael is invited only after cutover, on analyticshour.io (Tim sends him
+  the link). Then he isn't invited during setup.
+
+Setting up SMTP in Settings → Email would add magic-link sign-in as a fallback.
+
