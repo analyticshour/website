@@ -245,7 +245,7 @@ Six at once does make reading faster. Expected times on production:
 |---|---:|---|
 | Dry run, or a rerun with nothing to write | 2 min | Measured on production, Dec 15: a dry run took 1 min 39 s (episodes are now read six at a time) |
 | Cutover, after a fresh WordPress import | 5 min | Estimate: 2 min, plus 2.7 s a changed link or Last Call, 4 s a changed episode and about a minute a new one with its links |
-| The final Sheet, before cutover (below) | 50 min | Estimate: 1,077 records at the rehearsal's 2.7 s |
+| The final Sheet, before cutover (below) | 50 to 60 min | Estimate: 1,077 records at the rehearsal's 2.7 s (staging took 3.5 s each) |
 | Everything from empty | 3 h 45 min | Estimate: 4,400 records at 2.7 s, plus 20 min for episodes and images |
 
 ### The final Sheet, before cutover
