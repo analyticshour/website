@@ -13,7 +13,7 @@ Check, in this order:
 1. Does it do what the spec asks, all of it, and nothing the spec didn't ask for? List gaps and extras.
 2. Does it contradict anything in docs/decisions/README.md? Quote the decision.
 3. Security: no secret, token, database URL or personal data in code, commits, logs, reports or test fixtures. Secrets come from the keychain or Worker secrets only. Nothing is printed with set -x.
-4. Data safety: schema changes go through a script in schema/ plus seed and types (docs/decisions/0001-schema-changes-through-prs.md); imports are rerunnable and never overwrite admin edits; any staging write is preceded by a restore point.
+4. Data safety: schema changes go through a script in schema/ plus seed and types (docs/decisions/0001-schema-changes-through-prs.md); imports are rerunnable; rerunning import/transform.ts resets imported episodes to WordPress (decisions README); other imports never overwrite admin edits; any staging write is preceded by a restore point.
 5. Correctness: edge cases, error paths, what happens on retry or rerun, what happens when a dependency is down.
 6. Production: what has to be run, set or configured for this to work in production, and whether the PR says so.
 7. Wording visitors will see: plain, consistent with the existing site.

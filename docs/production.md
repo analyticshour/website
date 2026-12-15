@@ -92,8 +92,9 @@ for the database. The restore doesn't remove files added to R2 since.
    the build from `--first-deploy`: `seed` scripts are those in that build's
    seed.json (`SEED_BASELINE` in the promote script). If a schema script merges
    before the wizard runs, redeploy first and update `SEED_BASELINE` in a PR.
-5. Michael: see "Michael's sign-in" below before inviting him. Create the two API tokens (scopes as staging's, in
-   `docs/credentials.md`) and put them in the keychain.
+5. Don't invite Michael (see "Michael's sign-in" below). Create the two API
+   tokens (scopes as staging's, in `docs/credentials.md`) and put them in the
+   keychain.
 6. A Turnstile widget for analyticshour.io, www.analyticshour.io and the
    workers.dev host. Its secret goes in the keychain as
    `aph-production-turnstile-secret`; its site key goes in the launch PR. Both
@@ -110,7 +111,7 @@ Order from `docs/decisions/README.md`. Each step is rerunnable; time each.
 The cutover import runs on top of the rehearsal's data: no wipe (decided
 Dec 14). What a rerun does to what is already there (`import/README.md`):
 episodes are brought back in line with WordPress (fields, topics, links), so
-don't edit imported episodes in the production admin before cutover; pages and
+no episode edits on production before cutover; pages and
 hosts that exist are left alone, so a WordPress page edited after the rehearsal
 isn't brought over again.
 The exact commands are settled in the rehearsal (#47 step 3): `stage.ts` reads
@@ -137,16 +138,15 @@ In this order, right after an episode publishes (decisions README: after #313):
    removing its WordPress A record as you do. Replace www's WordPress A record
    with a proxied record (AAAA `100::`) so the www Redirect Rule (setup step 7) answers it. The site is public from here, still with the test
    Turnstile keys and `FORM_WEBHOOK_TEST` "true": keep steps 2 to 4 short.
-3. Move the admin to analyticshour.io before workers.dev goes away (every
-   admin; see "Michael's sign-in" below):
+3. Move the admin to analyticshour.io before workers.dev goes away (Tim, the
+   only admin until step 9):
    - Settings → General → "Change domain" to https://analyticshour.io. It checks
      the domain answers, so it fails until step 2's domain and certificate are
      active: wait and retry. Skip its "Email all users?" offer: production has
      no email provider, so it can't send. Invite and sign-in links use the new domain from then on.
-   - Each admin, signed in at the workers.dev address, uses "Continue on
-     analyticshour.io" to add a passkey there (a passkey only works on the host
-     it was made on; the handover only works for the signed-in user), then signs
-     in on analyticshour.io to confirm. Admins use analyticshour.io, not www.
+   - Signed in at the workers.dev address, use "Continue on analyticshour.io"
+     to add a passkey there (a passkey only works on the host it was made on),
+     then sign in on analyticshour.io to confirm. Admins use analyticshour.io, not www.
 4. Merge the launch PR: `FORM_WEBHOOK_TEST` "false" and the real
    `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
    `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
@@ -157,32 +157,24 @@ In this order, right after an episode publishes (decisions README: after #313):
    then `npm run deploy:production`.
 6. Remove the Cloudflare Access application for the workers.dev address (the
    deploy turned that address off).
-7. Check again that every admin can sign in on analyticshour.io, and that
+7. Check again that Tim can sign in on analyticshour.io, and that
    https://www.analyticshour.io/about/?x=1 redirects (301) to
    https://analyticshour.io/about/?x=1.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@.
+9. Invite Michael in the admin on analyticshour.io and DM him the link (no
+   email provider: the admin shows it). The link expires after 7 days.
 
 
-### Michael's sign-in
+### Michael's sign-in (decided Dec 14)
 
-Production has no email provider (no SMTP in Settings → Email, no email
-plugin): invites still work, but the admin shows the link to pass on by hand,
-and magic links and recovery links are unavailable. EmDash refuses an invite
-for an email address that already has a user (the user is created when an
-invite is accepted; an unaccepted invite blocks nothing and expires after 7
-days), and can't delete a user. An invite's link points at the address in use
-when it was made. The ways to have Michael signed in after cutover:
+Michael accepts no invite on production until after cutover. Launch step 9:
+Tim invites him on analyticshour.io and sends him the link in a DM. Until then
+Tim is the only admin, so launch step 3 needs only Tim.
 
-- He accepts an invite before cutover and does the handover in launch step 3
-  himself, in the cutover window.
-- He doesn't accept an invite until after cutover; Tim invites him on
-  analyticshour.io and sends him the link.
-- He accepts one before cutover and isn't there at cutover: Tim changes that
-  user's email to another address and disables it, then invites Michael's real
-  address on analyticshour.io. (The users API allows the email change; not
-  checked in the admin screen.)
-- An email provider (SMTP in Settings → Email, e.g. DreamHost's, needing mail
-  credentials): then "Send recovery" emails him a sign-in link on
-  analyticshour.io after cutover, and magic links work too.
-
+Why: production has no email provider (no SMTP at launch; post-launch
+issue #70), so invites give a link to pass on by hand and there are no magic or
+recovery links. A passkey only works on the host it was made on, and EmDash
+refuses a second invite for an address that already has a user (an accepted
+invite creates the user; an unaccepted one blocks nothing). An invite made on
+analyticshour.io after cutover avoids all three.
