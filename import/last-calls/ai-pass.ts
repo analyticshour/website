@@ -5,14 +5,17 @@
 //
 //   node import/last-calls/ai-pass.ts prep  --work <dir>
 //   node import/last-calls/ai-pass.ts score --work <dir>
-//   node import/last-calls/ai-pass.ts write --work <dir> --fill high:Y,high:N --out ../design-handoff/last-calls-ai-pass.csv
-//   options: --sheet ../design-handoff/last-calls-reviewed.csv  --db import/.work/raw.db  --reviewed-from 290
+//   node import/last-calls/ai-pass.ts write --work <dir> --fill high:Y:given --out ../design-handoff/last-calls-ai-pass.csv \
+//        --disagree-out ../design-handoff/last-calls-ai-pass-prefilled.csv
+//   options: --sheet ../design-handoff/last-calls-reviewed.csv  --detector ../design-handoff/last-calls-full.csv
+//            --db import/.work/raw.db  --reviewed-from 290
 //
 // prep   writes <dir>/episodes/<n>.md (what the model reads) and <dir>/full/<n>.txt (the whole transcript).
 //        They never hold Tim's values or the detector's confidence.
-// score  compares <dir>/answers/<n>.json with Tim's values, for the episodes he has reviewed.
+// score  compares <dir>/answers/<n>.json and <dir>/how/<n>.json with Tim's values, for the episodes he has reviewed.
 // write  writes the CSV for the blank rows of the other episodes, and checks that the sheet with the
-//        filled rows still imports (lib/reviewed-links.ts).
+//        filled rows still imports (lib/reviewed-links.ts). --disagree-out lists the rows that already
+//        have a value the pass disagrees with; they are never changed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { dirname, join, resolve } from "node:path";
@@ -33,19 +36,28 @@ const { values: args, positionals } = parseArgs({
 	options: {
 		work: { type: "string" },
 		sheet: { type: "string", default: resolve(here, "../../../design-handoff/last-calls-reviewed.csv") },
+		/** The detector's own output: which rows it pre-accepted, so came with a Y already filled in. */
+		detector: { type: "string", default: resolve(here, "../../../design-handoff/last-calls-full.csv") },
 		db: { type: "string", default: resolve(here, "../.work/raw.db") },
 		/** Tim has reviewed every episode from this one up. */
 		"reviewed-from": { type: "string", default: "290" },
-		/** Which answers are filled without review, as confidence:value. */
+		/** Which answers are filled without review: confidence:N, or confidence:Y:how the link comes up. */
 		fill: { type: "string" },
 		out: { type: "string" },
+		"disagree-out": { type: "string" },
 	},
 });
 const command = positionals[0];
 if (!["prep", "score", "write"].includes(command) || !args.work || (command === "write" && (!args.out || !args.fill))) {
-	console.error("usage: node import/last-calls/ai-pass.ts prep|score|write --work <dir> [--fill high:Y,high:N --out file.csv]");
+	console.error("usage: node import/last-calls/ai-pass.ts prep|score|write --work <dir> [--fill high:Y:given --out file.csv]");
 	process.exit(2);
 }
+const fillBands = new Set(args.fill?.split(",") ?? []);
+for (const b of fillBands)
+	if (!/^(?:high|medium|low):(?:N|Y:(?:given|aside|other))$/.test(b)) {
+		console.error(`--fill "${b}" is not a band: use confidence:N or confidence:Y:given|aside|other, e.g. high:Y:given`);
+		process.exit(2);
+	}
 const work = resolve(args.work);
 const reviewedFrom = Number(args["reviewed-from"]);
 
@@ -56,7 +68,11 @@ const answerOf = (r: Row) => r[ANSWER].toUpperCase();
 const giverOf = (r: Row) => r.reassign_to || r.person;
 
 type Episode = { number: number; title: string; turns: Turn[]; seg: Segment | null; links: LinkRecord[]; index: TranscriptIndex };
-type Answer = { row_id: string; last_call: "Y" | "N"; person: string; confidence: "high" | "medium" | "low"; note: string };
+type Answer = { row_id: string; last_call: "Y" | "N"; person: string; confidence: "high" | "medium" | "low"; note: string; how: How };
+/** Given as (part of) the Last Call, the giver's own aside, or brought up by someone else. Empty on N. */
+type How = "given" | "aside" | "other" | "";
+const HOWS = ["given", "aside", "other"];
+const bandOf = (a: Answer) => `${a.confidence}:${a.last_call}${a.last_call === "Y" ? `:${a.how}` : ""}`;
 
 const sheet = parseCsv(readFileSync(args.sheet!, "utf8"));
 const rowsByEpisode = Map.groupBy(
@@ -100,7 +116,7 @@ else if (command === "score") score();
 else write();
 
 function prep() {
-	for (const d of ["episodes", "full", "answers"]) mkdirSync(join(work, d), { recursive: true });
+	for (const d of ["episodes", "full", "answers", "how"]) mkdirSync(join(work, d), { recursive: true });
 	for (const e of episodes.values()) {
 		const line = (t: Turn) => `[${t.ts ?? "?"}] ${t.speaker}: ${t.text}`;
 		const at = (m: Mention | undefined) => (m ? `[${e.turns[m.turn].ts}] ${e.turns[m.turn].speaker} (words: ${m.words.join(", ")})` : "none found");
@@ -159,9 +175,24 @@ function readAnswers(nums: number[]): Map<string, Answer> {
 			if (!["Y", "N"].includes(a.last_call)) errors.push(`${a.row_id}: last_call is "${a.last_call}"`);
 			if (!["high", "medium", "low"].includes(a.confidence)) errors.push(`${a.row_id}: confidence is "${a.confidence}"`);
 			if (a.last_call === "Y" && !/^.+ \((?:host|guest)\)$/.test(a.person)) errors.push(`${a.row_id}: person is "${a.person}"`);
-			out.set(a.row_id, { ...a, note: String(a.note ?? "").replace(/\s+/g, " ").trim() });
+			out.set(a.row_id, { ...a, how: "", note: String(a.note ?? "").replace(/\s+/g, " ").trim().replace(/\.$/, "") });
 		}
 		for (const id of want) errors.push(`${id}: no answer`);
+		// The second question, on the Y rows.
+		const yes = new Set(list.filter((a) => a.last_call === "Y").map((a) => a.row_id));
+		let hows: { row_id: string; how: How }[] = [];
+		try {
+			hows = JSON.parse(readFileSync(join(work, "how", `${n}.json`), "utf8"));
+		} catch (err) {
+			errors.push(`#${n}: how: ${(err as Error).message}`);
+			continue;
+		}
+		for (const h of hows) {
+			if (!yes.delete(h.row_id)) errors.push(`#${n}: how: unexpected or repeated row ${h.row_id}`);
+			else if (!HOWS.includes(h.how)) errors.push(`${h.row_id}: how is "${h.how}"`);
+			else out.get(h.row_id)!.how = h.how;
+		}
+		for (const id of yes) errors.push(`${id}: no answer to how`);
 	}
 	if (errors.length) {
 		console.error(errors.join("\n"));
@@ -176,7 +207,7 @@ function proposal(r: Row, answers: Map<string, Answer>): Answer & { rule1: boole
 	const a = answers.get(r.row_id)!;
 	if (!m) return { ...a, rule1: false };
 	const t = episodes.get(epOf(r))!.turns[m.turn];
-	return { row_id: r.row_id, last_call: "N", person: "", confidence: "high", note: `Only mentioned before the Last Call announcement (${t.ts}, ${t.speaker})`, rule1: true };
+	return { row_id: r.row_id, last_call: "N", person: "", confidence: "high", note: `Only mentioned before the Last Call announcement (${t.ts}, ${t.speaker})`, how: "", rule1: true };
 }
 
 function score() {
@@ -184,6 +215,9 @@ function score() {
 	const answers = readAnswers([...new Set(rows.map(epOf))]);
 	const known = rows.filter((r) => answerOf(r));
 	console.log(`${known.length} rows with Tim's value; ${rows.length - known.length} left blank by Tim, not scored: ${rows.filter((r) => !answerOf(r)).map((r) => r.row_id).join(", ") || "none"}`);
+	// The detector pre-accepted some rows: they came with a Y filled in, and are the easy ones. The rows
+	// still blank are the others, so the bands are chosen on the others.
+	const preAccepted = new Set(parseCsv(readFileSync(args.detector!, "utf8").replace('"accept"', `"${ANSWER}"`)).filter((r) => r[ANSWER] === "Y").map((r) => r.row_id));
 	type Judged = { r: Row; band: string; said: string; yn: boolean; person: boolean | null };
 	const judged = (f: (r: Row) => { band: string; said: "Y" | "N"; person: string }): Judged[] =>
 		known.map((r) => {
@@ -191,37 +225,43 @@ function score() {
 			const yn = p.said === answerOf(r);
 			return { r, band: p.band, said: p.said, yn, person: yn && p.said === "Y" ? p.person === giverOf(r) : null };
 		});
-	const table = (name: string, list: Judged[]) => {
-		console.log(`\n${name}\nband | rows | Y/N agrees | person agrees (both Y) | row fully right`);
-		for (const band of ["high", "high Y", "high N", "medium", "medium Y", "medium N", "low", "low Y", "low N", "all"]) {
-			const [c, v] = band.split(" ");
-			const s = list.filter((j) => (c === "all" || j.band === c) && (!v || j.said === v));
-			if (!s.length) continue;
-			const pc = (k: number, n: number) => (n ? `${k}/${n} ${((100 * k) / n).toFixed(1)}%` : "-");
-			const ps = s.filter((j) => j.person !== null);
-			console.log([band, s.length, pc(s.filter((j) => j.yn).length, s.length), pc(ps.filter((j) => j.person).length, ps.length), pc(s.filter((j) => j.yn && j.person !== false).length, s.length)].join(" | "));
+	const table = (name: string, all: Judged[]) => {
+		for (const [which, list] of [
+			["rows the detector didn't pre-accept, like the ones to fill", all.filter((j) => !preAccepted.has(j.r.row_id))],
+			["rows it pre-accepted", all.filter((j) => preAccepted.has(j.r.row_id))],
+			["all rows", all],
+		] as const) {
+			console.log(`\n${name}: ${which}\nband | rows | Y/N agrees | person agrees (both Y) | row fully right`);
+			// Each band, then its parts: "high", "high:Y", "high:Y:given".
+			const bands = new Set(list.flatMap((j) => j.band.split(":").map((_, i, parts) => parts.slice(0, i + 1).join(":"))));
+			const order = (b: string) => ["high", "medium", "low"].indexOf(b.split(":")[0]);
+			for (const band of [...[...bands].sort((a, b) => order(a) - order(b) || a.localeCompare(b)), "all"]) {
+				const s = list.filter((j) => band === "all" || `${j.band}:`.startsWith(`${band}:`));
+				const pc = (k: number, n: number) => (n ? `${k}/${n} ${((100 * k) / n).toFixed(1)}%` : "-");
+				const ps = s.filter((j) => j.person !== null);
+				console.log([band, s.length, pc(s.filter((j) => j.yn).length, s.length), pc(ps.filter((j) => j.person).length, ps.length), pc(s.filter((j) => j.yn && j.person !== false).length, s.length)].join(" | "));
+			}
 		}
 	};
 	const ai = judged((r) => {
 		const p = proposal(r, answers);
-		return { band: p.confidence, said: p.last_call, person: p.person };
+		return { band: bandOf(p), said: p.last_call, person: p.person };
 	});
 	table("AI pass", ai);
 	// The detector lists a row as a Last Call, or as a sponsor's link (not a Last Call, with no confidence).
 	table(
-		"Original detector (last_call_confidence; its sponsor rows count as low N)",
-		judged((r) => ({ band: r.last_call_confidence || "low", said: r.last_call_confidence ? "Y" : "N", person: r.person })),
+		"Original detector",
+		judged((r) => ({ band: r.last_call_confidence || "sponsor", said: r.last_call_confidence ? "Y" : "N", person: r.person })),
 	);
 	console.log(`\nrule 1 decided ${known.filter((r) => proposal(r, answers).rule1).length} rows`);
 	console.log("\nmisses:");
 	for (const j of ai.filter((x) => !x.yn || x.person === false)) {
 		const p = proposal(j.r, answers);
-		console.log(`  ${j.r.row_id} ${p.confidence} "${j.r.link_label.slice(0, 60)}": said ${p.last_call} ${p.person}; Tim ${answerOf(j.r)} ${answerOf(j.r) === "Y" ? giverOf(j.r) : ""} — ${p.note}`);
+		console.log(`  ${j.r.row_id} ${bandOf(p)} "${j.r.link_label.slice(0, 60)}": said ${p.last_call} ${p.person}; Tim ${answerOf(j.r)} ${answerOf(j.r) === "Y" ? giverOf(j.r) : ""} — ${p.note}`);
 	}
 }
 
 function write() {
-	const bands = new Set(args.fill!.split(","));
 	const rows = [...rowsByEpisode.values()].flat().filter((r) => epOf(r) < reviewedFrom);
 	const answers = readAnswers([...new Set(rows.map(epOf))]);
 	const blank = rows.filter((r) => !answerOf(r));
@@ -233,8 +273,10 @@ function write() {
 		let held = "";
 		if (p.last_call === "Y" && !r.last_call_id) held = "the sheet has no last_call_id on this row, so the import would refuse a Y";
 		else if (reassign && !givers(epOf(r)).has(reassign)) held = `the sheet has no Last Call by ${reassign} in this episode, so the import would refuse it`;
+		if (p.how === "aside") notes.push("Said in passing");
+		if (p.how === "other") notes.push("Brought up by someone else");
 		if (held) notes.push(`For Tim: ${held}`);
-		return { row_id: r.row_id, last_call: p.last_call, reassign_to: reassign, confidence: p.confidence, note: notes.filter(Boolean).join(". "), fill: !held && bands.has(`${p.confidence}:${p.last_call}`) ? "yes" : "no", held, rule1: p.rule1 };
+		return { row_id: r.row_id, last_call: p.last_call, reassign_to: reassign, confidence: p.confidence, note: notes.filter(Boolean).join(". "), fill: !held && fillBands.has(bandOf(p)) ? "yes" : "no", held, band: bandOf(p), rule1: p.rule1 };
 	});
 
 	// The sheet as it will be once the filled rows are pasted in must import, with no error it didn't have before.
@@ -253,10 +295,11 @@ function write() {
 
 	const COLUMNS = ["row_id", "last_call", "reassign_to", "confidence", "note", "fill"] as const;
 	const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-	writeFileSync(args.out!, [COLUMNS.map(esc).join(","), ...out.map((o) => COLUMNS.map((c) => esc(o[c])).join(","))].join("\r\n") + "\r\n");
+	const csv = (cols: readonly string[], list: Record<string, unknown>[]) => [cols.map(esc).join(","), ...list.map((o) => cols.map((c) => esc(String(o[c]))).join(","))].join("\r\n") + "\r\n";
+	writeFileSync(args.out!, csv(COLUMNS, out));
 	const count = (f: (o: (typeof out)[number]) => boolean) => out.filter(f).length;
 	console.log(`wrote ${out.length} rows to ${args.out}: ${fills.size} filled, ${out.length - fills.size} for Tim`);
-	for (const c of ["high", "medium", "low"]) for (const v of ["Y", "N"]) console.log(`  ${c} ${v}: ${count((o) => o.confidence === c && o.last_call === v)} (${count((o) => o.confidence === c && o.last_call === v && o.fill === "yes")} filled)`);
+	for (const b of new Set(out.map((o) => o.band).sort())) console.log(`  ${b}: ${count((o) => o.band === b)} (${count((o) => o.band === b && o.fill === "yes")} filled)`);
 	console.log(`  reassigned: ${count((o) => !!o.reassign_to)} (${count((o) => !!o.reassign_to && o.fill === "yes")} filled); held because the import would refuse them: ${count((o) => !!o.held)}; decided by rule 1: ${count((o) => o.rule1)}`);
 	console.log(`errors the sheet already has, not from this pass: ${before.length}${before.length ? `\n  ${before.join("\n  ")}` : ""}`);
 
@@ -267,8 +310,13 @@ function write() {
 		return p.last_call !== answerOf(r) || (p.last_call === "Y" && p.person !== giverOf(r));
 	});
 	console.log(`\nrows already filled, left alone: ${filled.length}; the pass disagrees with ${differ.length}:`);
-	for (const r of differ) {
+	const list = differ.map((r) => {
 		const p = proposal(r, answers);
-		console.log(`  ${r.row_id} ${p.confidence} "${r.link_label.slice(0, 60)}": sheet ${answerOf(r)} ${giverOf(r)}; pass ${p.last_call} ${p.person} — ${p.note}`);
+		return { row_id: r.row_id, link_label: r.link_label, sheet_last_call: answerOf(r), sheet_person: giverOf(r), last_call: p.last_call, person: p.person, confidence: p.confidence, note: p.note };
+	});
+	for (const o of list) console.log(`  ${o.row_id} ${o.confidence} "${o.link_label.slice(0, 60)}": sheet ${o.sheet_last_call} ${o.sheet_person}; pass ${o.last_call} ${o.person} — ${o.note}`);
+	if (args["disagree-out"]) {
+		writeFileSync(args["disagree-out"], csv(["row_id", "link_label", "sheet_last_call", "sheet_person", "last_call", "person", "confidence", "note"], list));
+		console.log(`wrote them to ${args["disagree-out"]}`);
 	}
 }

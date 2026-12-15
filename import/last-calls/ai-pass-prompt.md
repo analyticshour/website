@@ -29,3 +29,13 @@ Judge each episode on its own, by reading. Don't write a script that decides. Re
   - medium: probably right, but the Y/N or the person rests on inference.
   - low: you couldn't find it, or it could go either way.
 - `note`: one line, at most 20 words, with the timestamp and the reason.
+
+## Second question: how the link comes up
+
+Asked after the answers are written, of the same subagent. For every row you answered Y, write `<work>/how/N.json`: a JSON array of `{"row_id": "#123-L4", "how": "given" or "aside" or "other"}`, in order (`[]` when the episode has no Y row). Decide from the transcript; don't change your answers.
+
+- `given`: it is what the giver is sharing, one of the things they are sharing, or its direct source (its author, its site, the place to find it).
+- `aside`: the giver names it in passing: on the way to what they share, as background or a comparison, a joke, or an extra plug that isn't their Last Call.
+- `other`: someone other than the giver brings it up: an addition, a joke, a question, a reply. Also when you can't tell who brings it up.
+
+If a link is both given and mentioned in passing, it is `given`.
