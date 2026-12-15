@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: site-content
 # Schema change 2026-12-12 (6): the "topics" taxonomy on episodes.
 #
 #   topics (Topics / Topic): flat, on the episodes collection; an episode can

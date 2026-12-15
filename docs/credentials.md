@@ -1,6 +1,8 @@
-# Working together: staging credentials
+# Working together: credentials
 
 Names only. Never put a value in the repo, a PR, a log or a chat.
+
+## Staging
 
 | Keychain item (macOS) | What it's for |
 |---|---|
@@ -10,5 +12,18 @@ Names only. Never put a value in the repo, a PR, a log or a chat.
 | `aph-staging-access-secret` | Cloudflare Access service token secret. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Secret` |
 | `aph-form-webhook-secret` | `FORM_WEBHOOK_SECRET`: signs Propose a Topic submissions to the Topic Manager. A Worker secret on staging; locally, passed to `astro dev` in the environment with `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` |
 | `aph-cloudflare-d1-token` | Cloudflare API token for D1 (edit): scripts in `schema/` for tables the Worker owns (decision 0001, Dec 14 addendum) and Time Travel restore points. Passed as `CLOUDFLARE_API_TOKEN` |
+
+## Production (docs/production.md)
+
+| Keychain item (macOS) | What it's for |
+|---|---|
+| `aph-cloudflare-production-token` | Cloudflare API token for production: `npm run deploy:production` (deploys, D1 schema scripts, restore points), `wrangler secret put --env production`, creating the production D1, R2 and KV. Passed as `CLOUDFLARE_API_TOKEN` |
+| `aph-production-emdash-encryption-key` | `EMDASH_ENCRYPTION_KEY`, a Worker secret on production only. Generated straight into the keychain; a copy in the Passwords note. Without it, encrypted settings in a production backup can't be read |
+| `aph-production-emdash-token` | Schema token on production (`schema:read`, `schema:write`): EmDash schema scripts run by `npm run deploy:production`. Passed as `EMDASH_TOKEN` |
+| `aph-production-emdash-media-token` | Content and media token on production (`content:read`, `content:write`, `schema:read`, `media:read`, `media:write`): the import scripts and the taxonomy script. Passed as `EMDASH_TOKEN` (or `EMDASH_CONTENT_TOKEN`) |
+| `aph-production-access-id` | Production's own Cloudflare Access service token ID, until cutover. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Id` |
+| `aph-production-access-secret` | Its secret. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Secret` |
+| `aph-form-webhook-secret` | As on staging: also a Worker secret on production (same Topic Manager, same secret) |
+| `aph-production-turnstile-secret` | At launch: the analyticshour.io Turnstile widget's secret key, set as the Worker secret `TURNSTILE_SECRET_KEY` |
 
 Read them with `security find-generic-password -s <name> -w`, straight into the environment variable.

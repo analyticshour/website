@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: skip
 # SUPERSEDED by 2026-12-11-create-episodes.sh. Do not run.
 # posts.legacy_path is not used: episodes live in their own collection, and
 # episodes.legacy_path replaces this field.

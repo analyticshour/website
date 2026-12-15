@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: seed
 # Schema change 2026-12-11: create the "episodes" collection and its fields.
 # Replaces posts.legacy_path (2026-11-30-add-legacy-path.sh, now superseded):
 # the old WordPress path lives on episodes.legacy_path instead.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: d1
 # Schema change 2026-12-14: topic_submissions, the Propose a Topic form's
 # own D1 table (#51; docs/decisions/README.md, section Propose a Topic).
 #

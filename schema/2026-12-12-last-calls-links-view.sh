@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# deploy-production: seed
 # Schema change 2026-12-12: last_calls.links, the other end of links.last_call.
 #
 #   last_calls.links   reference, bound to links.last_call's relation
