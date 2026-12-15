@@ -55,10 +55,10 @@ npm run deploy:production                # restore point, pending schema scripts
 
 It stops unless the checkout is a clean main equal to origin/main and, until
 cutover, the workers.dev address answers with a Cloudflare Access sign-in. It
-prints the D1 restore point first, then runs every `schema/` script not yet
-recorded in production's `aph_schema_runs` table, in file-name (date) order,
-then installs the lockfile's dependencies (`npm ci`), builds with
-`CLOUDFLARE_ENV=production` and deploys. Each stage prints its time.
+installs the lockfile's dependencies (`npm ci`), prints the D1 restore point,
+runs every `schema/` script not yet recorded in production's `aph_schema_runs`
+table, in file-name (date) order, then builds with `CLOUDFLARE_ENV=production`
+and deploys. Each stage prints its time.
 
 Scripts marked `seed` were already in `seed.json` when production was created,
 which the setup wizard applied; the first non-dry run after the wizard records
@@ -128,19 +128,21 @@ In this order, right after an episode publishes (decisions README: after #313):
    `FORM_WEBHOOK_TEST` "true": keep steps 2 to 4 short.
 3. Move the admin to analyticshour.io before workers.dev goes away (Tim and
    Michael both, so Michael is needed in the cutover window):
-   - Settings → General → Site URL: https://analyticshour.io. Invite and sign-in
-     links use it from then on.
-   - Each admin, signed in at the workers.dev address, uses EmDash's "continue
-     at another address" handover to add a passkey on analyticshour.io (a
-     passkey only works on the host it was made on; the handover only works
-     for the signed-in user), then signs in on analyticshour.io to confirm.
+   - Settings → General → "Change domain" to https://analyticshour.io. It checks
+     the domain answers, so it fails until step 2's domain and certificate are
+     active: wait and retry. Skip its "Email all users?" offer (Michael does his
+     own below). Invite and sign-in links use the new domain from then on.
+   - Each admin, signed in at the workers.dev address, uses "Continue on
+     analyticshour.io" to add a passkey there (a passkey only works on the host
+     it was made on; the handover only works for the signed-in user), then signs
+     in on analyticshour.io to confirm. Admins use analyticshour.io, not www.
 4. Merge the launch PR: `FORM_WEBHOOK_TEST` "false" and the real
    `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
    `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
    https://analyticshour.io and `ACCESS_EXPECTED=0`.
 5. The real Turnstile secret, then the promote straight after (the test site
    key and the real secret don't work together in between):
-   `security find-generic-password -s aph-production-turnstile-secret -w | npx wrangler secret put TURNSTILE_SECRET_KEY --env production`,
+   `v="$(security find-generic-password -s aph-production-turnstile-secret -w)" && [ -n "$v" ] && printf '%s' "$v" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production; unset v`,
    then `npm run deploy:production`.
 6. Remove the Cloudflare Access application for the workers.dev address (the
    deploy turned that address off).

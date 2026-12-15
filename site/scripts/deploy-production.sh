@@ -73,7 +73,7 @@ for arg in "$@"; do
 done
 
 cd "$(dirname "$0")/.."
-[[ -f package.json && -d node_modules/wrangler ]] || die "run npm ci in site/ first"
+[[ -f package.json && -f package-lock.json ]] || die "run this from site/ (npm run deploy:production)"
 [[ -z "${CLOUDFLARE_ENV:-}" || "${CLOUDFLARE_ENV}" == production ]] || die "CLOUDFLARE_ENV is set to something other than production"
 export NODE_NO_WARNINGS=1
 SCHEMA_DIR=../schema
@@ -90,6 +90,9 @@ COMMIT="$(git rev-parse --short HEAD)"
 # The lockfile's dependencies, as Workers Builds gives staging, for both the
 # schema scripts (emdash's client) and the build.
 npm ci --no-audit --no-fund --loglevel=error
+# An earlier local build leaves a redirect (.wrangler/deploy) to its own
+# config, which wrangler would follow instead of env.production.
+rm -rf dist .wrangler/deploy
 echo "commit $COMMIT, mode $MODE$([[ $DRY_RUN -eq 1 ]] && echo ' (dry run)')"
 
 # The Cloudflare token, read once. ${VAR:+x} tests presence without expanding it.
