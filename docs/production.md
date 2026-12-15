@@ -97,7 +97,8 @@ for the database. The restore doesn't remove files added to R2 since.
    keychain.
 6. A Turnstile widget for analyticshour.io, www.analyticshour.io and the
    workers.dev host. Its secret goes in the keychain as
-   `aph-production-turnstile-secret`; its site key goes in the launch PR. Both
+   `aph-production-turnstile-secret`; its site key, `0x4AAAAAAGxJHFoys-FGbShy`
+   (public), goes in the launch PR. Both
    are used at launch.
 7. The www Redirect Rule (zone analyticshour.io → Rules → Redirect Rules):
    when hostname equals `www.analyticshour.io`, redirect to
