@@ -9,7 +9,7 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 - Pages are edited only on production once it exists; the production import brings WordPress text, not staging edits.
 - Staging is behind Cloudflare Access; scripts use the Access service token. Secrets live in the macOS keychain (docs/credentials.md) and Worker secrets.
 - Production (Dec 14, docs/decisions/0002-production-promote.md): its own Worker aph-site-production, D1 aph-production, R2 aph-media-production and KV. Code reaches it only through `npm run deploy:production` (pending schema scripts in date order, then wrangler deploy); no Workers Builds. Content is entered in the production admin, never deployed. Every schema script carries a `# deploy-production:` line. Every secret is a Worker secret, never a dashboard variable.
-- Michael accepts no invite on production until after cutover: Tim invites him on analyticshour.io and sends the link (no email provider at launch; SMTP is a post-launch issue) (Dec 14).
+- Michael accepts no invite on production until after cutover: Tim invites him on analyticshour.io and sends the link (no email provider at launch; SMTP is a post-launch issue, #70) (Dec 14).
 - Until cutover, production's workers.dev address is behind Cloudflare Access (no noindex tag anywhere) and FORM_WEBHOOK_TEST stays "true"; the launch checklist is in docs/production.md. Daily EmDash backups on, cron on, as on staging.
 
 ## Episodes and URLs

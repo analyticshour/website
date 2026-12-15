@@ -172,8 +172,8 @@ Michael accepts no invite on production until after cutover. Launch step 9:
 Tim invites him on analyticshour.io and sends him the link in a DM. Until then
 Tim is the only admin, so launch step 3 needs only Tim.
 
-Why: production has no email provider (no SMTP at launch; a post-launch
-issue), so invites give a link to pass on by hand and there are no magic or
+Why: production has no email provider (no SMTP at launch; post-launch
+issue #70), so invites give a link to pass on by hand and there are no magic or
 recovery links. A passkey only works on the host it was made on, and EmDash
 refuses a second invite for an address that already has a user (an accepted
 invite creates the user; an unaccepted one blocks nothing). An invite made on
