@@ -19,14 +19,16 @@
 //
 // Last Calls: the reviewed sheet (--last-calls, a CSV that is not in the repo)
 // is a corrections layer over the links read from WordPress
-// (lib/reviewed-links.ts). Each Last Call with a link becomes a `last_calls`
-// record, slug "<episode slug>--last-call-<n>", and its links point at it. The
-// import stops before writing if the CSV is missing or a row breaks a rule, so
-// a rerun can't drop or misplace reviewed data.
+// (lib/reviewed-links.ts). Each person with a Last Call link in an episode gets
+// one `last_calls` record, slug "<episode slug>--last-call-<n or name>", and
+// their links point at it. The import stops before writing if the CSV is
+// missing or a row breaks a rule, so a rerun can't drop or misplace reviewed
+// data.
 //
-// Media: each episode's featured image and its inline show-notes images are
-// uploaded from the files stage.ts --media copied (only images an episode
-// uses), matched on content hash so a rerun uploads nothing.
+// Media: each episode's featured image, the images in its show notes and
+// transcript, and the files its links point at are uploaded from what stage.ts
+// --media copied (only files an episode uses), matched on content hash so a
+// rerun uploads nothing.
 //
 // Auth, as in the schema scripts: a localhost URL uses the dev bypass. Any
 // other URL needs EMDASH_TOKEN (scopes content:read, content:write,
@@ -45,8 +47,9 @@ import { dirname, resolve, basename } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/compare.ts";
-import { SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
+import { MEDIA_FILE_PREFIX, SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
 import { emptyStats, KINDS, type LinkRecord } from "./lib/links.ts";
+import { withoutKeys } from "./lib/pt-keys.ts";
 import { TOPICS, unusedEpisodePaths } from "./lib/topics.ts";
 import { linkKey, parseCsv, readReview, type LastCallRecord, type ReviewedLink } from "./lib/reviewed-links.ts";
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
@@ -84,6 +87,21 @@ const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(url)
 // Presence checks only: the values are never printed.
 if (!isLocal && !process.env.EMDASH_TOKEN) die(`EMDASH_TOKEN is not set (required for a non-local --url)`);
 if (!isLocal && !process.env.EMDASH_HEADERS) die(`EMDASH_HEADERS is not set (required for a non-local --url)`);
+/**
+ * How many episodes to work on at once. It speeds up reading only: D1 takes one
+ * write at a time, so with more at once each write just waits longer (measured
+ * on staging, Dec 15: 3.4 s a record with 1, 3.3 with 6, 3.4 with 16).
+ */
+const AT_ONCE = 6;
+/** Run `work` on every item, AT_ONCE at a time, in no set order. */
+async function eachOf<T>(items: Iterable<T>, work: (item: T, index: number) => Promise<void>) {
+	const queue = [...items].entries();
+	await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+		for (const [i, item] of queue) await work(item, i);
+	}));
+}
+const startedAt = performance.now();
+const elapsed = () => `${Math.round((performance.now() - startedAt) / 1000)} s`;
 const today = new Date().toISOString().slice(0, 10);
 const reportPath = args.report ?? resolve(here, "reports", `episodes-${today}.md`);
 
@@ -129,7 +147,10 @@ const reviewOf = (m: Mapped, r: LinkRecord): ReviewedLink | undefined => (m.info
 for (const m of episodes) for (const r of m.info.links) r.kind = reviewOf(m, r)?.kind ?? r.kind;
 const lastCallsOf = (m: Mapped): LastCallRecord[] => (m.info.kind === "numbered" ? (reviewed.lastCalls.get(m.data.episode_number!) ?? []) : []);
 const lastCallCount = [...reviewed.lastCalls.values()].reduce((n, l) => n + l.length, 0);
+const newPeople = [...reviewed.lastCalls].sort(([a], [b]) => a - b).flatMap(([n, l]) => l.filter((c) => c.isNew).map((c) => `#${n} ${c.giver} (${c.role})`));
 console.log(`last calls sheet: ${reviewed.stats.rows} rows, ${reviewed.stats.yes} Y → ${lastCallCount} Last Calls in ${reviewed.lastCalls.size} episodes; ${reviewed.stats.reassigned} reassigned, ${reviewed.stats.overrides} kinds overridden`);
+// Worth a look: a misspelled guest would show up here as a new person.
+if (newPeople.length) console.log(`last calls the sheet doesn't list, made from reassign_to (${newPeople.length}): ${newPeople.join(", ")}`);
 
 // ---------------------------------------------------------------------------
 // Write through EmDash's client
@@ -157,11 +178,12 @@ function differences(want: Mapped, have: Item): string[] {
 	const keys = new Set([...Object.keys(want.data), ...Object.keys(have.data ?? {})]);
 	for (const k of keys) {
 		// Images compare by the media item they point at: EmDash adds details
-		// (dimensions, placeholders) to what is stored.
+		// (dimensions, placeholders) to what is stored. Text compares without its
+		// random keys: a fresh WordPress import changes every one of them.
 		const w = (want.data as Record<string, unknown>)[k] ?? null;
 		const h = have.data?.[k] ?? null;
 		const ident = k === "featured_image" || Array.isArray(w) || Array.isArray(h) ? mediaIdentity : (x: unknown) => x;
-		if (canon(ident(w)) !== canon(ident(h))) out.push(k);
+		if (canon(withoutKeys(ident(w))) !== canon(withoutKeys(ident(h)))) out.push(k);
 	}
 	if ((want.seoDescription ?? null) !== (have.seo?.description ?? null)) out.push("seo.description");
 	const now = Date.now();
@@ -172,6 +194,13 @@ function differences(want: Mapped, have: Item): string[] {
 	return out;
 }
 
+function summarize(list: { action: string }[]): string {
+	return ["created", "updated", "unchanged", "would create", "would update"]
+		.map((a) => [a, list.filter((o) => o.action === a).length] as const)
+		.filter(([, n]) => n > 0)
+		.map(([a, n]) => `${n} ${a}`)
+		.join(", ") || "none";
+}
 type Outcome = { slug: string; action: "created" | "updated" | "unchanged" | "would create" | "would update"; changed?: string[] };
 const outcomes: Outcome[] = [];
 
@@ -266,11 +295,26 @@ try {
 } catch (e: any) {
 	die(`listing the target's media failed: ${e?.status ?? ""} ${e?.code ?? ""} ${e?.message ?? e} (the token needs media:read and media:write)`.replace(/\s+/g, " "));
 }
-type MediaNote = { slug: string; kind: "featured" | "inline"; ref: string; note: string };
-const mediaMissing: (Unresolved & { slug: string; kind: "featured" | "inline" })[] = [];
+type MediaKind = "featured" | "inline" | "file link";
+type MediaNote = { slug: string; kind: MediaKind; ref: string; note: string };
+const mediaMissing: (Unresolved & { slug: string; kind: MediaKind })[] = [];
 const mediaNotes: MediaNote[] = [];
 const featuredFilename = new Map<string, string>();
 let inlinePlaced = 0;
+let filesLinked = 0;
+/** A link to one of the raw import's own files (an image or a PDF) points at the target's copy of it; any other link is returned as it is. */
+async function fileUrl(m: Mapped, url: string): Promise<string> {
+	if (!url.startsWith(MEDIA_FILE_PREFIX)) return url;
+	const r = sourceMedia.resolve(url);
+	if (isUnresolved(r)) {
+		mediaMissing.push({ ...r, slug: m.slug, kind: "file link" });
+		m.info.issues.push(`link to a file that isn't in the import: ${r.reason}`);
+		return url;
+	}
+	const t = await targetMedia.ensure(r.media);
+	filesLinked++;
+	return t.storageKey ? `${MEDIA_FILE_PREFIX}${t.storageKey}` : `(new upload ${r.media.filename})`;
+}
 for (const m of episodes) {
 	if (m.info.featuredImageSrc) {
 		const r = sourceMedia.resolve(m.info.featuredImageSrc);
@@ -284,9 +328,12 @@ for (const m of episodes) {
 			if (r.note) mediaNotes.push({ slug: m.slug, kind: "featured", ref: m.info.featuredImageSrc, note: r.note });
 		}
 	}
-	if (m.info.inlineImages && m.data.show_notes) {
-		const out = [];
-		for (const b of m.data.show_notes) {
+	// Images in the text, and what they link to when clicked.
+	for (const field of ["show_notes", "transcript"] as const) {
+		const blocks = m.data[field];
+		if (!blocks?.some((b) => b._type === "image")) continue;
+		const out: typeof blocks = [];
+		for (const b of blocks) {
 			if (b._type !== "image") {
 				out.push(b);
 				continue;
@@ -299,17 +346,20 @@ for (const m of episodes) {
 				m.info.issues.push(`inline image left out: ${r.reason}`);
 				continue;
 			}
-			out.push(imageBlock(b, await targetMedia.ensure(r.media)));
+			const image = imageBlock(b, await targetMedia.ensure(r.media)) as typeof b & { link?: unknown };
+			if (typeof image.link === "string") image.link = await fileUrl(m, image.link);
+			out.push(image);
 			inlinePlaced++;
 			if (r.note) mediaNotes.push({ slug: m.slug, kind: "inline", ref, note: r.note });
 		}
-		m.data.show_notes = out;
-		if (!out.length) delete m.data.show_notes;
+		if (out.length) m.data[field] = out;
+		else delete m.data[field];
 	}
+	for (const link of m.info.links) link.url = await fileUrl(m, link.url);
 }
 const uploadCount = (a: string) => targetMedia.uploads.filter((u) => u.action === a).length;
 console.log(
-	`media: ${targetMedia.existingCount} file(s) already in the target; ${uploadCount(args["dry-run"] ? "would upload" : "uploaded")} ${args["dry-run"] ? "would be uploaded" : "uploaded"}${uploadCount("deduplicated by EmDash") ? `, ${uploadCount("deduplicated by EmDash")} deduplicated by EmDash` : ""}; ${featuredFilename.size} featured, ${inlinePlaced} inline, ${mediaMissing.length} not found`,
+	`media: ${targetMedia.existingCount} file(s) already in the target; ${uploadCount(args["dry-run"] ? "would upload" : "uploaded")} ${args["dry-run"] ? "would be uploaded" : "uploaded"}${uploadCount("deduplicated by EmDash") ? `, ${uploadCount("deduplicated by EmDash")} deduplicated by EmDash` : ""}; ${featuredFilename.size} featured, ${inlinePlaced} inline, ${filesLinked} linked, ${mediaMissing.length} not found`,
 );
 
 async function getItem(slug: string): Promise<Item | null> {
@@ -333,13 +383,13 @@ async function setStatus(want: Mapped, item: Item) {
 	}
 }
 
-for (const want of episodes) {
+await eachOf(episodes, async (want, i) => {
 	const have = await getItem(want.slug);
 	const seo = { description: want.seoDescription };
 	if (!have) {
 		if (args["dry-run"]) {
-			outcomes.push({ slug: want.slug, action: "would create" });
-			continue;
+			outcomes[i] = { slug: want.slug, action: "would create" };
+			return;
 		}
 		const created = await client.request("POST", `/content/${COLLECTION}`, {
 			slug: want.slug,
@@ -349,17 +399,17 @@ for (const want of episodes) {
 			...(want.publishedAt ? { publishedAt: want.publishedAt } : {}),
 		});
 		await setStatus(want, { ...created.item, _rev: created._rev });
-		outcomes.push({ slug: want.slug, action: "created" });
-		continue;
+		outcomes[i] = { slug: want.slug, action: "created" };
+		return;
 	}
 	const changed = differences(want, have);
 	if (changed.length === 0) {
-		outcomes.push({ slug: want.slug, action: "unchanged" });
-		continue;
+		outcomes[i] = { slug: want.slug, action: "unchanged" };
+		return;
 	}
 	if (args["dry-run"]) {
-		outcomes.push({ slug: want.slug, action: "would update", changed });
-		continue;
+		outcomes[i] = { slug: want.slug, action: "would update", changed };
+		return;
 	}
 	// Fields absent from `want.data` are cleared with null.
 	const data: Record<string, unknown> = { ...want.data };
@@ -371,8 +421,9 @@ for (const want of episodes) {
 		...(want.publishedAt ? { publishedAt: want.publishedAt } : {}),
 	});
 	await setStatus(want, updated.item);
-	outcomes.push({ slug: want.slug, action: "updated", changed });
-}
+	outcomes[i] = { slug: want.slug, action: "updated", changed };
+});
+console.log(`episodes: ${summarize(outcomes)} (${elapsed()})`);
 
 // Read back what EmDash holds, for the legacy_path check.
 const stored: Item[] = [];
@@ -456,26 +507,28 @@ async function publishEntry(collection: string, item: Item) {
 
 // link id → the Last Call it points at now
 const lastCallOfLink = new Map<string, string>();
-for (const c of haveLastCalls.values()) for (const id of await pointingAt(LAST_CALLS, c.id, lastCallRelation)) lastCallOfLink.set(id, c.id);
+await eachOf(haveLastCalls.values(), async (c) => {
+	for (const id of await pointingAt(LAST_CALLS, c.id, lastCallRelation)) lastCallOfLink.set(id, c.id);
+});
 
-const lastCallSlug = (episodeSlug: string, n: number) => `${episodeSlug}--last-call-${n}`;
+const lastCallSlug = (episodeSlug: string, key: string) => `${episodeSlug}--last-call-${key}`;
 const LAST_CALL_KEYS = ["giver_name", "giver_role", "timestamp"];
 const lastCallOutcomes: LinkOutcome[] = [];
 const wantedLastCalls = new Set<string>();
 
-/** Write the episode's Last Calls; returns each one's id by its number ("" when this is a dry run and it doesn't exist yet). */
-async function syncEpisodeLastCalls(m: Mapped): Promise<Map<number, string>> {
-	const ids = new Map<number, string>();
+/** Write the episode's Last Calls; returns each one's id by its key ("" when this is a dry run and it doesn't exist yet). */
+async function syncEpisodeLastCalls(m: Mapped): Promise<Map<string, string>> {
+	const ids = new Map<string, string>();
 	const calls = lastCallsOf(m);
 	if (!calls.length) return ids;
 	const epId = episodeId.get(m.slug);
 	const pointing = epId ? await pointingAt(COLLECTION, epId, lastCallEpisodeRelation) : new Set<string>();
 	for (const c of calls) {
-		const slug = lastCallSlug(m.slug, c.number);
+		const slug = lastCallSlug(m.slug, c.key);
 		wantedLastCalls.add(slug);
 		const data: Record<string, unknown> = { giver_name: c.giver, giver_role: c.role, timestamp: c.timestamp || null };
 		const have = haveLastCalls.get(slug);
-		ids.set(c.number, have?.id ?? "");
+		ids.set(c.key, have?.id ?? "");
 		if (!have) {
 			if (args["dry-run"] || !epId) {
 				lastCallOutcomes.push({ slug, action: "would create" });
@@ -483,7 +536,7 @@ async function syncEpisodeLastCalls(m: Mapped): Promise<Map<number, string>> {
 			}
 			const created = await client.request("POST", `/content/${LAST_CALLS}`, { slug, status: "draft", data, references: { episode: [epId] } });
 			await publishEntry(LAST_CALLS, created.item);
-			ids.set(c.number, created.item.id);
+			ids.set(c.key, created.item.id);
 			lastCallOutcomes.push({ slug, action: "created" });
 			continue;
 		}
@@ -556,27 +609,16 @@ async function syncEpisodeLinks(m: Mapped) {
 	}
 }
 
-// A few episodes at a time: each link is two small requests, topics one or two.
-const LINK_CONCURRENCY = 6;
+// An episode's records are written one after another (a link needs its Last Call
+// first); episodes share no records, so several can go at once.
 {
-	const queue = [...episodes];
 	let done = 0;
-	await Promise.all(
-		Array.from({ length: LINK_CONCURRENCY }, async () => {
-			for (let m = queue.shift(); m; m = queue.shift()) {
-				await syncEpisodeTopics(m);
-				await syncEpisodeLinks(m);
-				if (++done % 50 === 0) console.log(`topics and links: ${done} of ${episodes.length} episodes checked`);
-			}
-		}),
-	);
+	await eachOf(episodes, async (m) => {
+		await syncEpisodeTopics(m);
+		await syncEpisodeLinks(m);
+		if (++done % 50 === 0) console.log(`topics and links: ${done} of ${episodes.length} episodes checked (${elapsed()})`);
+	});
 }
-const summarize = (list: { action: string }[]) =>
-	["created", "updated", "unchanged", "would create", "would update"]
-		.map((a) => [a, list.filter((o) => o.action === a).length] as const)
-		.filter(([, n]) => n > 0)
-		.map(([a, n]) => `${n} ${a}`)
-		.join(", ") || "none";
 const linkRun = summarize(linkOutcomes);
 const topicRun = summarize(topicOutcomes);
 console.log(`topics: ${topicRun}`);
@@ -617,8 +659,9 @@ L(`| Without transcript (none) | ${count((m) => m.data.transcript_source === "no
 L(`| With a featured image in the source | ${count((m) => Boolean(m.info.featuredImageSrc))} |`);
 L(`| Without a featured image | ${count((m) => !m.info.featuredImageSrc)} |`);
 L(`| featured_image set | ${featuredFilename.size} |`);
-L(`| Inline show-notes images placed | ${inlinePlaced} (in ${count((m) => (m.data.show_notes ?? []).some((b) => b._type === "image"))} episodes) |`);
-L(`| Images not found (left out) | ${mediaMissing.length} |`);
+L(`| Images placed in show notes and transcripts | ${inlinePlaced} (in ${count((m) => [...(m.data.show_notes ?? []), ...(m.data.transcript ?? [])].some((b) => b._type === "image"))} episodes) |`);
+L(`| Links to files pointed at the target's copy | ${filesLinked} |`);
+L(`| Images and files not found | ${mediaMissing.length} |`);
 L(`| Yoast description in the source | ${count((m) => Boolean(m.info.seoDescriptionSource))} |`);
 L(`| … imported as-is as the SEO description (≤${SEO_DESCRIPTION_MAX} characters) | ${count((m) => Boolean(m.seoDescription))} |`);
 L(`| … left out, SEO description empty (over ${SEO_DESCRIPTION_MAX}) | ${count((m) => m.info.seoDescriptionSource.length > SEO_DESCRIPTION_MAX)} |`);
@@ -633,11 +676,7 @@ L(`| … items with no URL (kept, url empty) | ${linkStats.noUrl} |`);
 L(`| … items with several links (one record per link) | ${linkStats.multiLinkItems} |`);
 L(`| … records with a kind | ${episodes.reduce((n, m) => n + m.info.links.filter((r) => r.kind).length, 0)} |`);
 L();
-const runSummary = ["created", "updated", "unchanged", "would create", "would update"]
-	.map((a) => [a, outcomes.filter((o) => o.action === a).length] as const)
-	.filter(([, n]) => n > 0)
-	.map(([a, n]) => `${n} ${a}`)
-	.join(", ");
+const runSummary = summarize(outcomes);
 L(`Last run against ${code(url)}: episodes ${runSummary}; topics ${topicRun}; last calls ${lastCallRun}; links ${linkRun}${linkExtras.length ? `; ${linkExtras.length} links not in the source (left in place, listed under Links)` : ""}.`);
 L();
 
@@ -779,11 +818,16 @@ L(`| Last Calls with at least one link | ${lastCallCount} |`);
 L(`| Episodes with a Last Call | ${reviewed.lastCalls.size} |`);
 L(`| … where every link is in a Last Call | ${[...reviewed.lastCalls.keys()].filter((n) => byNumber.get(n)!.info.links.every((r) => reviewOf(byNumber.get(n)!, r)?.lastCall != null)).length} |`);
 L(`| Links moved to another person (reassign_to) | ${reviewed.stats.reassigned} |`);
+L(`| Last Calls the sheet doesn't list, made from reassign_to | ${newPeople.length} |`);
 L(`| Kinds replaced (kind_override) | ${reviewed.stats.overrides} |`);
 L(`| Dead Last Call links | ${dead.length} |`);
 L(`| … pointing at an archive copy | ${dead.filter((x) => x.v!.archiveUrl).length} |`);
 L(`| … shown as plain text | ${dead.filter((x) => !x.v!.archiveUrl).length} |`);
 L();
+if (newPeople.length) {
+	L(`People with no Last Call of their own in the sheet, given one (check the spelling): ${newPeople.join(", ")}.`);
+	L();
+}
 const plain = dead.filter((x) => !x.v!.archiveUrl);
 if (plain.length) {
 	L(`Dead, with no archive copy:`);
@@ -800,7 +844,7 @@ if (lastCallExtras.length) {
 
 L(`## Media`);
 L();
-L(`Featured images and inline show-notes images come from the raw import's media files (staged by ${code("stage.ts --media")}). Only images an imported episode uses are uploaded. Files are matched on content hash, so a file already in the target is reused and a rerun uploads nothing.`);
+L(`Images and linked files come from the raw import's media files (staged by ${code("stage.ts --media")}). Only files an imported episode uses are uploaded. Files are matched on content hash, so a file already in the target is reused and a rerun uploads nothing.`);
 L();
 L(`| | Files |`);
 L(`|---|---:|`);
@@ -812,7 +856,7 @@ if (uploadCount("deduplicated by EmDash")) L(`| Deduplicated by EmDash on upload
 L();
 for (const note of args["media-note"] ?? []) L(`- ${note}`);
 if ((args["media-note"] ?? []).length) L();
-L(`Images not found, left out:`);
+L(`Not found (images are left out, links keep their old address):`);
 L();
 if (mediaMissing.length) {
 	L(`| Episode | Kind | Source reference | Reason |`);
@@ -847,7 +891,7 @@ console.log(`episodes with no topics: ${noTopics.map((m) => m.slug).join(", ") |
 if (unusedPaths.length) console.log(`by_episode paths with no episode: ${unusedPaths.join(", ")}`);
 for (const o of outcomes.filter((o) => o.changed)) console.log(`  ${o.action} ${o.slug}: ${o.changed!.join(", ")}`);
 console.log(`legacy_path: ${exactlyOne.length}/${pathEntries.length} held by exactly one episode, ${noEpisode.length} by none, ${several.length} by several, ${strayPaths.length} stray`);
-console.log(`report: ${reportPath}`);
+console.log(`report: ${reportPath} (${elapsed()})`);
 
 // ---------------------------------------------------------------------------
 // "Changes vs <older source>": both sources through the same mapping.
