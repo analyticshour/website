@@ -97,7 +97,8 @@ for the database. The restore doesn't remove files added to R2 since.
    keychain.
 6. A Turnstile widget for analyticshour.io, www.analyticshour.io and the
    workers.dev host. Its secret goes in the keychain as
-   `aph-production-turnstile-secret`; its site key goes in the launch PR. Both
+   `aph-production-turnstile-secret`; its site key, `0x4AAAAAAGxJHFoys-FGbShy`
+   (public), goes in the launch PR. Both
    are used at launch.
 7. The www Redirect Rule (zone analyticshour.io → Rules → Redirect Rules):
    when hostname equals `www.analyticshour.io`, redirect to
@@ -107,27 +108,148 @@ for the database. The restore doesn't remove files added to R2 since.
 
 ## The import (rehearsal and cutover)
 
-Order from `docs/decisions/README.md`. Each step is rerunnable; time each.
-The cutover import runs on top of the rehearsal's data: no wipe (decided
-Dec 14). What a rerun does to what is already there (`import/README.md`):
-episodes are brought back in line with WordPress (fields, topics, links), so
-no episode edits on production before cutover; pages and
+Each step is rerunnable. The cutover import runs on top of the rehearsal's data:
+no wipe (decided Dec 14). What a rerun does to what is already there
+(`import/README.md`): episodes are brought back in line with WordPress (fields,
+topics, links), so no episode edits on production before cutover; pages and
 hosts that exist are left alone, so a WordPress page edited after the rehearsal
 isn't brought over again.
-The exact commands are settled in the rehearsal (#47 step 3): `stage.ts` reads
-the database of a scratch site that ran EmDash's WordPress importer, plus its
-media (`--media`), not the WordPress export itself.
 
-1. Restore point: `npx wrangler d1 time-travel info aph-production`.
-2. `npm run deploy:production -- --schema-only`.
-3. A fresh export of the Last Calls review Sheet as CSV.
-4. From the repository root: `import/stage.ts` from the latest WordPress
-   export, then `import/transform.ts --url <production> --last-calls <csv>`
-   (`--dry-run` first), `import/pages.ts`, `import/hosts.ts`, each with
-   `EMDASH_TOKEN` = `aph-production-emdash-media-token` and `EMDASH_HEADERS`
-   from the production Access service token.
-5. The old-URL check: `node scripts/check-episode-routes.mjs --url <production>`
-   from `site/`, with the same `EMDASH_HEADERS`.
+`stage.ts` doesn't read a WordPress export file. EmDash's `.xml` upload doesn't
+bring the `enclosure` (audio URL) and `seo_description` fields, and `transform.ts`
+needs both. They come only through the **EmDash Exporter** plugin, which copies
+the live WordPress site into an empty scratch EmDash site on this Mac.
+
+All commands run from the repository root of the main checkout (`website/`)
+unless a step says otherwise.
+
+**1. Last Calls.** Export the review Sheet as CSV to
+`../design-handoff/last-calls-reviewed.csv`. A bad row stops the import before
+it writes anything; step 5's dry run finds it.
+
+**2. Scratch site.** A fresh worktree, so `.wrangler/state` is empty. In its own
+terminal (skip the `remove` if the folder isn't there):
+
+```bash
+git fetch origin
+git worktree remove --force ../website-wp-import
+git worktree add --detach ../website-wp-import origin/main
+cd ../website-wp-import/site && npm ci && npm run dev -- --port 4322
+```
+
+Open `http://localhost:4322/_emdash/api/setup/dev-bypass?content=0&redirect=/_emdash/admin/import/wordpress`.
+It signs in without a passkey; `content=0` keeps the sample content out.
+
+**3. WordPress into the scratch site (Tim).** In WordPress, activate EmDash
+Exporter and generate a key under Tools → EmDash Migration. The key contains a
+WordPress login: paste it only into the scratch site's import screen.
+
+- Select posts and pages only. Check that posts list an `enclosure` field; leave SEO on.
+- Click Import Media, not Skip, and wait for the final results screen.
+- Deactivate the plugin, and revoke its application password (Users → Profile) if one is left.
+
+**4. Stage.** Stop the scratch site first. `.backup` also picks up writes still
+in the database's `-wal` file, which a plain copy would miss. The copy has
+commenters' email addresses in it: keep it out of the repository. Running this
+twice on one day replaces that day's folder, reports included.
+
+```bash
+S=../website-wp-import/site/.wrangler/state/v3
+OUT=~/aph-wp-import/$(date +%F)
+rm -rf "$OUT" && mkdir -p "$OUT/wrangler-state/v3"
+sqlite3 "$(ls $S/d1/miniflare-D1DatabaseObject/*.sqlite | grep -v metadata)" ".backup '$OUT/d1.sqlite'"
+cp -R $S/r2 "$OUT/wrangler-state/v3/r2"
+node import/stage.ts "$OUT/d1.sqlite" --media "$OUT/wrangler-state/v3/r2"
+cp import/.work/raw.db "$OUT/raw.db"
+```
+
+**5. Production: check.** In the same terminal as step 4: the restore point and
+schema scripts (prints the bookmark), then a dry run compared with the
+rehearsal's data:
+
+```bash
+git pull --ff-only
+(cd site && npm run deploy:production -- --schema-only)
+PROD=https://aph-site-production.analytics-power-hour.workers.dev
+CSV=../design-handoff/last-calls-reviewed.csv
+kc() { security find-generic-password -s "$1" -w; }
+export EMDASH_TOKEN="$(kc aph-production-emdash-media-token)"
+export EMDASH_HEADERS="$(printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s' "$(kc aph-production-access-id)" "$(kc aph-production-access-secret)")"
+node import/transform.ts --url $PROD --last-calls $CSV --dry-run --report "$OUT/dry-run.md" \
+  --compare ~/aph-wp-import/2026-12-15/raw.db --compare-label "the Dec 15 rehearsal"
+```
+
+Before going on, check that the promote printed a bookmark and ended without an
+error, and read `$OUT/dry-run.md`: the "Changes vs" section lists what
+really changed in WordPress since the rehearsal. Also check the skipped posts,
+the images not found, and that links and Last Calls are mostly "unchanged".
+
+**6. Production: import.** Reports go in `$OUT`, not the repository: the promote
+refuses a checkout with untracked files. Commit them later from a worktree.
+
+```bash
+caffeinate -i node import/transform.ts --url $PROD --last-calls $CSV --report "$OUT/episodes.md" --source-label "WordPress import of $(date +%F)"
+node import/pages.ts --url $PROD --report "$OUT/pages.md"
+node import/hosts.ts --url $PROD
+(cd site && node scripts/check-episode-routes.mjs --url $PROD)
+unset EMDASH_TOKEN EMDASH_HEADERS
+```
+
+**7. Clean up**, once the launch is settled and the reports in `$OUT` are
+committed: `git worktree remove --force ../website-wp-import`, and delete
+`~/aph-wp-import` and `import/.work`, in this checkout and any sibling worktree
+(all have commenters' email addresses).
+
+### Rehearsal, Dec 15
+
+| Stage | First import | Second run, same staged import |
+|---|---:|---:|
+| WordPress content into the scratch site (343 items, one a duplicate test draft; comments) | about 30 s | |
+| WordPress media into the scratch site (456 items, 440 files, 296 MB) | 4 min 15 s | |
+| Copy and `stage.ts` | 2 s | |
+| Restore point and schema scripts | 34 s | |
+| `transform.ts --dry-run` | 59 s | 5 min 12 s |
+| `transform.ts` | 3 h 22 min 26 s | 5 min 15 s |
+| `pages.ts` | 30 s | 4 s |
+| `hosts.ts` | 17 s | 1 s |
+| Old-URL check | | 16 s |
+| **Total, first import and URL check** | **3 h 30 min** | |
+
+- Result: 323 episodes (322 published, #313 scheduled), 3,654 links, 405 Last
+  Calls, 9 pages, 5 hosts. The second run wrote nothing.
+- Old-URL check: 321 of 322 old paths return the right episode; the other, the
+  2018 video bonus, redirects to YouTube as decided.
+- The slow part of a first import is links and Last Calls: 4,059 records at about
+  2.7 s of elapsed time each, even with six episodes at a time (cause not
+  investigated).
+- **Cutover is not the 5-minute second run.** EmDash gives every text block a new
+  random key on each WordPress import, and `transform.ts` counts that as a
+  change. So after a fresh import all 323 episodes are rewritten and the dry run
+  says "323 would update"; links and Last Calls that didn't change are left
+  alone. Not measured. Creating the 323 episodes took 15 minutes, so about 20
+  minutes is a fair guess.
+- After a wipe, or a restore to before the rehearsal, allow 4 hours again.
+- The rehearsal ran before the AI pass (#72) was in the Sheet. Pasting its 721
+  `fill` = yes rows in adds about 1,076 writes (721 links, 355 new Last Calls),
+  roughly 50 minutes at the rehearsal's pace. To keep cutover day short, import
+  the final Sheet before it, on the same Dec 15 data so nothing else changes:
+  step 1, then this in place of steps 2 to 4, then steps 5 and 6.
+
+  ```bash
+  IN=~/aph-wp-import/2026-12-15
+  OUT=~/aph-wp-import/$(date +%F)-sheet && mkdir -p "$OUT"
+  node import/stage.ts "$IN/d1.sqlite" --media "$IN/wrangler-state/v3/r2"
+  ```
+
+  Expect about 721 links "would update" and 355 Last Calls "would create", and
+  episodes unchanged. In step 6 use
+  `--source-label "WordPress import of 2026-12-15"`.
+- Restore point from before the import:
+  `0000000e-00000048-00005142-aba57327c5255359744c57559a9b745c` (16:57 UTC).
+- The Sheet's row `#293-L8` stopped the first dry run: marked Y and reassigned to
+  Michael, but still a sponsor row. The rehearsal used a corrected copy. Fix the
+  Sheet before cutover: `last_call_id` `#293-LC2`, `person`
+  `Michael Helbling (host)`. Any sponsor row changed to Y needs both cells.
 
 ## Launch checklist
 
