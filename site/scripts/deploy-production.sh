@@ -2,7 +2,8 @@
 # Promote to production (#47; docs/decisions/0002-production-promote.md).
 #
 # The only way code reaches production. Workers Builds deploys staging only.
-# From a clean checkout of main that matches origin/main, it:
+# From a clean checkout of main that matches origin/main, it installs the
+# lockfile's dependencies (npm ci), clears old build output, then:
 #   1. prints a D1 Time Travel restore point for aph-production;
 #   2. runs every schema/ script not yet applied to production, in date (file
 #      name) order, recording each in the aph_schema_runs table in production's
