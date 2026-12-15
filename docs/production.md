@@ -150,7 +150,8 @@ WordPress login: paste it only into the scratch site's import screen.
 
 **4. Stage.** Stop the scratch site first. `.backup` also picks up writes still
 in the database's `-wal` file, which a plain copy would miss. The copy has
-commenters' email addresses in it: keep it out of the repository.
+commenters' email addresses in it: keep it out of the repository. Running this
+twice on one day replaces that day's folder, reports included.
 
 ```bash
 S=../website-wp-import/site/.wrangler/state/v3
@@ -162,11 +163,13 @@ node import/stage.ts "$OUT/d1.sqlite" --media "$OUT/wrangler-state/v3/r2"
 cp import/.work/raw.db "$OUT/raw.db"
 ```
 
-**5. Production: check.** Restore point and schema scripts, from `site/`:
-`npm run deploy:production -- --schema-only` (prints the bookmark). Then, in the
-same terminal as step 4, a dry run compared with the rehearsal's data:
+**5. Production: check.** In the same terminal as step 4: the restore point and
+schema scripts (prints the bookmark), then a dry run compared with the
+rehearsal's data:
 
 ```bash
+git pull --ff-only
+(cd site && npm run deploy:production -- --schema-only)
 PROD=https://aph-site-production.analytics-power-hour.workers.dev
 CSV=../design-handoff/last-calls-reviewed.csv
 kc() { security find-generic-password -s "$1" -w; }
@@ -191,9 +194,10 @@ node import/hosts.ts --url $PROD
 unset EMDASH_TOKEN EMDASH_HEADERS
 ```
 
-**7. Clean up**, once the launch is settled: `git worktree remove --force
-../website-wp-import`, and delete `~/aph-wp-import` and `import/.work` (both
-have commenters' email addresses).
+**7. Clean up**, once the launch is settled and the reports in `$OUT` are
+committed: `git worktree remove --force ../website-wp-import`, and delete
+`~/aph-wp-import` and `import/.work`, in this checkout and any sibling worktree
+(all have commenters' email addresses).
 
 ### Rehearsal, Dec 15
 
@@ -203,7 +207,7 @@ have commenters' email addresses).
 | WordPress media into the scratch site (456 items, 440 files, 296 MB) | 4 min 15 s | |
 | Copy and `stage.ts` | 2 s | |
 | Restore point and schema scripts | 34 s | |
-| `transform.ts --dry-run` | 59 s | |
+| `transform.ts --dry-run` | 59 s | 5 min 12 s |
 | `transform.ts` | 3 h 22 min 26 s | 5 min 15 s |
 | `pages.ts` | 30 s | 4 s |
 | `hosts.ts` | 17 s | 1 s |
@@ -226,9 +230,15 @@ have commenters' email addresses).
 - After a wipe, or a restore to before the rehearsal, allow 4 hours again.
 - The rehearsal ran before the AI pass (#72) was in the Sheet. Pasting its 721
   `fill` = yes rows in adds about 1,076 writes (721 links, 355 new Last Calls),
-  roughly 50 minutes at the rehearsal's pace. Once the Sheet is final, run steps
-  1, 5 and 6 again before cutover day, with the Dec 15 `raw.db` still staged:
-  nothing else changes, and cutover day is short again.
+  roughly 50 minutes at the rehearsal's pace. To keep cutover day short, import
+  the final Sheet before it, on the same Dec 15 data so nothing else changes:
+  step 1, then this in place of steps 2 to 4, then steps 5 and 6.
+
+  ```bash
+  IN=~/aph-wp-import/2026-12-15
+  OUT=~/aph-wp-import/$(date +%F)-sheet && mkdir -p "$OUT"
+  node import/stage.ts "$IN/d1.sqlite" --media "$IN/wrangler-state/v3/r2"
+  ```
 - Restore point from before the import:
   `0000000e-00000048-00005142-aba57327c5255359744c57559a9b745c` (16:57 UTC).
 - The Sheet's row `#293-L8` stopped the first dry run: marked Y and reassigned to
