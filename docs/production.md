@@ -179,7 +179,8 @@ node import/transform.ts --url $PROD --last-calls $CSV --dry-run --report "$OUT/
   --compare ~/aph-wp-import/2026-12-15/raw.db --compare-label "the Dec 15 rehearsal"
 ```
 
-Read `$OUT/dry-run.md` before going on: the "Changes vs" section lists what
+Before going on, check that the promote printed a bookmark and ended without an
+error, and read `$OUT/dry-run.md`: the "Changes vs" section lists what
 really changed in WordPress since the rehearsal. Also check the skipped posts,
 the images not found, and that links and Last Calls are mostly "unchanged".
 
@@ -239,6 +240,10 @@ committed: `git worktree remove --force ../website-wp-import`, and delete
   OUT=~/aph-wp-import/$(date +%F)-sheet && mkdir -p "$OUT"
   node import/stage.ts "$IN/d1.sqlite" --media "$IN/wrangler-state/v3/r2"
   ```
+
+  Expect about 721 links "would update" and 355 Last Calls "would create", and
+  episodes unchanged. In step 6 use
+  `--source-label "WordPress import of 2026-12-15"`.
 - Restore point from before the import:
   `0000000e-00000048-00005142-aba57327c5255359744c57559a9b745c` (16:57 UTC).
 - The Sheet's row `#293-L8` stopped the first dry run: marked Y and reassigned to
