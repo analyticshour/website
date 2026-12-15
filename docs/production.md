@@ -108,27 +108,98 @@ for the database. The restore doesn't remove files added to R2 since.
 
 ## The import (rehearsal and cutover)
 
-Order from `docs/decisions/README.md`. Each step is rerunnable; time each.
-The cutover import runs on top of the rehearsal's data: no wipe (decided
-Dec 14). What a rerun does to what is already there (`import/README.md`):
-episodes are brought back in line with WordPress (fields, topics, links), so
-no episode edits on production before cutover; pages and
+Each step is rerunnable. The cutover import runs on top of the rehearsal's data:
+no wipe (decided Dec 14). What a rerun does to what is already there
+(`import/README.md`): episodes are brought back in line with WordPress (fields,
+topics, links), so no episode edits on production before cutover; pages and
 hosts that exist are left alone, so a WordPress page edited after the rehearsal
 isn't brought over again.
-The exact commands are settled in the rehearsal (#47 step 3): `stage.ts` reads
-the database of a scratch site that ran EmDash's WordPress importer, plus its
-media (`--media`), not the WordPress export itself.
 
-1. Restore point: `npx wrangler d1 time-travel info aph-production`.
-2. `npm run deploy:production -- --schema-only`.
-3. A fresh export of the Last Calls review Sheet as CSV.
-4. From the repository root: `import/stage.ts` from the latest WordPress
-   export, then `import/transform.ts --url <production> --last-calls <csv>`
-   (`--dry-run` first), `import/pages.ts`, `import/hosts.ts`, each with
-   `EMDASH_TOKEN` = `aph-production-emdash-media-token` and `EMDASH_HEADERS`
-   from the production Access service token.
-5. The old-URL check: `node scripts/check-episode-routes.mjs --url <production>`
-   from `site/`, with the same `EMDASH_HEADERS`.
+`stage.ts` doesn't read a WordPress export file. EmDash's `.xml` upload doesn't
+bring the `enclosure` (audio URL) and `seo_description` fields, and `transform.ts`
+needs both. They come only through the **EmDash Exporter** plugin, which copies
+the live WordPress site into an empty scratch EmDash site on this Mac.
+
+**1. Last Calls.** Export the review Sheet as CSV to
+`../design-handoff/last-calls-reviewed.csv`. A bad row stops the import before
+it writes anything; step 5's dry run finds it.
+
+**2. Scratch site.** A fresh worktree, so `.wrangler/state` is empty:
+
+```bash
+git worktree add --detach ../website-wp-import origin/main
+cd ../website-wp-import/site && npm ci && npm run dev -- --port 4322
+```
+
+Open `http://localhost:4322/_emdash/api/setup/dev-bypass?content=0&redirect=/_emdash/admin/import/wordpress`.
+It signs in without a passkey; `content=0` keeps the sample content out.
+
+**3. WordPress into the scratch site (Tim).** In WordPress, activate EmDash
+Exporter and generate a key under Tools → EmDash Migration. The key contains a
+WordPress login: paste it only into the scratch site's import screen.
+
+- Select posts and pages only. Check that posts list an `enclosure` field; leave SEO on.
+- Click Import Media, not Skip, and wait for the final results screen.
+- Deactivate the plugin, and revoke its application password (Users → Profile) if one is left.
+
+**4. Stage.** Stop the scratch site first: `stage.ts` copies only the main
+database file, so a running site's latest writes can be missed. The copy has
+commenters' email addresses in it: keep it out of the repository.
+
+```bash
+S=../website-wp-import/site/.wrangler/state/v3
+OUT=~/aph-wp-import/$(date +%F)
+mkdir -p "$OUT/wrangler-state/v3"
+cp "$(ls $S/d1/miniflare-D1DatabaseObject/*.sqlite | grep -v metadata)" "$OUT/d1.sqlite"
+cp -R $S/r2 "$OUT/wrangler-state/v3/r2"
+node import/stage.ts "$OUT/d1.sqlite" --media "$OUT/wrangler-state/v3/r2"
+```
+
+**5. Production.** Restore point and schema scripts, from `site/` in the main
+checkout: `npm run deploy:production -- --schema-only` (prints the bookmark).
+Then from the repository root, with no Mac sleep (`caffeinate -i`):
+
+```bash
+PROD=https://aph-site-production.analytics-power-hour.workers.dev
+kc() { security find-generic-password -s "$1" -w; }
+export EMDASH_TOKEN="$(kc aph-production-emdash-media-token)"
+export EMDASH_HEADERS="$(printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s' "$(kc aph-production-access-id)" "$(kc aph-production-access-secret)")"
+node import/transform.ts --url $PROD --dry-run --report /tmp/dry-run.md
+caffeinate -i node import/transform.ts --url $PROD --report import/reports/episodes-production-$(date +%F).md
+node import/pages.ts --url $PROD --report import/reports/pages-production-$(date +%F).md
+node import/hosts.ts --url $PROD
+(cd site && node scripts/check-episode-routes.mjs --url $PROD)
+unset EMDASH_TOKEN EMDASH_HEADERS
+```
+
+### Rehearsal, Dec 15
+
+| Stage | First import | Second run, nothing changed |
+|---|---:|---:|
+| WordPress content into the scratch site (343 items, comments) | about 30 s | |
+| WordPress media into the scratch site (456 items, 440 files, 296 MB) | 4 min 15 s | |
+| Copy and `stage.ts` | 2 s | |
+| Restore point and schema scripts | 34 s | |
+| `transform.ts --dry-run` | 59 s | |
+| `transform.ts` | 3 h 22 min 26 s | 5 min 15 s |
+| `pages.ts` | 30 s | 4 s |
+| `hosts.ts` | 17 s | 1 s |
+| Old-URL check | | 16 s |
+
+- Result: 323 episodes (322 published, #313 scheduled), 3,654 links, 405 Last
+  Calls, 9 pages, 5 hosts. The second run wrote nothing.
+- Old-URL check: 321 of 322 old paths return the right episode; the other, the
+  2018 video bonus, redirects to YouTube as decided.
+- A first import is slow because links and Last Calls are saved one at a time
+  (about 2.7 s each). At cutover only what changed is written, so expect minutes,
+  not hours, as long as the rehearsal's data stays in place. After a wipe or a
+  restore to before the rehearsal, allow 3.5 hours again.
+- Restore point from before the import:
+  `0000000e-00000048-00005142-aba57327c5255359744c57559a9b745c` (16:57 UTC).
+- The Sheet's row `#293-L8` stopped the first dry run: marked Y and reassigned to
+  Michael, but still a sponsor row. The rehearsal used a corrected copy. Fix the
+  Sheet before cutover: `last_call_id` `#293-LC2`, `person`
+  `Michael Helbling (host)`. Any sponsor row changed to Y needs both cells.
 
 ## Launch checklist
 

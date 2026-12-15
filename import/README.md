@@ -33,7 +33,8 @@ curl -s "http://localhost:4321/_emdash/api/setup/dev-bypass?content=0"   # local
 cd ..
 
 # 2. Stage a copy of the raw import: the database of a scratch EmDash site that
-#    ran EmDash's WordPress importer (today: the Dec 11 export, backed up below;
+#    ran EmDash's WordPress importer through the EmDash Exporter plugin, not an
+#    .xml upload (docs/production.md, "The import"; here the Dec 11 one;
 #    the older spike backup is ~/aph-spike-backups/data-2026-11-30.db), plus
 #    that site's media files (its R2 state directory)
 node import/stage.ts ~/aph-spike-backups/wp-import-2026-12-11/d1.sqlite \
@@ -158,6 +159,6 @@ node import/hosts.ts --url http://localhost:4321
 ## Before running against staging
 
 - Run `schema/2026-12-11-add-episode-title.sh`, `schema/2026-12-12-create-links-and-last-calls.sh` and `schema/2026-12-12-create-topics-taxonomy.sh` there first. Episodes need a `title` field, links the `links` collection, topics the `topics` taxonomy. Then run the other `schema/2026-12-12-*` scripts for links and Last Calls, ending with `schema/2026-12-12-last-calls-links-view.sh`.
-- Rerun stage and transform from the latest WordPress export if posts changed after Dec 11.
+- Rerun stage and transform from a fresh WordPress import if posts changed since the last one. How to make one: `docs/production.md`, "The import".
 - Use a token with `content:read`, `content:write`, `schema:read`, `media:read` and `media:write` (staging: `aph-staging-emdash-media-token`), and run with `--dry-run` first.
 - Route check against the site: `EMDASH_HEADERS=... node scripts/check-episode-routes.mjs --url <site>` (from `site/`).
