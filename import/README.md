@@ -35,7 +35,8 @@ cd ..
 # 2. Stage a copy of the raw import: the database of a scratch EmDash site that
 #    ran EmDash's WordPress importer through the EmDash Exporter plugin, not an
 #    .xml upload (docs/production.md, "The import"; here the Dec 11 one;
-#    the older spike backup is ~/aph-spike-backups/data-2026-11-30.db), plus
+#    the older spike backup is ~/aph-spike-backups/data-2026-11-30.db; both
+#    are on Tim's MacBook), plus
 #    that site's media files (its R2 state directory)
 node import/stage.ts ~/aph-spike-backups/wp-import-2026-12-11/d1.sqlite \
   --media ~/aph-spike-backups/wp-import-2026-12-11/wrangler-state/v3/r2
@@ -69,7 +70,7 @@ Set `NODE_NO_WARNINGS=1` to hide Node's "SQLite is experimental" warning.
 
 ## How a rerun stays idempotent
 
-Each episode is looked up by slug. If it's missing, the transform creates it. If it exists, the transform compares every field plus the SEO description, status, published date and scheduled time, and writes only the ones that differ. Stored values that the source no longer has are cleared. Portable Text block keys come from the source, so unchanged content compares equal.
+Each episode is looked up by slug. If it's missing, the transform creates it. If it exists, the transform compares every field plus the SEO description, status, published date and scheduled time, and writes only the ones that differ. Stored values that the source no longer has are cleared. Portable Text block keys come from the source, so unchanged content compares equal when the same staged import is run again. A fresh WordPress import gives every block a new random key, so after one every episode is rewritten; use `--compare` with the previous staged import to see what really changed.
 
 Links are matched by slug, `<episode slug>--link-<position>`. Each is compared on label, url, kind, position, its episode reference and its status, and written only if one differs. A link that points at an episode but matches none of its records (the source list got shorter, or an editor added one) is listed in the report and left in place, never deleted.
 

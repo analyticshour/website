@@ -120,13 +120,19 @@ bring the `enclosure` (audio URL) and `seo_description` fields, and `transform.t
 needs both. They come only through the **EmDash Exporter** plugin, which copies
 the live WordPress site into an empty scratch EmDash site on this Mac.
 
+All commands run from the repository root of the main checkout (`website/`)
+unless a step says otherwise.
+
 **1. Last Calls.** Export the review Sheet as CSV to
 `../design-handoff/last-calls-reviewed.csv`. A bad row stops the import before
 it writes anything; step 5's dry run finds it.
 
-**2. Scratch site.** A fresh worktree, so `.wrangler/state` is empty:
+**2. Scratch site.** A fresh worktree, so `.wrangler/state` is empty. In its own
+terminal (skip the `remove` if the folder isn't there):
 
 ```bash
+git fetch origin
+git worktree remove --force ../website-wp-import
 git worktree add --detach ../website-wp-import origin/main
 cd ../website-wp-import/site && npm ci && npm run dev -- --port 4322
 ```
@@ -142,41 +148,58 @@ WordPress login: paste it only into the scratch site's import screen.
 - Click Import Media, not Skip, and wait for the final results screen.
 - Deactivate the plugin, and revoke its application password (Users → Profile) if one is left.
 
-**4. Stage.** Stop the scratch site first: `stage.ts` copies only the main
-database file, so a running site's latest writes can be missed. The copy has
+**4. Stage.** Stop the scratch site first. `.backup` also picks up writes still
+in the database's `-wal` file, which a plain copy would miss. The copy has
 commenters' email addresses in it: keep it out of the repository.
 
 ```bash
 S=../website-wp-import/site/.wrangler/state/v3
 OUT=~/aph-wp-import/$(date +%F)
-mkdir -p "$OUT/wrangler-state/v3"
-cp "$(ls $S/d1/miniflare-D1DatabaseObject/*.sqlite | grep -v metadata)" "$OUT/d1.sqlite"
+rm -rf "$OUT" && mkdir -p "$OUT/wrangler-state/v3"
+sqlite3 "$(ls $S/d1/miniflare-D1DatabaseObject/*.sqlite | grep -v metadata)" ".backup '$OUT/d1.sqlite'"
 cp -R $S/r2 "$OUT/wrangler-state/v3/r2"
 node import/stage.ts "$OUT/d1.sqlite" --media "$OUT/wrangler-state/v3/r2"
+cp import/.work/raw.db "$OUT/raw.db"
 ```
 
-**5. Production.** Restore point and schema scripts, from `site/` in the main
-checkout: `npm run deploy:production -- --schema-only` (prints the bookmark).
-Then from the repository root, with no Mac sleep (`caffeinate -i`):
+**5. Production: check.** Restore point and schema scripts, from `site/`:
+`npm run deploy:production -- --schema-only` (prints the bookmark). Then, in the
+same terminal as step 4, a dry run compared with the rehearsal's data:
 
 ```bash
 PROD=https://aph-site-production.analytics-power-hour.workers.dev
+CSV=../design-handoff/last-calls-reviewed.csv
 kc() { security find-generic-password -s "$1" -w; }
 export EMDASH_TOKEN="$(kc aph-production-emdash-media-token)"
 export EMDASH_HEADERS="$(printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s' "$(kc aph-production-access-id)" "$(kc aph-production-access-secret)")"
-node import/transform.ts --url $PROD --dry-run --report /tmp/dry-run.md
-caffeinate -i node import/transform.ts --url $PROD --report import/reports/episodes-production-$(date +%F).md
-node import/pages.ts --url $PROD --report import/reports/pages-production-$(date +%F).md
+node import/transform.ts --url $PROD --last-calls $CSV --dry-run --report "$OUT/dry-run.md" \
+  --compare ~/aph-wp-import/2026-12-15/raw.db --compare-label "the Dec 15 rehearsal"
+```
+
+Read `$OUT/dry-run.md` before going on: the "Changes vs" section lists what
+really changed in WordPress since the rehearsal. Also check the skipped posts,
+the images not found, and that links and Last Calls are mostly "unchanged".
+
+**6. Production: import.** Reports go in `$OUT`, not the repository: the promote
+refuses a checkout with untracked files. Commit them later from a worktree.
+
+```bash
+caffeinate -i node import/transform.ts --url $PROD --last-calls $CSV --report "$OUT/episodes.md" --source-label "WordPress import of $(date +%F)"
+node import/pages.ts --url $PROD --report "$OUT/pages.md"
 node import/hosts.ts --url $PROD
 (cd site && node scripts/check-episode-routes.mjs --url $PROD)
 unset EMDASH_TOKEN EMDASH_HEADERS
 ```
 
+**7. Clean up**, once the launch is settled: `git worktree remove --force
+../website-wp-import`, and delete `~/aph-wp-import` and `import/.work` (both
+have commenters' email addresses).
+
 ### Rehearsal, Dec 15
 
-| Stage | First import | Second run, nothing changed |
+| Stage | First import | Second run, same staged import |
 |---|---:|---:|
-| WordPress content into the scratch site (343 items, comments) | about 30 s | |
+| WordPress content into the scratch site (343 items, one a duplicate test draft; comments) | about 30 s | |
 | WordPress media into the scratch site (456 items, 440 files, 296 MB) | 4 min 15 s | |
 | Copy and `stage.ts` | 2 s | |
 | Restore point and schema scripts | 34 s | |
@@ -185,15 +208,22 @@ unset EMDASH_TOKEN EMDASH_HEADERS
 | `pages.ts` | 30 s | 4 s |
 | `hosts.ts` | 17 s | 1 s |
 | Old-URL check | | 16 s |
+| **Total, first import and URL check** | **3 h 30 min** | |
 
 - Result: 323 episodes (322 published, #313 scheduled), 3,654 links, 405 Last
   Calls, 9 pages, 5 hosts. The second run wrote nothing.
 - Old-URL check: 321 of 322 old paths return the right episode; the other, the
   2018 video bonus, redirects to YouTube as decided.
-- A first import is slow because links and Last Calls are saved one at a time
-  (about 2.7 s each). At cutover only what changed is written, so expect minutes,
-  not hours, as long as the rehearsal's data stays in place. After a wipe or a
-  restore to before the rehearsal, allow 3.5 hours again.
+- The slow part of a first import is links and Last Calls: 4,059 records at about
+  2.7 s of elapsed time each, even with six episodes at a time (cause not
+  investigated).
+- **Cutover is not the 5-minute second run.** EmDash gives every text block a new
+  random key on each WordPress import, and `transform.ts` counts that as a
+  change. So after a fresh import all 323 episodes are rewritten and the dry run
+  says "323 would update"; links and Last Calls that didn't change are left
+  alone. Not measured. Creating the 323 episodes took 15 minutes, so about 20
+  minutes is a fair guess.
+- After a wipe, or a restore to before the rehearsal, allow 4 hours again.
 - Restore point from before the import:
   `0000000e-00000048-00005142-aba57327c5255359744c57559a9b745c` (16:57 UTC).
 - The Sheet's row `#293-L8` stopped the first dry run: marked Y and reassigned to
