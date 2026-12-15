@@ -219,37 +219,58 @@ committed: `git worktree remove --force ../website-wp-import`, and delete
   Calls, 9 pages, 5 hosts. The second run wrote nothing.
 - Old-URL check: 321 of 322 old paths return the right episode; the other, the
   2018 video bonus, redirects to YouTube as decided.
-- The slow part of a first import is links and Last Calls: 4,059 records at about
-  2.7 s of elapsed time each, even with six episodes at a time (cause not
-  investigated).
-- **Cutover is not the 5-minute second run.** EmDash gives every text block a new
-  random key on each WordPress import, and `transform.ts` counts that as a
-  change. So after a fresh import all 323 episodes are rewritten and the dry run
-  says "323 would update"; links and Last Calls that didn't change are left
-  alone. Not measured. Creating the 323 episodes took 15 minutes, so about 20
-  minutes is a fair guess.
-- After a wipe, or a restore to before the rehearsal, allow 4 hours again.
-- The rehearsal ran before the AI pass (#72) was in the Sheet. Pasting its 721
-  `fill` = yes rows in adds about 1,076 writes (721 links, 355 new Last Calls),
-  roughly 50 minutes at the rehearsal's pace. To keep cutover day short, import
-  the final Sheet before it, on the same Dec 15 data so nothing else changes:
-  step 1, then this in place of steps 2 to 4, then steps 5 and 6.
-
-  ```bash
-  IN=~/aph-wp-import/2026-12-15
-  OUT=~/aph-wp-import/$(date +%F)-sheet && mkdir -p "$OUT"
-  node import/stage.ts "$IN/d1.sqlite" --media "$IN/wrangler-state/v3/r2"
-  ```
-
-  Expect about 721 links "would update" and 355 Last Calls "would create", and
-  episodes unchanged. In step 6 use
-  `--source-label "WordPress import of 2026-12-15"`.
 - Restore point from before the import:
   `0000000e-00000048-00005142-aba57327c5255359744c57559a9b745c` (16:57 UTC).
-- The Sheet's row `#293-L8` stopped the first dry run: marked Y and reassigned to
-  Michael, but still a sponsor row. The rehearsal used a corrected copy. Fix the
-  Sheet before cutover: `last_call_id` `#293-LC2`, `person`
-  `Michael Helbling (host)`. Any sponsor row changed to Y needs both cells.
+- After a wipe, or a restore to before the rehearsal, allow 4 hours again.
+
+### After the rehearsal
+
+Changed since, so the numbers above are not what cutover will see:
+
+- A fresh WordPress import no longer rewrites every episode: the random keys
+  EmDash gives text blocks are ignored, and only episodes that really changed are
+  written. The dry run before cutover should say about 320 "unchanged".
+- Last Calls are grouped by the person the Sheet ends up naming. A Y row marked
+  with `reassign_to` works as it is; no other cell needs editing.
+- The rehearsal left broken file links in three episodes: the image in #153's
+  transcript, six images' click-throughs in #82 and the PDF in #240. The next
+  import repairs them.
+
+Writing can't be made faster by doing more at once. Measured on staging: 3.4 s a
+record (a link or Last Call) with one episode at a time, 3.3 s with 6, 3.4 s with
+16, with no errors. The database takes one write at a time, so the others wait.
+Six at once does make reading faster. Expected times on production:
+
+| Run | Expect | Based on |
+|---|---:|---|
+| Dry run, or a rerun with nothing to write | 2 min | Measured on production, Dec 15: a dry run took 1 min 39 s (episodes are now read six at a time) |
+| Cutover, after a fresh WordPress import | 5 min | Estimate: 2 min, plus 2.7 s a changed link or Last Call, 4 s a changed episode and about a minute a new one with its links |
+| The final Sheet, before cutover (below) | 50 to 60 min | Estimate: 1,077 records at the rehearsal's 2.7 s (staging took 3.5 s each) |
+| Everything from empty | 3 h 45 min | Estimate: 4,400 records at 2.7 s, plus 20 min for episodes and images |
+
+### The final Sheet, before cutover
+
+To keep cutover day short, import the final Sheet first, on the same Dec 15 data
+so nothing else changes: step 1, then this in place of steps 2 to 4, then steps
+5 and 6.
+
+```bash
+IN=~/aph-wp-import/2026-12-15
+OUT=~/aph-wp-import/$(date +%F)-sheet && mkdir -p "$OUT"
+node import/stage.ts "$IN/d1.sqlite" --media "$IN/wrangler-state/v3/r2"
+```
+
+Expect 2 episodes "would update" (#82 and #153) and 2 files uploaded. The rest
+depends on the Sheet:
+
+| In the Sheet | Links "would update" | Last Calls "would create" | New people |
+|---|---:|---:|---:|
+| The AI pass's 721 rows | 722 | 355 | 0 |
+| Also the 19 high-confidence Ys it left to Tim | 741 | 368 | 13 |
+
+Read the names in the line "last calls the sheet doesn't list":
+a misspelled guest would be there. In step 6 use
+`--source-label "WordPress import of 2026-12-15"`.
 
 ## Launch checklist
 

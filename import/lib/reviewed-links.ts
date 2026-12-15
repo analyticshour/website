@@ -6,10 +6,15 @@
 // - kind_override replaces the proposed kind on any row. Without one, a Y row
 //   takes the proposed kind, and an N or blank row takes it only when it is
 //   high confidence (else it keeps the kind WordPress gave it, if any).
-// - reassign_to moves a Y row to that person's Last Call in the same episode.
-//   On an N or blank row, or when the name doesn't resolve, it is an error.
+// - Last Calls are grouped by person: each person has at most one per episode,
+//   with every Y link that ends up theirs (decision of Dec 15). Whose link it is:
+//   reassign_to when set, otherwise the row's person. last_call_id never decides
+//   it, so rows that share one can go to different people.
+// - Someone the sheet gives no Last Call of their own in that episode gets a new
+//   one, and so does a Y row with no last_call_id (a sponsor row).
+// - reassign_to on an N or blank row, or a name that can't be read, is an error.
 // - Rows with row_type "last_call (no link)" are never imported. They only say
-//   which Last Call a person gave, for reassign_to.
+//   that a person gave a Last Call, and when.
 // - A Y row's link check (status, archive copy) comes along, so the site can
 //   send a dead link to its archive copy or show it as plain text.
 //
@@ -19,6 +24,7 @@
 import { KINDS, type Kind, type LinkRecord } from "./links.ts";
 
 export type Row = Record<string, string>;
+type Role = "host" | "guest";
 
 const COLUMNS = [
 	"row_id",
@@ -66,16 +72,26 @@ export function parseCsv(text: string): Row[] {
 	}
 	if (quoted) throw new Error("the CSV ends inside a quoted field (is the file cut off?)");
 	if (field || row.length) rows.push([...row, field]);
-	const [header = [], ...body] = rows.filter((r) => r.some((f) => f.trim()));
+	const [first = [], ...body] = rows.filter((r) => r.some((f) => f.trim()));
+	// Columns are found by name: their order doesn't matter, and ones the import
+	// doesn't use are passed through unread.
+	const header = first.map((h) => h.trim());
 	const missing = COLUMNS.filter((c) => !header.includes(c));
 	if (missing.length) throw new Error(`the CSV has no column(s) ${missing.join(", ")}`);
+	const twice = COLUMNS.filter((c) => header.indexOf(c) !== header.lastIndexOf(c));
+	if (twice.length) throw new Error(`the CSV has more than one column named ${twice.join(", ")}`);
 	return body.map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()])));
 }
 
-/** A Last Call with at least one link. `number` is the N of "#307-LC3". */
-export type LastCallRecord = { number: number; giver: string; role: "host" | "guest"; timestamp: string };
-/** What the sheet says about one link, keyed by episode number and link position. */
-export type ReviewedLink = { kind: Kind | null; lastCall: number | null; addedBy: string; status: string; archiveUrl: string };
+/**
+ * One person's Last Call in one episode, with at least one link. `key` ends its
+ * slug, and is unique in the episode: the N of "#307-LC3" when the sheet gives
+ * the person that Last Call, otherwise the name ("tim-wilson"), so it stays the
+ * same when other rows change. `isNew`: the sheet has no Last Call of theirs.
+ */
+export type LastCallRecord = { key: string; giver: string; role: Role; timestamp: string; isNew: boolean };
+/** What the sheet says about one link, keyed by episode number and link position. `lastCall` is a LastCallRecord's key. */
+export type ReviewedLink = { kind: Kind | null; lastCall: string | null; addedBy: string; status: string; archiveUrl: string };
 export type Reviewed = {
 	lastCalls: Map<number, LastCallRecord[]>;
 	links: Map<string, ReviewedLink>;
@@ -88,7 +104,10 @@ const ROW_ID = /^#0*(\d+)-(?:L(\d+)|LC(\d+)-nolink)$/;
 const LAST_CALL_ID = /^#0*(\d+)-LC(\d+)$/;
 const PERSON = /^(.+?)\s*\((host|guest)\)$/;
 const NO_LINK = "last_call (no link)";
-const same = (a: string, b: string) => a.localeCompare(b, "en", { sensitivity: "base" }) === 0;
+/** How names are matched: without regard to case or accents. */
+const fold = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const seconds = (timestamp: string) => timestamp.split(":").reduce((s, n) => s * 60 + Number(n), 0);
+const nameKey = (name: string) => fold(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /**
  * Check every row against the rules and the WordPress links, and turn the
@@ -99,27 +118,30 @@ export function readReview(rows: Row[], source: Map<number, LinkRecord[]>): { re
 	const links: Reviewed["links"] = new Map();
 	const stats = { rows: rows.length, yes: 0, no: 0, blank: 0, noLink: 0, overrides: 0, reassigned: 0 };
 
-	// Every Last Call the sheet knows, with or without a link: who gave it, and when.
-	const known = new Map<number, Map<number, LastCallRecord>>();
+	// Each person's own Last Call by episode, with or without a link: the sheet
+	// numbers them by when they were spoken, so someone with two keeps the first.
+	type Own = { number: number; call: LastCallRecord };
+	const own = new Map<number, Map<string, Own>>();
+	const hosts = new Set<string>();
 	for (const r of rows) {
+		const person = PERSON.exec(r.person);
+		if (person?.[2] === "host") hosts.add(fold(person[1]));
 		if (!r.last_call_id) continue;
 		const id = LAST_CALL_ID.exec(r.last_call_id);
-		const person = PERSON.exec(r.person);
 		if (!id || !person) {
 			errors.push(`${r.row_id}: can't read the Last Call "${r.last_call_id}" given by "${r.person}"`);
 			continue;
 		}
 		const [episode, number] = [Number(id[1]), Number(id[2])];
-		const call = { number, giver: person[1], role: person[2] as "host" | "guest", timestamp: r.timestamp };
-		const inEpisode = known.get(episode) ?? new Map<number, LastCallRecord>();
-		known.set(episode, inEpisode);
-		const before = inEpisode.get(number);
-		if (before && (before.giver !== call.giver || before.role !== call.role)) errors.push(`${r.row_id}: ${r.last_call_id} is given by ${call.giver} here and by ${before.giver} in another row`);
-		else if (!before) inEpisode.set(number, call);
+		const people = own.get(episode) ?? new Map<string, Own>();
+		own.set(episode, people);
+		const before = people.get(fold(person[1]));
+		if (before && before.call.role !== person[2]) errors.push(`${r.row_id}: ${person[1]} is a ${person[2]} here and a ${before.call.role} in another row of this episode`);
+		else if (!before || number < before.number) people.set(fold(person[1]), { number, call: { key: String(number), giver: person[1], role: person[2] as Role, timestamp: r.timestamp, isNew: false } });
 	}
 
 	const seen = new Set<string>();
-	const used = new Map<number, Set<number>>();
+	const lastCalls: Reviewed["lastCalls"] = new Map();
 	for (const r of rows) {
 		const fail = (msg: string) => errors.push(`${r.row_id || "(no row_id)"}: ${msg}`);
 		const id = ROW_ID.exec(r.row_id);
@@ -161,23 +183,42 @@ export function readReview(rows: Row[], source: Map<number, LinkRecord[]>): { re
 		const kind = ((r.kind_override || proposed) as Kind | "") || link.kind;
 		if (r.kind_override) stats.overrides++;
 
-		let lastCall: number | null = null;
+		let lastCall: string | null = null;
 		if (yes) {
-			const lc = LAST_CALL_ID.exec(r.last_call_id);
-			if (!lc || Number(lc[1]) !== episode) fail(`"Last Call?" is Y but last_call_id is "${r.last_call_id}"`);
-			else lastCall = Number(lc[2]);
-			if (r.reassign_to) {
-				const who = PERSON.exec(r.reassign_to);
-				const name = who?.[1] ?? r.reassign_to;
-				const matches = [...(known.get(episode)?.values() ?? [])].filter((c) => same(c.giver, name) && (!who || c.role === who[2]));
-				if (matches.length !== 1) {
-					fail(`reassign_to "${r.reassign_to}" matches ${matches.length || "no"} Last Call${matches.length === 1 ? "" : "s"} in this episode (it has: ${[...(known.get(episode)?.values() ?? [])].map((c) => c.giver).join(", ") || "none"})`);
+			const lc = r.last_call_id ? LAST_CALL_ID.exec(r.last_call_id) : null;
+			if (lc && Number(lc[1]) !== episode) fail(`last_call_id "${r.last_call_id}" is another episode's`);
+			const people = own.get(episode);
+			const who = PERSON.exec(r.reassign_to || r.person);
+			// A name without "(host)" or "(guest)" will do when they have a Last Call here.
+			const name = who?.[1] ?? r.reassign_to;
+			let call = people?.get(fold(name))?.call;
+			const given = lastCalls.get(episode) ?? [];
+			if (call && who && call.role !== who[2]) {
+				fail(`"${r.reassign_to || r.person}" is a ${call.role} in this episode`);
+				continue;
+			}
+			if (!call) {
+				if (!who) {
+					fail(`can't tell whose Last Call this is: ${r.reassign_to ? `reassign_to is "${r.reassign_to}", expected "Name (host)" or "Name (guest)"` : `person is "${r.person}" and reassign_to is blank`}`);
 					continue;
 				}
-				lastCall = matches[0].number;
-				stats.reassigned++;
+				// A misspelled name would make a new person; a host's can be checked.
+				if (who[2] === "host" && !hosts.has(fold(name))) {
+					fail(`"${name}" isn't a host anywhere else in the sheet (misspelled?)`);
+					continue;
+				}
+				call = given.find((c) => c.isNew && fold(c.giver) === fold(name)) ?? { key: nameKey(name), giver: name, role: who[2] as Role, timestamp: "", isNew: true };
+				if (call.role !== who[2]) {
+					fail(`"${who[0]}" is a ${call.role} in another row of this episode`);
+					continue;
+				}
+				// When: that of the Last Call they spoke during, the earliest of their
+				// rows. A sponsor row's time is the sponsor's, so it isn't used.
+				if (r.last_call_id && (!call.timestamp || seconds(r.timestamp) < seconds(call.timestamp))) call.timestamp = r.timestamp;
 			}
-			if (lastCall !== null) used.set(episode, (used.get(episode) ?? new Set<number>()).add(lastCall));
+			if (r.reassign_to) stats.reassigned++;
+			if (!given.includes(call)) lastCalls.set(episode, [...given, call]);
+			lastCall = call.key;
 		}
 		links.set(linkKey(episode, position), {
 			kind,
@@ -188,6 +229,7 @@ export function readReview(rows: Row[], source: Map<number, LinkRecord[]>): { re
 		});
 	}
 
-	const lastCalls = new Map([...used].map(([episode, numbers]) => [episode, [...numbers].sort((a, b) => a - b).map((n) => known.get(episode)!.get(n)!)]));
+	// The sheet's own first, then the new ones, whatever order the rows are in.
+	for (const list of lastCalls.values()) list.sort((a, b) => Number(a.isNew) - Number(b.isNew) || a.key.localeCompare(b.key, "en", { numeric: true }));
 	return { reviewed: { lastCalls, links, stats }, errors };
 }

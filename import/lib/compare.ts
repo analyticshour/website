@@ -3,6 +3,7 @@
 
 import { DatabaseSync } from "node:sqlite";
 import { mapPost, isSkip, type Mapped, type Skip, type RawPost } from "./map-episode.ts";
+import { withoutKeys } from "./pt-keys.ts";
 
 export const SOURCE_QUERY = `SELECT slug, title, status, published_at, scheduled_at, content, enclosure, featured_image, seo_description,
 	 (SELECT json_group_array(t.label) FROM content_taxonomies c JOIN taxonomies t ON t.id = c.taxonomy_id
@@ -51,35 +52,17 @@ function featuredFile(raw: string | null, media: Map<string, string>): string | 
 }
 
 /**
- * Portable Text with its random keys taken out, so two imports of the same
- * post compare equal: _key fields are dropped, and markDef keys (which spans
- * reference in `marks`) are replaced by their position in the block. Image
- * references become the image's original filename, since media keys differ
- * between imports.
+ * Portable Text as compared between two imports: without its random keys, and
+ * with images and links to files as the original filename, since media keys
+ * differ between imports.
  */
 function normalizePT(blocks: unknown, media: Map<string, string>): string {
 	if (!Array.isArray(blocks)) return JSON.stringify(blocks ?? null);
-	const strip = (v: any, rename: Map<string, string>): any => {
-		if (Array.isArray(v)) return v.map((x) => strip(x, rename));
-		if (!v || typeof v !== "object") return v;
-		const out: Record<string, any> = {};
-		for (const [k, x] of Object.entries(v)) {
-			if (k === "_key") continue;
-			if ((k === "_ref" || k === "url") && typeof x === "string" && x.startsWith("/_emdash/api/media/file/")) {
-				const key = x.split("/").pop() ?? "";
-				out[k] = media.get(key) ?? key;
-				continue;
-			}
-			out[k] = k === "marks" && Array.isArray(x) ? x.map((m) => rename.get(m) ?? m) : strip(x, rename);
-		}
-		return out;
-	};
 	return JSON.stringify(
-		blocks.map((b: any) => {
-			const rename = new Map<string, string>((b?.markDefs ?? []).map((d: any, i: number) => [d?._key, `m${i}`]));
-			const nb = strip(b, rename);
-			if (Array.isArray(nb.markDefs)) nb.markDefs = nb.markDefs.map((d: any, i: number) => ({ ...d, _key: `m${i}` }));
-			return nb;
+		withoutKeys(blocks, (_, v) => {
+			if (typeof v !== "string" || !v.startsWith("/_emdash/api/media/file/")) return undefined;
+			const key = v.split("/").pop() ?? "";
+			return media.get(key) ?? key;
 		}),
 	);
 }

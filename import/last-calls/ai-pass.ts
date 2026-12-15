@@ -106,7 +106,7 @@ function onlyBefore(e: Episode, r: Row): Mention | null {
 	return ms.some((m) => m.turn >= e.seg!.start) ? null : (ms[0] ?? null);
 }
 
-/** Everyone the sheet knows gave a Last Call in the episode: the only people reassign_to can name. */
+/** Everyone the sheet knows gave a Last Call in the episode. */
 function givers(n: number): Set<string> {
 	return new Set(sheet.filter((r) => epOf(r) === n && r.last_call_id).map((r) => r.person));
 }
@@ -269,14 +269,9 @@ function write() {
 		const p = proposal(r, answers);
 		const notes = [p.note];
 		const reassign = p.last_call === "Y" && p.person !== r.person ? p.person : "";
-		// What the importer can't take must go to Tim, however sure the model is.
-		let held = "";
-		if (p.last_call === "Y" && !r.last_call_id) held = "the sheet has no last_call_id on this row, so the import would refuse a Y";
-		else if (reassign && !givers(epOf(r)).has(reassign)) held = `the sheet has no Last Call by ${reassign} in this episode, so the import would refuse it`;
 		if (p.how === "aside") notes.push("Said in passing");
 		if (p.how === "other") notes.push("Brought up by someone else");
-		if (held) notes.push(`For Tim: ${held}`);
-		return { row_id: r.row_id, last_call: p.last_call, reassign_to: reassign, confidence: p.confidence, note: notes.filter(Boolean).join(". "), fill: !held && fillBands.has(bandOf(p)) ? "yes" : "no", held, band: bandOf(p), rule1: p.rule1 };
+		return { row_id: r.row_id, last_call: p.last_call, reassign_to: reassign, confidence: p.confidence, note: notes.filter(Boolean).join(". "), fill: fillBands.has(bandOf(p)) ? "yes" : "no", band: bandOf(p), rule1: p.rule1 };
 	});
 
 	// The sheet as it will be once the filled rows are pasted in must import, with no error it didn't have before.
@@ -300,7 +295,7 @@ function write() {
 	const count = (f: (o: (typeof out)[number]) => boolean) => out.filter(f).length;
 	console.log(`wrote ${out.length} rows to ${args.out}: ${fills.size} filled, ${out.length - fills.size} for Tim`);
 	for (const b of new Set(out.map((o) => o.band).sort())) console.log(`  ${b}: ${count((o) => o.band === b)} (${count((o) => o.band === b && o.fill === "yes")} filled)`);
-	console.log(`  reassigned: ${count((o) => !!o.reassign_to)} (${count((o) => !!o.reassign_to && o.fill === "yes")} filled); held because the import would refuse them: ${count((o) => !!o.held)}; decided by rule 1: ${count((o) => o.rule1)}`);
+	console.log(`  reassigned: ${count((o) => !!o.reassign_to)} (${count((o) => !!o.reassign_to && o.fill === "yes")} filled); decided by rule 1: ${count((o) => o.rule1)}`);
 	console.log(`errors the sheet already has, not from this pass: ${before.length}${before.length ? `\n  ${before.join("\n  ")}` : ""}`);
 
 	// Rows that already have a value are never changed; say where the pass disagrees with them.
