@@ -34,6 +34,10 @@ export default defineConfig({
 			destination: "/survey/listener-survey-2024-data.xlsx",
 		},
 		"/2018/07/11/video-bonus-conversion-rates-meet-distributions-with-tim-wilson": { status: 301, destination: YOUTUBE_URL },
+		"/2018/07/11/video-bonus-conversion-rates-meet-distributions-with-tim-wilson/conversionratedistribution": {
+			status: 301,
+			destination: "/episodes/",
+		},
 	},
 	adapter: cloudflare(),
 	image: {
