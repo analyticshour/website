@@ -17,7 +17,7 @@ const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const UNTICKS_SEARCH = "schema/2026-12-15-episodes-searchable-fields.sh";
 /** Files with a pattern below that were read by a person, and why each is fine. */
 const REVIEWED: Record<string, string> = {
-	[UNTICKS_SEARCH]: "unticks Search on its first run, on purpose; has run on staging and production, so it can't run again",
+	[UNTICKS_SEARCH]: "unticks Search on its first run, on purpose; recorded on production, so it can't run there again; a rerun elsewhere changes nothing",
 	"schema/2026-12-12-create-hosts.sh": "its one PUT sets titleField on hosts; supports only in the POST that creates it",
 	"schema/2026-12-12-create-links-and-last-calls.sh": "its one PUT sets titleField on links and last_calls; supports only in the POST that creates them",
 	"schema/2026-12-16-create-sponsors.sh": "its one PUT sets titleField on sponsors; supports only in the POST that creates it",
@@ -76,6 +76,8 @@ test("after an import, only a search that was already off is let through", () =>
 		assert.equal(afterRun(s(before), s("unknown")).fail, true);
 		for (const now of ["off", "wrong"] as const) assert.equal(afterRun(s(before), s(now)).fail, before === "works" || before === "unknown");
 	}
+	const pages = afterRun(s("works"), { ...s("wrong"), help: "look at Pages" }).text;
+	assert.ok(pages.includes("look at Pages") && !pages.includes("Episodes"), "a page failure must not advise touching the episode index");
 });
 
 test("a new site starts with search on", () => {

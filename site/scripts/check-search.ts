@@ -14,10 +14,14 @@
 // import/transform.ts and import/pages.ts before and after a run.
 import { pathToFileURL } from "node:url";
 
-export type SearchState = { state: "works" | "off" | "wrong" | "unknown"; detail: string };
+export type SearchState = { state: "works" | "off" | "wrong" | "unknown"; detail: string; /** What to do about it, when it isn't episode search that failed. */ help?: string };
 
 export const TURN_ON =
 	'In the admin: Content Types > Episodes > under Features untick Search if it is ticked and save, then tick Search and save. Then check that /search/?q=attribution shows #28, "Attribution!", first.';
+
+const FIX_PAGES = "Episode search itself works. Check that the Privacy Policy page is published at /privacy-policy/; if it is: in the admin, Content Types > Pages, untick Search, save, tick it again and save.";
+/** What a person does about a search that is off or wrong. */
+export const helpFor = (s: SearchState) => s.help ?? TURN_ON;
 
 /** What a search page says: its HTTP status and HTML. */
 export function readSearchPage(status: number, html: string): SearchState {
@@ -58,7 +62,7 @@ async function ask(url: string): Promise<SearchState> {
 		if (result.state !== "works") return result;
 		const pages = await search("privacy");
 		if (pages.status !== 200) return { state: "unknown", detail: `/search/?q=privacy answered HTTP ${pages.status}` };
-		return findsPrivacyPage(pages.html) ? result : { state: "wrong", detail: '"privacy" doesn\'t find the Privacy Policy page: check Search under Content Types > Pages too' };
+		return findsPrivacyPage(pages.html) ? result : { state: "wrong", detail: '"privacy" doesn\'t find the Privacy Policy page', help: FIX_PAGES };
 	} catch (e) {
 		return { state: "unknown", detail: `/search/ didn't answer (${(e as Error).name})` };
 	}
@@ -75,9 +79,9 @@ export async function checkSearchStillWorks(url: string, before: SearchState) {
 export function afterRun(before: SearchState, now: SearchState): { fail: boolean; text: string } {
 	if (now.state === "works") return { fail: false, text: `search: works (${now.detail})` };
 	if (now.state === "unknown") return { fail: true, text: `error: couldn't check search after this run: ${now.detail}. Open /search/?q=attribution and look: #28, "Attribution!", must come first` };
-	if (before.state === "works") return { fail: true, text: `error: search worked before this run and doesn't now: ${now.detail}. ${TURN_ON}` };
-	if (before.state === "unknown") return { fail: true, text: `error: search doesn't work, and it couldn't be checked before this run: ${now.detail}. ${TURN_ON}` };
-	return { fail: false, text: `search: not working, as before this run: ${now.detail}. ${TURN_ON}` };
+	if (before.state === "works") return { fail: true, text: `error: search worked before this run and doesn't now: ${now.detail}. ${helpFor(now)}` };
+	if (before.state === "unknown") return { fail: true, text: `error: search doesn't work, and it couldn't be checked before this run: ${now.detail}. ${helpFor(now)}` };
+	return { fail: false, text: `search: not working, as before this run: ${now.detail}. ${helpFor(now)}` };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -86,7 +90,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 		console.error("usage: node scripts/check-search.ts <site-url>");
 		process.exit(2);
 	}
-	const { state, detail } = await checkSearch(url);
+	const result = await checkSearch(url);
+	const { state, detail } = result;
 	console.log(`search: ${state === "works" ? "works" : state === "unknown" ? "couldn't check" : "NOT WORKING"} (${detail})`);
+	if (state === "off" || state === "wrong") console.log(`to fix it: ${helpFor(result)}`);
 	process.exit(state === "works" ? 0 : state === "unknown" ? 2 : 1);
 }

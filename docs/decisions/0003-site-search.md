@@ -49,7 +49,8 @@ tokens don't have it:
    admin says "Saved" even if building the index failed. If #28 isn't first,
    untick Search, save, tick it and save again.
 
-A new site gets the index from the setup wizard.
+A new site gets the index from the setup wizard, as long as the seed has searchable
+fields (episodes had none in `seed.json` until #78).
 
 ## Keeping it on (Dec 16)
 

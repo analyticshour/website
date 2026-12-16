@@ -127,7 +127,7 @@ check_search() {
 	EMDASH_HEADERS="$ACCESS_HEADERS" node --experimental-strip-types scripts/check-search.ts "$SITE_URL" || rc=$?
 	case $rc in
 		0) SEARCH=works; SEARCH_HELP="" ;;
-		1) SEARCH=off; SEARCH_HELP='Turn it on in the admin: Content Types > Episodes > under Features tick Search (if it is ticked: untick it, save, tick it again) > Save. Then /search/?q=attribution must show #28, "Attribution!", first.' ;;
+		1) SEARCH=off; SEARCH_HELP='See "to fix it" above.' ;;
 		*) SEARCH=unknown; SEARCH_HELP="The site could not be asked, so search may be fine: open $SITE_URL/search/?q=attribution and look before changing anything." ;;
 	esac
 }
