@@ -431,7 +431,9 @@ In this order, right after an episode publishes (decisions README: after #313):
 7. Check again that Tim can sign in on analyticshour.io, and that
    https://www.analyticshour.io/about/?x=1 redirects (301) to
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
-   start with https://analyticshour.io.
+   start with https://analyticshour.io. Old addresses redirect (301):
+   `/feed/podcast/` to Libsyn, `/themes/` to `/episodes/`, `/guests/jd-long/` to a
+   search for JD Long.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@.
 9. Invite Michael in the admin on analyticshour.io and DM him the link (no

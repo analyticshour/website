@@ -1,7 +1,9 @@
 ---
 // All episodes, newest first, 24 to a page. Pages follow EmDash's cursor:
 // ?cursor=… for older pages; "Newer" goes back through the cursors seen so
-// far (?prev=…), and "Newest" to the first page.
+// far (?prev=…), and "Newest" to the first page. ?topic=<slug> keeps to one
+// topic (#8); episode pages link to it.
+import { getTaxonomyTermsWithCacheHint } from "emdash";
 import EpisodeCard from "../../components/EpisodeCard.astro";
 import Base from "../../layouts/Base.astro";
 import { publicEpisodes, type EpisodeData } from "../../utils/episodes";
@@ -9,13 +11,26 @@ import { publicEpisodes, type EpisodeData } from "../../utils/episodes";
 const PER_PAGE = 24;
 const cursor = Astro.url.searchParams.get("cursor") || undefined;
 const trail = (Astro.url.searchParams.get("prev") || "").split(",").filter(Boolean);
-const { entries, cacheHint, nextCursor } = await publicEpisodes({ limit: PER_PAGE, cursor });
-if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+const { data: topics, cacheHint: topicsHint } = await getTaxonomyTermsWithCacheHint("topics", { includeCounts: false });
+const asked = Astro.url.searchParams.get("topic");
+const topic = asked ? topics.find((t) => t.slug === asked) : undefined;
+// No such topic (renamed, mistyped): every episode, at its own address.
+if (asked && !topic) return Astro.redirect("/episodes/");
+const { entries, cacheHint, nextCursor, error } = await publicEpisodes({ limit: PER_PAGE, cursor, topic: topic?.slug });
+// A page link cut short: the first page of the same list. (EmDash says so only in
+// the message.)
+if (error && cursor && /invalid pagination cursor/i.test(error.message)) return Astro.redirect(topic ? `/episodes/?topic=${topic.slug}` : "/episodes/");
+if (error) throw error;
+if (Astro.cache?.enabled) {
+	Astro.cache.set(topicsHint);
+	Astro.cache.set(cacheHint);
+}
 const episodes = entries.map((e) => e.data as unknown as EpisodeData);
 const page = trail.length + (cursor ? 2 : 1);
 
 const href = (c: string | undefined, prev: string[]) => {
 	const q = new URLSearchParams();
+	if (topic) q.set("topic", topic.slug);
 	if (c) q.set("cursor", c);
 	if (prev.length) q.set("prev", prev.join(","));
 	const s = q.toString();
@@ -23,13 +38,26 @@ const href = (c: string | undefined, prev: string[]) => {
 };
 const older = nextCursor ? href(nextCursor, cursor ? [...trail, cursor] : trail) : null;
 const newer = cursor ? href(trail.at(-1), trail.slice(0, -1)) : null;
+const heading = topic ? `Episodes on ${topic.label}` : "All episodes";
+const title = page > 1 ? `${heading} (page ${page})` : heading;
+const description = topic
+	? `Episodes of the Analytics Power Hour on ${topic.label}, newest first, with show notes and transcripts.`
+	: "Every episode of the Analytics Power Hour, newest first, with show notes and transcripts.";
 ---
 
-<Base title={page > 1 ? `All episodes (page ${page})` : "All episodes"} designed>
+<Base title={title} description={description} designed>
 	<section class="band">
 		<div class="container band-inner">
 			<div class="eyebrow band-eyebrow">The archive{page > 1 && ` · page ${page}`}</div>
-			<h1>All episodes</h1>
+			<h1>{heading}</h1>
+			<nav class="topics" aria-label="Topics">
+				<a href="/episodes/" aria-current={topic ? undefined : "page"}>All</a>
+				{topics.map((t) => (
+					<a href={`/episodes/?topic=${t.slug}`} aria-current={t.slug === topic?.slug ? "page" : undefined}>
+						{t.label}
+					</a>
+				))}
+			</nav>
 		</div>
 	</section>
 
@@ -52,7 +80,7 @@ const newer = cursor ? href(trail.at(-1), trail.slice(0, -1)) : null;
 			(newer || older) && (
 				<nav class="pager" aria-label="Pages">
 					{newer ? <a href={newer}>← Newer</a> : <span />}
-					{cursor && trail.length > 0 && <a href="/episodes/">Newest</a>}
+					{cursor && trail.length > 0 && <a href={href(undefined, [])}>Newest</a>}
 					{older ? <a href={older}>Older →</a> : <span />}
 				</nav>
 			)
@@ -81,6 +109,45 @@ const newer = cursor ? href(trail.at(-1), trail.slice(0, -1)) : null;
 		font-size: clamp(32px, 4.6vw, 54px);
 		line-height: 1.08;
 		letter-spacing: -0.02em;
+	}
+	.topics {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.topics a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 16px;
+		border: 1px solid var(--navy-line);
+		border-radius: var(--radius-pill);
+		color: var(--on-navy);
+		font-size: 15px;
+		font-weight: 500;
+		text-decoration: none;
+	}
+	.topics a:hover {
+		border-color: var(--aqua);
+	}
+	.topics a[aria-current="page"] {
+		background: var(--aqua);
+		border-color: var(--aqua);
+		color: var(--navy);
+		font-weight: 600;
+	}
+	/* On a phone: one row that scrolls sideways, so the episodes stay in view. */
+	@media (max-width: 640px) {
+		.topics {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			margin: 0 calc(-1 * var(--gutter));
+			padding: 6px var(--gutter);
+			scrollbar-width: none;
+		}
+		.topics a {
+			flex: none;
+		}
 	}
 	.list {
 		padding-top: 48px;
