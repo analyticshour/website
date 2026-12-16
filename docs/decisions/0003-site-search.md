@@ -64,7 +64,7 @@ after the promote that ran it. Nothing may switch it off again:
 - `import/transform.ts` and `import/pages.ts` check it before and after a run, and exit
   with an error if it stopped working.
 
-All three ask the site for `/search/?q=attribution` (`site/scripts/check-search.ts`).
+The last two ask the site for `/search/?q=attribution` (`site/scripts/check-search.ts`).
 
 ## Notes
 
