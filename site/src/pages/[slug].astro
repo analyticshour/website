@@ -2,7 +2,8 @@
 import { getEmDashEntry, getSeoMeta, decodeSlug, getSiteSettings } from "emdash";
 import { PortableText } from "emdash/ui";
 import { env } from "cloudflare:workers";
-import { ptComponents } from "../components/pt-components";
+import { blocks } from "../components/blocks";
+import LinkMark from "../components/marks/Link.astro";
 import ProposeTopicForm from "../components/ProposeTopicForm.astro";
 import Base from "../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
@@ -94,6 +95,8 @@ const seo = getSeoMeta(page, {
 	// With the trailing slash, as on WordPress.
 	path: `${Astro.url.pathname.replace(/\/$/, "")}/`,
 });
+// External links open in a new tab, as on episode pages.
+const ptComponents = { mark: { link: LinkMark }, type: blocks };
 ---
 
 <Base
