@@ -7,6 +7,7 @@ import { PortableText } from "emdash/ui";
 import AudioPlayer from "../../../../components/AudioPlayer.astro";
 import EpisodeLink from "../../../../components/EpisodeLink.astro";
 import EpisodeImage from "../../../../components/EpisodeImage.astro";
+import EpisodeSponsors from "../../../../components/EpisodeSponsors.astro";
 import LinkMark from "../../../../components/marks/Link.astro";
 import Base from "../../../../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
@@ -19,6 +20,7 @@ import {
 	showNotesSnippet,
 	type EpisodeData,
 } from "../../../../utils/episodes";
+import { episodeSponsors } from "../../../../utils/sponsors";
 
 const { entry: episode, cacheHint } = await findEpisodeByPath(Astro.url.pathname);
 if (!episode) {
@@ -28,17 +30,21 @@ const data = episode.data as unknown as EpisodeData & Record<string, any>;
 
 // Links and Last Calls live in their own collections, read through the
 // episode's reference fields. Either block is left out when it has no links.
-const { lastCalls, mentioned, tags: linkTags } = await episodeLinks(data.id);
+const settings = await getSiteSettings();
+const [{ lastCalls, mentioned, tags: linkTags }, { sponsors, tags: sponsorTags }] = await Promise.all([
+	episodeLinks(data.id),
+	episodeSponsors(data, settings.timezone || "UTC"),
+]);
 if (Astro.cache?.enabled && cacheHint) {
 	const hint = cacheHint as { tags?: string[] };
-	Astro.cache.set({ ...hint, tags: [...new Set([...(hint.tags ?? []), ...linkTags])] } as never);
+	Astro.cache.set({ ...hint, tags: [...new Set([...(hint.tags ?? []), ...linkTags, ...sponsorTags])] } as never);
 }
 // Topic links go to the archive; it filters by ?topic= once #8 is done.
 const topics = episode.data.terms?.topics ?? [];
 const title = episodeTitle(data);
 const path = episodeUrl(data) ?? Astro.url.pathname;
 const date = formatEpisodeDate(data.publishedAt);
-const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
+const { siteTitle } = resolveStarterSiteIdentity(settings);
 
 // Description: the SEO description if set, else the start of the show notes.
 // Never the site tagline (Base falls back to it only when this is empty).
@@ -91,6 +97,10 @@ const ptComponents = { mark: { link: LinkMark } };
 			</figure>
 
 			{data.audio_url && <AudioPlayer src={data.audio_url} title={title} />}
+
+			{/* In one column (phones) the sidebar comes last, below the transcript, so
+			    the sponsors show here instead. Only one of the two is ever visible. */}
+			{sponsors.length > 0 && <EpisodeSponsors sponsors={sponsors} class="one-column" />}
 
 			{
 				data.show_notes?.length ? (
@@ -159,6 +169,7 @@ const ptComponents = { mark: { link: LinkMark } };
 		</div>
 
 		<aside class="side" aria-label="About this episode">
+			{sponsors.length > 0 && <EpisodeSponsors sponsors={sponsors} class="two-columns" />}
 			<div class="card side-card">
 				<h2 class="side-title">Listen on</h2>
 				<ul class="listen">
@@ -465,6 +476,22 @@ const ptComponents = { mark: { link: LinkMark } };
 	}
 	.topic-link:hover {
 		color: var(--aqua);
+	}
+
+	/* Where the sidebar moves below the main column, and the sponsors up. */
+	@media (max-width: 960px) {
+		.primary,
+		.side {
+			flex-basis: 100%;
+		}
+		.layout :global(.two-columns) {
+			display: none;
+		}
+	}
+	@media (min-width: 960.02px) {
+		.layout :global(.one-column) {
+			display: none;
+		}
 	}
 
 	@media (max-width: 600px) {

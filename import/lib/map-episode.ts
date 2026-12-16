@@ -5,6 +5,7 @@
 import { parseEpisode, blockText, audioUrl, isPhotoCredit, type PTBlock } from "./wp-episode.ts";
 import { expandHtmlBlocks } from "./html-blocks.ts";
 import { linkRecords, type LinkRecord, type LinkStats } from "./links.ts";
+import { likeSponsorParagraph, sponsorParagraph } from "./sponsor-text.ts";
 import { dropReason, episodeTopics } from "./topics.ts";
 
 export type RawPost = {
@@ -50,6 +51,8 @@ export type Mapped = {
 		linksCount: number;
 		/** The links-list items as `links` records (lib/links.ts), in list order. */
 		links: LinkRecord[];
+		/** Old sponsor paragraphs left out of show_notes (lib/sponsor-text.ts), as text. */
+		sponsorParagraphs: string[];
 		/** Yoast seo_description as found, trimmed ("" if none). */
 		seoDescriptionSource: string;
 		issues: string[];
@@ -189,7 +192,11 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 	else issues.push("no audio URL in the enclosure");
 
 	// Show notes: notes before the links list, then notes after it.
-	const showNotes = [...ep.notes, ...ep.notesAfterLinks];
+	const allNotes = [...ep.notes, ...ep.notesAfterLinks];
+	// The site shows sponsors itself: their old paragraphs are left out.
+	const sponsorParagraphs = allNotes.filter(sponsorParagraph).map((b) => blockText(b).trim());
+	const showNotes = allNotes.filter((b) => !sponsorParagraph(b));
+	for (const b of showNotes.filter(likeSponsorParagraph)) issues.push(`reads like a sponsor line, but is kept: "${blockText(b).trim().slice(0, 80)}"`);
 	// Inline images stay in place; transform.ts uploads them and points them at
 	// the target's media (or drops one it can't find, and says so).
 	const notesOut = showNotes;
@@ -283,6 +290,7 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 			inlineImages,
 			linksCount: ep.links.filter((b) => b._type === "block" && b.listItem).length,
 			links: linkRecords(ep.links, linkStats),
+			sponsorParagraphs,
 			seoDescriptionSource: seoSrc,
 			issues,
 		},

@@ -44,8 +44,8 @@ const COLUMNS = [
 	"added_by",
 ] as const;
 
-/** RFC 4180 CSV: quoted fields may hold commas, newlines and doubled quotes. */
-export function parseCsv(text: string): Row[] {
+/** RFC 4180 CSV: quoted fields may hold commas, newlines and doubled quotes. `columns` must each be there once. */
+export function parseCsv(text: string, columns: readonly string[] = COLUMNS): Row[] {
 	const rows: string[][] = [];
 	let row: string[] = [];
 	let field = "";
@@ -76,9 +76,9 @@ export function parseCsv(text: string): Row[] {
 	// Columns are found by name: their order doesn't matter, and ones the import
 	// doesn't use are passed through unread.
 	const header = first.map((h) => h.trim());
-	const missing = COLUMNS.filter((c) => !header.includes(c));
+	const missing = columns.filter((c) => !header.includes(c));
 	if (missing.length) throw new Error(`the CSV has no column(s) ${missing.join(", ")}`);
-	const twice = COLUMNS.filter((c) => header.indexOf(c) !== header.lastIndexOf(c));
+	const twice = columns.filter((c) => header.indexOf(c) !== header.lastIndexOf(c));
 	if (twice.length) throw new Error(`the CSV has more than one column named ${twice.join(", ")}`);
 	return body.map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()])));
 }

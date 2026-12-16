@@ -111,9 +111,11 @@ for the database. The restore doesn't remove files added to R2 since.
 Each step is rerunnable. The cutover import runs on top of the rehearsal's data:
 no wipe (decided Dec 14). What a rerun does to what is already there
 (`import/README.md`): episodes are brought back in line with WordPress (fields,
-topics, links), so no episode edits on production before cutover; pages and
+topics, links; the old sponsor text is left out, and the link records made from
+it at the rehearsal go to the trash), so no episode edits on production before
+cutover; pages and
 hosts that exist are left alone, so a WordPress page edited after the rehearsal
-isn't brought over again.
+isn't brought over again. Sponsors that exist are left alone too.
 
 `stage.ts` doesn't read a WordPress export file. EmDash's `.xml` upload doesn't
 bring the `enclosure` (audio URL) and `seo_description` fields, and `transform.ts`
@@ -182,7 +184,10 @@ node import/transform.ts --url $PROD --last-calls $CSV --dry-run --report "$OUT/
 Before going on, check that the promote printed a bookmark and ended without an
 error, and read `$OUT/dry-run.md`: the "Changes vs" section lists what
 really changed in WordPress since the rehearsal. Also check the skipped posts,
-the images not found, and that links and Last Calls are mostly "unchanged".
+the images not found, and that links and Last Calls are mostly "unchanged". "Old
+sponsor text left out" should say 42 paragraphs and 53 links; at the first run
+after Dec 16, as many links "would move to the trash". If the report lists links
+"not in the source", check them: they stay on the site.
 
 **6. Production: import.** Reports go in `$OUT`, not the repository: the promote
 refuses a checkout with untracked files. Commit them later from a worktree.
@@ -191,9 +196,14 @@ refuses a checkout with untracked files. Commit them later from a worktree.
 caffeinate -i node import/transform.ts --url $PROD --last-calls $CSV --report "$OUT/episodes.md" --source-label "WordPress import of $(date +%F)"
 node import/pages.ts --url $PROD --report "$OUT/pages.md"
 node import/hosts.ts --url $PROD
+node import/sponsors.ts --url $PROD
 (cd site && node scripts/check-episode-routes.mjs --url $PROD)
 unset EMDASH_TOKEN EMDASH_HEADERS
 ```
+
+`sponsors.ts` also reads `../design-handoff/stape-tracker.csv` (Stape's tracker,
+exported as CSV). It only adds what is missing, so sponsors corrected in the
+admin stay corrected; a logo taken away there comes back. It doesn't need a cutover: see "Sponsors, once".
 
 **7. Clean up**, once the launch is settled and the reports in `$OUT` are
 committed: `git worktree remove --force ../website-wp-import`, and delete
@@ -276,10 +286,109 @@ a misspelled guest would be there. In step 6 use
 
 After the first promote that includes `schema/2026-12-15-episodes-searchable-fields.sh`,
 any time before launch (Tim): in the production admin, Content Types → Episodes →
-tick **Search** under Features → Save. Straight after, `/search/?q=attribution` must
-show #28, "Attribution!", first (docs/decisions/0003-site-search.md). Until that is done,
+under Features, check that **Search** is ticked (if not, tick it and save). Straight
+after, `/search/?q=attribution` must show #28, "Attribution!", first: on staging the box
+was ticked with no index behind it. If #28 isn't first, untick it, save, tick it and
+save again (docs/decisions/0003-site-search.md). Until that is done,
 `/search/` says search isn't working. The imports keep the index current; nothing
 to redo after them.
+
+## Sponsors, once
+
+After the first promote that includes `schema/2026-12-16-create-sponsors.sh`, any
+time before launch. The rehearsal's episodes are enough: a sponsor's dates come
+from its first and last episode.
+
+1. In the admin (Tim): Settings → General, check that the timezone is
+   America/New_York, before anyone types a date, and leave it there. The admin turns
+   the day you type into a moment in that timezone, and the site reads the day back in
+   the same one: changing it later can move a sponsor's first or last day by one.
+2. With `PROD`, `EMDASH_TOKEN` and `EMDASH_HEADERS` set as in step 5 of the import,
+   from the repository root: `node import/sponsors.ts --url $PROD --dry-run`, then
+   without `--dry-run`. Expect 7 sponsors, with the logos that
+   `import/data/sponsors.json` names, and 15 Stape links created, then, on a
+   second run, 22 left alone. Then `unset EMDASH_TOKEN EMDASH_HEADERS`.
+3. In the admin (Tim): check the sponsors, and upload a logo for any that the
+   script says has none.
+
+## Sponsors: adding one, and setting an episode's link
+
+For post-production. Everything is in the admin, and nothing needs a deploy.
+
+The site works out who to show: an episode page shows every sponsor whose dates
+cover the day the episode came out, and the home page shows the sponsors of the
+latest episode. A new sponsor appears there with their first episode, and one who
+leaves is gone when the next episode comes out.
+Nobody picks sponsors per episode. With two sponsors, odd and even episodes swap
+the order, as the audio does.
+
+**Add a sponsor.** Sponsors → Add New.
+
+- **Name**: as visitors should see it. It is also the logo's description for
+  screen readers, and it shows in place of the logo until there is one.
+- **Logo**: a PNG with a transparent background, at least 500 pixels wide, with
+  no empty space around it. It has to read on a light background; if it doesn't,
+  tick **Dark box behind the logo** to give it a navy one.
+- **Default link**: where the logo goes, unless an episode has a link of its own.
+- **First day**: the day of their first episode. The box asks for a time too: pick
+  any, it is ignored.
+- **Last day**: the day of their last episode; that day still counts. Leave it
+  empty while they are a sponsor.
+- **Placement**, **Format** and **Segment name** are for our records. The site
+  doesn't show them.
+
+Save, then **Publish**. Until it is published, nobody sees it.
+
+**When a sponsor leaves**, fill in **Last day** and publish. Don't delete or
+unpublish them: their past episodes would lose the logo.
+
+**A new logo** replaces the old one everywhere, past episodes included.
+
+**Give one episode its own link** (Stape sends a new one for most episodes).
+Sponsor links → Add New.
+
+- **Episode** and **Sponsor**: "Add reference", and pick one of each.
+- **Link for this episode**: the full address, starting with https://.
+- **Slug**: the episode number and the sponsor, such as `314-stape`. The list
+  shows it, and it is how you find the link again.
+
+Save, then **Publish**. The episode can still be a draft or scheduled. An episode
+without a link of its own uses the sponsor's default link, so there is nothing to
+do for those. To change a link, edit the one that is there; if an episode has two
+for one sponsor, the newest is used.
+
+### #192, by hand, after the final import
+
+WordPress has #192's show notes, links heading and links list run together in one
+paragraph, so the import can't separate them. In the admin:
+
+1. Episodes → #192 → show notes: delete everything after "…regardless of your level
+   in your organization." That takes the two sponsor links (ObservePoint and
+   Conductrics) with it; don't add those again.
+2. Links → Add New, for each of these, with the episode set to #192, then Publish:
+
+| Position | Label | Kind | Link |
+|---:|---|---|---|
+| 1 | Emilie Schario | | http://emilieschario.com/ |
+| 2 | Marketing Analytics Summit. Use promo code APH15 for a 15% discount on tickets! | Event | https://marketinganalyticssummit.com/ |
+| 3 | Run Your Data Team like a Product Team by Emilie Schario and Taylor A. Murphy, PhD | Article | https://locallyoptimistic.com/post/run-your-data-team-like-a-product-team/ |
+| 4 | APH #189: The Many Hats of the Chief Data Officer with Mai AlOwaish | Podcast | /2022/03/22/189-the-many-hats-of-the-chief-data-officer-with-mai-alowaish/ |
+| 5 | Thanks for the Intro, Moving You to BCC by Claire Carroll | Article | https://clrcrl.com/2022/03/05/moving-you-to-bcc.html |
+| 6 | There is No Such Thing as a "Non-Technical" Data Analyst by Emilie Schario | Article | https://blog.getdbt.com/there-is-no-such-thing-as-a-non-technical-data-analyst/ |
+| 7 | Twitter thread with discussion of statistics in data science | | https://twitter.com/tunguz/status/1506657625026760705 |
+| 8 | Locally Optimistic | | https://locallyoptimistic.com/community/ |
+
+3. Last Calls → Add New, for each of these four (from the review Sheet), with the
+   episode set to #192, then Publish. Then pick it as that link's Last Call and
+   publish the link again: until then the page shows the link as an ordinary one. The
+   timestamp sets the order on the page.
+
+| Link | Name | Role | Timestamp |
+|---:|---|---|---|
+| 5 | Emilie Schario | guest | 0:55:42 |
+| 6 | Moe Kiss | host | 0:56:36 |
+| 7 | Tim Wilson | host | 0:58:18 |
+| 8 | Michael Helbling | host | 1:00:00 |
 
 ## Launch checklist
 
@@ -287,7 +396,9 @@ In this order, right after an episode publishes (decisions README: after #313):
 
 1. Final import (above) against production; the old-URL check passes, and
    `/search/?q=attribution` shows #28 first (see "Episode search, once").
-   `/sitemap-episodes.xml` lists the episodes.
+   `/sitemap-episodes.xml` lists the episodes. The home page shows the current
+   sponsors with their logos (see "Sponsors, once"). Then fix #192 by hand (below);
+   another run of `transform.ts` would undo it.
 2. Attach analyticshour.io to `aph-site-production` as a custom domain,
    removing its WordPress A record as you do. Replace www's WordPress A record
    with a proxied record (AAAA `100::`) so the www Redirect Rule (setup step 7) answers it. The site is public from here, still with the test

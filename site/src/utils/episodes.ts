@@ -147,7 +147,7 @@ export type LastCallGroup = { name: string; role?: string; links: LinkData[] };
  * reads its links and Last Calls, and a Last Call its links, through the
  * fields that view the other end of the relation (`links`, `last_calls`).
  */
-async function allReferences<D>(collection: string, id: string, field: string): Promise<{ entries: { id: string; data: D & { id: string } }[]; tags: string[] }> {
+export async function allReferences<D>(collection: string, id: string, field: string): Promise<{ entries: { id: string; data: D & { id: string } }[]; tags: string[] }> {
 	const entries: { id: string; data: D & { id: string } }[] = [];
 	const tags: string[] = [];
 	let cursor: string | undefined;
