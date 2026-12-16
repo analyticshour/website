@@ -8,6 +8,7 @@ import AudioPlayer from "../../../../components/AudioPlayer.astro";
 import EpisodeLink from "../../../../components/EpisodeLink.astro";
 import EpisodeImage from "../../../../components/EpisodeImage.astro";
 import EpisodeSponsors from "../../../../components/EpisodeSponsors.astro";
+import { blocks } from "../../../../components/blocks";
 import LinkMark from "../../../../components/marks/Link.astro";
 import Base from "../../../../layouts/Base.astro";
 import { linkAttrs } from "../../../../utils/links";
@@ -60,7 +61,7 @@ const seo = getSeoMeta(episode, {
 });
 
 // External links in show notes and transcripts open in a new tab.
-const ptComponents = { mark: { link: LinkMark } };
+const ptComponents = { mark: { link: LinkMark }, type: blocks };
 ---
 
 <Base

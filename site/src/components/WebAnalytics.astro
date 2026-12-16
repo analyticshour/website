@@ -1,0 +1,10 @@
+---
+// Cloudflare Web Analytics (#23): counts page views without cookies, so there is no
+// consent banner. Only where WEB_ANALYTICS_TOKEN is set: production, from the launch
+// PR on. The token is public (it is in every page). See docs/production.md.
+import { env } from "cloudflare:workers";
+
+const token = (env as unknown as { WEB_ANALYTICS_TOKEN?: string }).WEB_ANALYTICS_TOKEN;
+---
+
+{token && <script is:inline type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token })} />}

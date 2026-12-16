@@ -1,0 +1,45 @@
+---
+// Portable Text embed (a pasted link): EmDash's own, except that a YouTube video
+// plays from youtube-nocookie.com; EmDash always uses youtube.com.
+import { emdashComponents } from "emdash/ui";
+import { youtubePlayer } from "../../utils/youtube";
+
+const { node, ...rest } = Astro.props as { node: { _key: string; url?: unknown; provider?: string; caption?: string } };
+const Default = emdashComponents.type.embed as any;
+const Iframe = emdashComponents.type.iframe as any;
+const player = node?.provider === "video" || node?.provider === "audio" ? null : youtubePlayer(node?.url);
+const frame = {
+	_type: "iframe",
+	_key: node?._key,
+	src: player,
+	title: "YouTube video",
+	allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture",
+	allowFullscreen: true,
+};
+---
+
+{
+	player ? (
+		<figure class="youtube">
+			<Iframe node={frame} />
+			{node.caption && <figcaption>{node.caption}</figcaption>}
+		</figure>
+	) : (
+		<Default {...rest} node={node} />
+	)
+}
+
+<style>
+	.youtube {
+		margin: 1.5rem 0;
+	}
+	.youtube :global(.emdash-iframe) {
+		margin: 0;
+	}
+	figcaption {
+		margin-top: 8px;
+		font-size: 14px;
+		color: var(--muted);
+		text-align: center;
+	}
+</style>
