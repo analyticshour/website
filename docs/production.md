@@ -110,7 +110,6 @@ for the database. The restore doesn't remove files added to R2 since.
    Manage site, choose "Enable with JS Snippet installation": the site puts the
    script in its pages itself, and the automatic one would count every visit
    twice. The token in the snippet shown there (public) goes in the launch PR.
-   The day after launch, check that visits show up.
 
 ## The import (rehearsal and cutover)
 
@@ -429,7 +428,10 @@ In this order, right after an episode publishes (decisions README: after #313):
    then `npm run deploy:production`.
 6. Remove the Cloudflare Access application for the workers.dev address (the
    deploy turned that address off).
-7. Check again that Tim can sign in on analyticshour.io, and that
+7. The source of https://analyticshour.io/ has `static.cloudflareinsights.com/beacon.min.js`
+   exactly once (none: the token is missing; twice: setup step 8). The day after,
+   visits show up under Web Analytics.
+   Check again that Tim can sign in on analyticshour.io, and that
    https://www.analyticshour.io/about/?x=1 redirects (301) to
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
    start with https://analyticshour.io.

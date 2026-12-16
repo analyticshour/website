@@ -23,6 +23,8 @@ export function youtubePlayer(link: unknown): string | null {
 					: url.pathname.match(/^\/(?:shorts|live)\/([\w-]+)\/?$/)?.[1]
 				: null;
 	if (!id || !/^[\w-]{11}$/.test(id)) return null;
-	const start = url.searchParams.get("t")?.match(/^(\d+)s?$/)?.[1];
+	// "90", "90s" or "1h2m3s"
+	const [, h = 0, m = 0, s = 0] = (url.searchParams.get("t") ?? url.searchParams.get("start") ?? "").match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/) ?? [];
+	const start = Number(h) * 3600 + Number(m) * 60 + Number(s);
 	return player(id, start ? `?start=${start}` : "");
 }

@@ -16,8 +16,11 @@ test("every kind of YouTube link plays from youtube-nocookie.com", () => {
 		assert.equal(youtubePlayer(link), at("nQd7g565e2I"), link);
 });
 
-test("start times and playlists are kept", () => {
+test("start times and playlist players are kept", () => {
 	assert.equal(youtubePlayer("https://youtu.be/nQd7g565e2I?t=90s"), at("nQd7g565e2I?start=90"));
+	assert.equal(youtubePlayer("https://youtu.be/nQd7g565e2I?t=1m30s"), at("nQd7g565e2I?start=90"));
+	assert.equal(youtubePlayer("https://www.youtube.com/watch?v=nQd7g565e2I&t=1h0m5s"), at("nQd7g565e2I?start=3605"));
+	assert.equal(youtubePlayer("https://youtu.be/nQd7g565e2I?t=soon"), at("nQd7g565e2I"));
 	assert.equal(youtubePlayer("https://www.youtube.com/embed/nQd7g565e2I?start=5&end=9"), at("nQd7g565e2I?start=5&end=9"));
 	assert.equal(youtubePlayer("https://www.youtube.com/embed/videoseries?list=PLx"), at("videoseries?list=PLx"));
 });
