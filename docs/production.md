@@ -377,8 +377,19 @@ paragraph, so the import can't separate them. In the admin:
 | 7 | Twitter thread with discussion of statistics in data science | | https://twitter.com/tunguz/status/1506657625026760705 |
 | 8 | Locally Optimistic | | https://locallyoptimistic.com/community/ |
 
-3. Number 7 is Tim's Last Call: Last Calls → Add New, with the episode, Tim Wilson
-   and host; publish it, then pick it as number 7's Last Call.
+3. Last Calls → Add New, for each of these four (from the review Sheet), with the
+   episode set to #192, then Publish. Then pick it as that link's Last Call. The
+   timestamp sets the order on the page.
+
+| Link | Name | Role | Timestamp |
+|---:|---|---|---|
+| 5 | Emilie Schario | guest | 0:55:42 |
+| 6 | Moe Kiss | host | 0:56:36 |
+| 7 | Tim Wilson | host | 0:58:18 |
+| 8 | Michael Helbling | host | 1:00:00 |
+
+Number 5 is a guess: the Sheet only says "a blog post by Claire Carroll", and it
+is the one post of hers in the list.
 
 ## Launch checklist
 

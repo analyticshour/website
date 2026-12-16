@@ -622,7 +622,7 @@ async function syncEpisodeLinks(m: Mapped) {
 			continue;
 		}
 		const hadCall = lastCallOfLink.get(have.id) ?? null;
-		const keys = callId !== null || hadCall !== null ? [...LINK_KEYS, ...LAST_CALL_LINK_KEYS] : LINK_KEYS;
+		const keys = callId !== null || hadCall !== null || trashed ? [...LINK_KEYS, ...LAST_CALL_LINK_KEYS] : LINK_KEYS;
 		const changed = keys.filter((k) => canon(data[k] ?? null) !== canon(have.data?.[k] ?? null));
 		if (callId !== hadCall) changed.push("last_call");
 		if (!epId || !pointing.has(have.id)) changed.push("episode");
