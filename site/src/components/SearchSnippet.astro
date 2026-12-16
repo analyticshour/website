@@ -1,0 +1,33 @@
+---
+// The words around a match, with the matched words marked.
+import type { SnippetPart } from "../utils/search";
+
+interface Props {
+	parts: SnippetPart[];
+	from?: string;
+}
+const { parts, from } = Astro.props;
+---
+
+<p>
+	{from && <span class="from">{from}: </span>}{parts.map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}
+</p>
+
+<style>
+	p {
+		margin: 0;
+		font-size: 16px;
+		line-height: 1.6;
+	}
+	.from {
+		color: var(--muted);
+		font-weight: 600;
+	}
+	mark {
+		background: var(--aqua-panel);
+		color: var(--aqua-panel-text);
+		font-weight: 600;
+		border-radius: 3px;
+		padding: 0 2px;
+	}
+</style>

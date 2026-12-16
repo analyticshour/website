@@ -3,7 +3,6 @@ import { getEmDashCollection, getEmDashEntry, getSiteSettings } from "emdash";
 import EpisodeCard from "../components/EpisodeCard.astro";
 import EpisodeImage from "../components/EpisodeImage.astro";
 import HostPhoto from "../components/HostPhoto.astro";
-import SearchBox from "../components/SearchBox.astro";
 import Base from "../layouts/Base.astro";
 import { activeHosts } from "../utils/hosts";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
@@ -88,10 +87,6 @@ if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 		)
 	}
 
-	<section class="container search-wrap" aria-label="Search episodes">
-		<SearchBox />
-	</section>
-
 	{
 		recent.length > 0 && (
 			<section class="container recent" aria-labelledby="recent-heading">
@@ -166,7 +161,7 @@ if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 		gap: 48px;
 		align-items: center;
 		padding-top: 48px;
-		padding-bottom: 84px;
+		padding-bottom: 56px;
 	}
 	.hero-text {
 		flex: 1 1 420px;
@@ -238,10 +233,6 @@ if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 		min-width: 0;
 	}
 
-	.search-wrap {
-		margin-top: -36px;
-		position: relative;
-	}
 	.recent {
 		padding-top: 56px;
 		padding-bottom: 24px;

@@ -1,0 +1,214 @@
+---
+// Search results: /search/?q=…&page=… (#55; docs/decisions/0003-site-search.md).
+// The search box itself is in the site header. The ranking is in utils/search.ts.
+import { env } from "cloudflare:workers";
+import SearchPages from "../components/SearchPages.astro";
+import SearchSnippet from "../components/SearchSnippet.astro";
+import Base from "../layouts/Base.astro";
+import { episodeTitle, episodeUrl, formatEpisodeDate, type EpisodeData } from "../utils/episodes";
+import { searchEpisodes, searchPages, SearchUnavailableError, type EpisodeResults, type PageHit, type Query } from "../utils/search";
+
+const q = (Astro.url.searchParams.get("q") ?? "").trim().slice(0, 200);
+const askedPage = Number(Astro.url.searchParams.get("page")) || 1;
+
+const db = (env as unknown as { DB: D1Database }).DB;
+const query: Query = async <T,>(sql: string, params: (string | number)[] = []) =>
+	(await db.prepare(sql).bind(...params).all<T>()).results;
+
+let results: EpisodeResults | null = null;
+let pages: PageHit[] = [];
+if (q) {
+	// Never log the query itself: it is what a visitor typed.
+	const failed = (what: string) => (e: Error) => {
+		console.error(`[search] ${what}: ${e instanceof SearchUnavailableError ? e.message : `${e.name} ${e.message}`}`);
+		return null;
+	};
+	const [episodes, found] = await Promise.all([
+		searchEpisodes(query, q, askedPage).catch(failed("episodes")),
+		searchPages(query, q).catch(failed("pages")),
+	]);
+	results = episodes;
+	pages = found ?? [];
+	if (!results) Astro.response.status = 503;
+}
+
+type Ep = { id: string; slug: string | null; title: string; episode_number?: number | null; legacy_path: string | null; published_at: string | null };
+const asEpisode = (e: Ep): EpisodeData => ({ ...e, publishedAt: e.published_at ? new Date(e.published_at) : null });
+const hits = (results?.hits ?? []).map((hit) => {
+	const ep = asEpisode(hit);
+	return {
+		title: episodeTitle(ep),
+		url: episodeUrl(ep) ?? "#",
+		date: formatEpisodeDate(ep.publishedAt),
+		snippet: hit.snippet,
+		from: hit.snippetFrom === "transcript" ? "From the transcript" : "From the show notes",
+		rebroadcasts: hit.rebroadcasts.map(asEpisode).map((r) => ({ url: episodeUrl(r) ?? "#", date: formatEpisodeDate(r.publishedAt) })),
+	};
+});
+
+// On the first page only: pages with the words in their title go above the
+// episodes, the others below them.
+const firstPage = !results || results.page === 1;
+const pagesAbove = firstPage ? pages.filter((p) => p.inTitle) : [];
+const pagesBelow = firstPage ? pages.filter((p) => !p.inTitle) : [];
+const total = results?.total ?? 0;
+const href = (page: number) => `/search/?${new URLSearchParams({ q, ...(page > 1 ? { page: String(page) } : {}) })}`;
+---
+
+<Base title={q ? `Search: ${q}` : "Search"} description="Search every episode of the Analytics Power Hour: titles, guests, topics, show notes and transcripts." canonical={new URL("/search/", Astro.url).href} designed>
+	<section class="band">
+		<div class="container band-inner">
+			<div class="eyebrow band-eyebrow">Search</div>
+			<h1>{q ? <>Results for “{q}”</> : "Search the show"}</h1>
+			{
+				results && (
+					<p class="count">
+						{total === 0 ? "No episodes found" : total === 1 ? "1 episode" : `${total} episodes`}
+						{results.pages > 1 && `, page ${results.page} of ${results.pages}`}
+					</p>
+				)
+			}
+		</div>
+	</section>
+
+	<div class="container results">
+		{!q && <p>Use the search box at the top to find episodes by topic, guest, episode number or anything said on the show.</p>}
+		{q && !results && (
+			<p>
+				Episode search isn't working right now. Please try again later, or browse <a href="/episodes/">all episodes</a>.
+			</p>
+		)}
+
+		{pagesAbove.length > 0 && <SearchPages pages={pagesAbove} />}
+
+		{
+			hits.length > 0 && (
+				<ol class="episodes">
+					{hits.map((hit) => (
+						<li class="card">
+							{hit.date && <div class="meta">{hit.date}</div>}
+							<h2>
+								<a href={hit.url}>{hit.title}</a>
+							</h2>
+							{hit.snippet.length > 0 && <SearchSnippet parts={hit.snippet} from={hit.from} />}
+							{hit.rebroadcasts.map((r) => (
+								<p class="rebroadcast">
+									Also aired as a <a href={r.url}>rebroadcast{r.date && ` on ${r.date}`}</a>
+								</p>
+							))}
+						</li>
+					))}
+				</ol>
+			)
+		}
+		{
+			results && total === 0 && (
+				<p>
+					Try fewer or different words, or browse <a href="/episodes/">all episodes</a>.
+				</p>
+			)
+		}
+		{
+			results && results.pages > 1 && (
+				<nav class="pager" aria-label="Pages">
+					{results.page > 1 ? <a href={href(results.page - 1)}>← Previous</a> : <span />}
+					{results.page < results.pages ? <a href={href(results.page + 1)}>Next →</a> : <span />}
+				</nav>
+			)
+		}
+
+		{pagesBelow.length > 0 && <SearchPages pages={pagesBelow} />}
+	</div>
+</Base>
+
+<style>
+	.band {
+		background: var(--navy);
+		color: #fff;
+	}
+	.band-inner {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding-top: 40px;
+		padding-bottom: 48px;
+	}
+	.band-eyebrow {
+		color: var(--aqua);
+	}
+	.band h1 {
+		margin: 0;
+		font-weight: 700;
+		font-size: clamp(28px, 4vw, 44px);
+		line-height: 1.12;
+		letter-spacing: -0.02em;
+		overflow-wrap: anywhere;
+	}
+	.count {
+		margin: 0;
+		color: var(--on-navy-muted);
+	}
+	.results {
+		padding-top: 40px;
+		padding-bottom: 72px;
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+	.results > p {
+		margin: 0;
+		font-size: 18px;
+	}
+	.episodes {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+	.card {
+		background: var(--card);
+		border-radius: var(--radius-card);
+		padding: 24px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		overflow-wrap: anywhere;
+	}
+	.meta {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	h2 {
+		margin: 0;
+		font-size: 22px;
+		line-height: 1.25;
+	}
+	h2 a {
+		text-decoration: none;
+	}
+	h2 a:hover {
+		color: var(--text);
+		text-decoration: underline;
+		text-decoration-color: var(--aqua);
+		text-decoration-thickness: 3px;
+	}
+	.rebroadcast {
+		margin: 0;
+		font-size: 14px;
+		color: var(--muted);
+	}
+	.pager {
+		display: flex;
+		justify-content: space-between;
+		gap: 16px;
+		font-weight: 600;
+	}
+	.pager a {
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+</style>

@@ -81,6 +81,12 @@ like field changes, not the admin:
   {"allowedMimeTypes": [...]}}`. Uploads made through the field are checked
   against this list instead of EmDash's default one, which has no
   spreadsheets (`schema/2026-12-12-add-page-attachment.sh`).
+- A field's `searchable` flag: `PUT /_emdash/api/schema/collections/{slug}/fields/{field}`
+  with `{"searchable": true}`. A collection's `supports`: `PUT
+  /_emdash/api/schema/collections/{slug}` with `{"supports": [...],
+  "hasSeo": …}`. Always send `hasSeo` too, or EmDash resets it from the list.
+  Turning search on is the one step left to the admin (0003)
+  (`schema/2026-12-15-episodes-searchable-fields.sh`).
 - A collection without public routes (`"routable": false`) and its admin
   Title column (`"titleField"`): `POST /_emdash/api/schema/collections` and
   `PUT /_emdash/api/schema/collections/{slug}`.

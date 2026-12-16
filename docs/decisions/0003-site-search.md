@@ -1,0 +1,57 @@
+# 0003: Site search: EmDash's index, our own query
+
+Status: accepted · Date: 2026-12-15 · Replaces "EmDash's built-in search at launch"
+
+## Decision
+
+- EmDash builds and updates the search index (SQLite FTS5, the tables
+  `_emdash_fts_episodes` and `_emdash_fts_pages`). Its triggers keep the index
+  current on every save, `import/transform.ts` included.
+- The site reads that index with its own SQL (`site/src/utils/search.ts`).
+  Order: episode number, then title or guest, then topic or show notes, then
+  transcript. Each result shows the words around the match.
+- Transcripts are searchable at launch.
+- One search box, in the header on every page. Results at `/search/?q=…`.
+- A rebroadcast that matches is shown under its original episode.
+- The APH Librarian comes later (#15), for questions in plain language.
+
+## Why not only one of the two
+
+- EmDash's search shows snippets from the title only and doesn't look at
+  topics or guests. Its weights can't put "MMM" in the Media Mix Modeling
+  episode first; a synonym list can.
+- An index of our own would need its own triggers on EmDash's tables, to do
+  what EmDash's already do.
+
+## The catch: EmDash's internal tables
+
+The index isn't a public EmDash API, so an upgrade can change it.
+`site/test/search.test.ts` builds a database with the installed emdash
+version, checks the index's layout and runs the site's queries on it. `npm run
+build` runs it first, so a changed layout stops the build, on staging and in
+`npm run deploy:production`. If it fails after an upgrade, read the new
+`node_modules/emdash/src/search/fts-manager.ts` and fix `search.ts`.
+
+If the index is missing or different on a running site, `/search/` says search
+isn't working (HTTP 503) and the Worker logs why, without the visitor's words.
+
+## Turning it on, once per site
+
+A person does this, because EmDash asks for the full admin scope and our
+tokens don't have it:
+
+1. `schema/2026-12-15-episodes-searchable-fields.sh` has run.
+2. In the admin: Content Types → Episodes → tick **Search** under Features → Save.
+3. Check `/search/?q=attribution`: #28, "Attribution!", comes first. EmDash's
+   admin says "Saved" even if building the index failed. If the page says search
+   isn't working, untick Search, save, tick it and save again.
+
+A new site gets the index from the setup wizard.
+
+## Notes
+
+- Synonyms (MMM, imposter/impostor, A/B test) are a list in `search.ts`.
+- Guests match once the `guests` taxonomy exists (#50). Until then, guest names
+  are found in titles, show notes and transcripts.
+- What visitors search for is in the page's address. The site doesn't store or
+  log it; the privacy policy has to say so before launch (#24).

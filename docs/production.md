@@ -272,11 +272,21 @@ Read the names in the line "last calls the sheet doesn't list":
 a misspelled guest would be there. In step 6 use
 `--source-label "WordPress import of 2026-12-15"`.
 
+## Episode search, once
+
+After the first promote that includes `schema/2026-12-15-episodes-searchable-fields.sh`,
+any time before launch (Tim): in the production admin, Content Types → Episodes →
+tick **Search** under Features → Save. Then `/search/?q=attribution` must show #28,
+"Attribution!", first (docs/decisions/0003-site-search.md). Until that is done,
+`/search/` says search isn't working. The imports keep the index current; nothing
+to redo after them.
+
 ## Launch checklist
 
 In this order, right after an episode publishes (decisions README: after #313):
 
-1. Final import (above) against production; the old-URL check passes.
+1. Final import (above) against production; the old-URL check passes, and
+   `/search/?q=attribution` shows #28 first (see "Episode search, once").
 2. Attach analyticshour.io to `aph-site-production` as a custom domain,
    removing its WordPress A record as you do. Replace www's WordPress A record
    with a proxied record (AAAA `100::`) so the www Redirect Rule (setup step 7) answers it. The site is public from here, still with the test
