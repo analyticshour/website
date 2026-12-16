@@ -1,5 +1,5 @@
 ---
-import { getEmDashCollection, getEmDashEntry, getSiteSettings } from "emdash";
+import { getSiteSettings } from "emdash";
 import EpisodeCard from "../components/EpisodeCard.astro";
 import EpisodeImage from "../components/EpisodeImage.astro";
 import HostPhoto from "../components/HostPhoto.astro";
@@ -10,13 +10,12 @@ import {
 	episodeDescription,
 	episodeUrl,
 	formatEpisodeDate,
+	getEpisode,
+	publicEpisodes,
 	type EpisodeData,
 } from "../utils/episodes";
 
-const { entries, cacheHint } = await getEmDashCollection("episodes", {
-	orderBy: { published_at: "desc" },
-	limit: 7,
-});
+const { entries, cacheHint } = await publicEpisodes({ limit: 7 });
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 const episodes = entries.map((e) => e.data as unknown as EpisodeData);
 
@@ -24,8 +23,7 @@ const episodes = entries.map((e) => e.data as unknown as EpisodeData);
 // its SEO description.
 let latest = episodes[0];
 if (entries[0]) {
-	const full = await getEmDashEntry("episodes", entries[0].id);
-	if (full.error) throw full.error;
+	const full = await getEpisode(entries[0].id);
 	if (full.entry) {
 		latest = full.entry.data as unknown as EpisodeData;
 		if (Astro.cache?.enabled && full.cacheHint) Astro.cache.set(full.cacheHint as never);

@@ -1,9 +1,11 @@
 import { extractPlainText, getEmDashCollection, getEmDashEntry, getEmDashReferences, type PortableTextBlock } from "emdash";
+import { isPublicYet, publicYetFilter } from "./public-yet";
 
 /** Fields the episode pages read. */
 export type EpisodeData = {
 	id: string;
 	slug: string | null;
+	status?: string | null;
 	title: string;
 	episode_number?: number | null;
 	legacy_path?: string | null;
@@ -68,8 +70,24 @@ export function showNotesSnippet(ep: EpisodeData, max = 155): string | null {
 	return `${(space > max * 0.6 ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s.,;:!?—–-]+$/, "")}…`;
 }
 
+/** Public episodes (public-yet.ts), newest first. */
+export async function publicEpisodes(options: { limit: number; cursor?: string }) {
+	return getEmDashCollection("episodes", { ...publicYetFilter(), orderBy: { published_at: "desc" }, ...options });
+}
+
 /**
- * Find the published episode for a request path like "/2021/03/08/slug/".
+ * One episode by id or slug, with what collection queries leave out (SEO).
+ * Nothing unless it is public, except to an editor previewing it.
+ */
+export async function getEpisode(idOrSlug: string): Promise<{ entry: Episode | null; cacheHint?: unknown }> {
+	const { entry, error, isPreview, cacheHint } = await getEmDashEntry("episodes", idOrSlug);
+	if (error) throw error;
+	if (!entry || !(isPreview || isPublicYet(entry.data as unknown as EpisodeData))) return { entry: null };
+	return { entry, cacheHint };
+}
+
+/**
+ * Find the public episode for a request path like "/2021/03/08/slug/".
  * 1. An episode whose legacy_path is this path (trailing slash optional).
  * 2. Otherwise an episode with no legacy_path whose slug and published date
  *    (UTC) give this path, as the urlPattern "/{year}/{month}/{day}/{slug}/".
@@ -84,15 +102,9 @@ export async function findEpisodeByPath(pathname: string): Promise<{ entry: Epis
 	if (byLegacy.error) throw byLegacy.error;
 	if (byLegacy.entries.length > 1) throw new Error(`more than one episode has legacy_path ${legacyPath}`);
 	const match = byLegacy.entries[0];
-	if (match) {
-		// Collection queries don't hydrate SEO; load the entry itself for that.
-		const { entry, error, cacheHint } = await getEmDashEntry("episodes", match.id);
-		if (error) throw error;
-		return { entry: entry ?? null, cacheHint };
-	}
+	if (match) return getEpisode(match.id);
 
-	const { entry, error, cacheHint } = await getEmDashEntry("episodes", decodeURIComponent(m[4]));
-	if (error) throw error;
+	const { entry, cacheHint } = await getEpisode(decodeURIComponent(m[4]));
 	if (!entry || entry.data.legacy_path) return { entry: null };
 	const data = entry.data as unknown as EpisodeData;
 	if (!data.publishedAt || episodeUrl(data) !== legacyPath) return { entry: null };

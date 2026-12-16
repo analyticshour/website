@@ -15,6 +15,7 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 ## Episodes and URLs
 - Episodes are their own collection. URLs stay /YYYY/MM/DD/slug/; old episodes route from legacy_path; every old URL must keep working.
 - Titles are stored without "#NNN:"; the design adds it from episode_number. SEO descriptions over 200 characters are left empty.
+- An episode is public when it is published and its publish date has passed: one rule for the home page, /episodes/, episode pages, search and the sitemap (Dec 16, docs/decisions/0004-public-yet.md).
 - Episodes publish at 1:05 AM Eastern; imported episodes get 1:05 AM Eastern on their original date.
 - Transcripts on episode pages. Comments dropped. The podcast feed stays with Libsyn; /feed/podcast/ gets a 301.
 
