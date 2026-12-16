@@ -416,7 +416,9 @@ In this order, right after an episode publishes (decisions README: after #313):
    `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
    `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
    https://analyticshour.io and `ACCESS_EXPECTED=0`.
-5. `npm run deploy:production`, then the real Turnstile secret straight after:
+5. From `site/`, `npx wrangler secret list --env production` (names only): if it
+   fails, sign in with `npx wrangler login` first. Then `npm run deploy:production`,
+   and the real Turnstile secret straight after:
    `v="$(security find-generic-password -s aph-production-turnstile-secret -w)" && [ -n "$v" ] && printf '%s' "$v" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production; unset v`.
    In between, the form asks visitors to try again in a few minutes: it refuses
    the test secret once submissions are real.
@@ -428,7 +430,8 @@ In this order, right after an episode publishes (decisions README: after #313):
    start with https://analyticshour.io.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@. Run `npx wrangler tail --env production` (from `site/`) in another
-   terminal first: if the form refuses it, a `[topic-form]` line says why. The
+   terminal first: if the form refuses it, a `[topic-form]` line says why (no
+   line: the widget gave no token, so check its site key and hostnames). The
    Turnstile check accepts only tokens from `TURNSTILE_HOSTNAME` (wrangler.jsonc).
 9. Invite Michael in the admin on analyticshour.io and DM him the link (no
    email provider: the admin shows it). The link expires after 7 days.
