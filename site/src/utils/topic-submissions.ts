@@ -31,7 +31,12 @@ export interface FormEnv {
 	/** "false" sends real submissions. Anything else, or unset, sends test: true. */
 	FORM_WEBHOOK_TEST?: string;
 	TURNSTILE_SECRET_KEY?: string;
+	/** The host our real Turnstile widget runs on. Needed with a real secret key; unused with a test key. */
+	TURNSTILE_HOSTNAME?: string;
 }
+
+/** The widget's data-action; Turnstile reports it back with the token. */
+export const TURNSTILE_ACTION = "propose-a-topic";
 
 export interface TopicFields {
 	name: string;
@@ -97,8 +102,13 @@ export function validate(fields: TopicFields): FieldErrors {
 }
 
 /**
- * Cloudflare Turnstile server-side check. "failed": missing or refused token.
- * "unavailable": no secret key configured, or siteverify can't be reached.
+ * Cloudflare Turnstile server-side check. "failed": missing or refused token, or
+ * one solved on another site or for another form. "unavailable": our keys aren't
+ * set up right, or siteverify can't be reached.
+ *
+ * Cloudflare's test keys answer with a made-up hostname and say so
+ * (result_with_testing_key); a real secret key never does. They are accepted only
+ * while submissions are tests too, so launching without the real keys shows.
  */
 export async function verifyTurnstile(
 	env: FormEnv,
@@ -124,8 +134,27 @@ export async function verifyTurnstile(
 			console.error(`[topic-form] Turnstile siteverify answered HTTP ${res.status}`);
 			return "unavailable";
 		}
-		const result = (await res.json()) as { success?: boolean; "error-codes"?: string[] };
-		if (result.success === true) return "ok";
+		const result = (await res.json()) as {
+			success?: boolean;
+			"error-codes"?: string[];
+			hostname?: string;
+			action?: string;
+			metadata?: { result_with_testing_key?: boolean };
+		};
+		if (result.success === true) {
+			if (result.metadata?.result_with_testing_key === true) {
+				if (isTest(env)) return "ok";
+				console.error("[topic-form] TURNSTILE_SECRET_KEY is a test key, but submissions are real");
+				return "unavailable";
+			}
+			if (!env.TURNSTILE_HOSTNAME) {
+				console.error("[topic-form] TURNSTILE_HOSTNAME is not set");
+				return "unavailable";
+			}
+			if (result.hostname === env.TURNSTILE_HOSTNAME && result.action === TURNSTILE_ACTION) return "ok";
+			console.warn(`[topic-form] Turnstile token refused: wrong ${result.hostname === env.TURNSTILE_HOSTNAME ? "action" : "hostname"}`);
+			return "failed";
+		}
 		const codes = result["error-codes"] ?? [];
 		// Our configuration or Cloudflare's side, not the visitor.
 		if (codes.some((c) => ["missing-input-secret", "invalid-input-secret", "internal-error"].includes(c))) {
