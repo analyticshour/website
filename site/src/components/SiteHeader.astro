@@ -105,9 +105,10 @@ const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get
 		height: 44px;
 		width: auto;
 	}
+	/* Always one row: in a narrow window the search box gives way. */
 	.links {
 		display: flex;
-		flex-wrap: wrap;
+		flex: none;
 		align-items: center;
 		gap: 28px;
 		font-weight: 500;
