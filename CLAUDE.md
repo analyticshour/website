@@ -4,8 +4,10 @@ At the start of every session (not subagents such as the reviewer), check for wo
 
 Every task follows this loop. The human sees only the final report.
 
+Only code and schema changes get a PR of their own. Small docs fixes and one-liners go on the ride-along queue (issue #80); every session checks it when it makes a code or schema PR, includes what fits, and ticks off what it included.
+
 1. Read the task, docs/decisions/README.md and the files involved. If the task conflicts with a decision, stop and report instead of guessing.
-2. Work in a new git worktree off main (../website-<task>). Never touch other worktrees.
+2. Branch off main in the main checkout. If another Claude Code session is active in this repo, work in a new git worktree off main instead (../website-<task>). Never touch other worktrees.
 3. Build. Typecheck and build must pass.
 4. Run the `reviewer` agent on the change, giving it the full task text.
 5. Fix every BLOCKER and FIX it reports. Run the reviewer again until it reports none. Keep its NOTE and HUMAN items for the report.

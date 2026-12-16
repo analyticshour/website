@@ -44,7 +44,7 @@ A person does this, because EmDash asks for the full admin scope and our
 tokens don't have it:
 
 1. `schema/2026-12-15-episodes-searchable-fields.sh` has run.
-2. In the admin: Content Types → Episodes → tick **Search** under Features → Save.
+2. In the admin: Content Types → Episodes → under Features, check that **Search** is ticked (if not, tick it and save). A tick alone proves nothing: on staging it was ticked with no index behind it.
 3. Straight away, before any edit or import, check `/search/?q=attribution`: #28, "Attribution!", comes first. EmDash's
    admin says "Saved" even if building the index failed. If #28 isn't first,
    untick Search, save, tick it and save again.

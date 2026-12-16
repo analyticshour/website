@@ -160,6 +160,22 @@ node import/hosts.ts --url http://localhost:4321
 - A host that already exists (by slug or name, in any status, including the trash) is left alone, so edits made in the admin survive a rerun. Later changes to `hosts.json` don't reach an existing host either.
 - To take a host off the site, turn off `active` in the admin.
 
+## Sponsors
+
+`sponsors.ts` creates the show's sponsors, past and current, in the `sponsors` collection from `data/sponsors.json`, and Stape's link for each episode in `sponsor_links` from the tracker Stape keeps (a Sheet, exported as CSV to `../design-handoff/stape-tracker.csv`, next to the repository; `--stape-links` for another path).
+
+```bash
+node import/sponsors.ts --url http://localhost:4321 --dry-run
+node import/sponsors.ts --url http://localhost:4321
+```
+
+- Same `--url`, `EMDASH_TOKEN` and `EMDASH_HEADERS` rules as `pages.ts`. Run `schema/2026-12-16-create-sponsors.sh` and `transform.ts` first: a sponsor's dates are the publish dates its first and last episode have on that site. If one of those episodes is missing there, nothing is written.
+- A sponsor or link that already exists is left alone, in any status, including the trash, so edits made in the admin survive a rerun. Later changes to `sponsors.json` or to a link in the tracker don't reach an existing one either. A link made by hand counts as existing, whatever its slug.
+- A rerun adds links the tracker has gained, for episodes that exist by then.
+- The tracker is read by its `Episode #` and `Stape Link` columns. Rows without a link are passed over; a bad address or an episode listed twice stops the import before it writes anything.
+- Logos aren't imported: upload them in the admin.
+- How the site uses all this: `docs/production.md`, "Sponsors".
+
 ## Before running against staging
 
 - Run `schema/2026-12-11-add-episode-title.sh`, `schema/2026-12-12-create-links-and-last-calls.sh` and `schema/2026-12-12-create-topics-taxonomy.sh` there first. Episodes need a `title` field, links the `links` collection, topics the `topics` taxonomy. Then run the other `schema/2026-12-12-*` scripts for links and Last Calls, ending with `schema/2026-12-12-last-calls-links-view.sh`.

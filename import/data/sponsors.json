@@ -1,0 +1,9 @@
+[
+	{ "slug": "observepoint", "name": "ObservePoint", "default_url": "https://www.observepoint.com/", "first_episode": 171, "last_episode": 196, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "conductrics", "name": "Conductrics", "default_url": "https://conductrics.com/", "first_episode": 171, "last_episode": 201, "placement": null, "format": "segment sponsorship", "segment_name": "Conductrics Quiz" },
+	{ "slug": "piwik-pro", "name": "Piwik PRO", "default_url": "https://piwik.pro/", "first_episode": 222, "last_episode": 261, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "fivetran", "name": "Fivetran", "default_url": "https://www.fivetran.com/", "first_episode": 268, "last_episode": 281, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "recast", "name": "Recast", "default_url": "https://getrecast.com/", "first_episode": 280, "last_episode": 289, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "ask-y", "name": "Ask-Y", "default_url": "https://ask-y.ai/", "first_episode": 291, "last_episode": null, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "stape", "name": "Stape", "default_url": "https://lnk.stape.io/AnalyticsPowerHour", "first_episode": 299, "last_episode": null, "placement": "mid-roll", "format": "host-read", "segment_name": null }
+]

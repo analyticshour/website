@@ -111,9 +111,43 @@ export interface Post {
   terms?: Record<string, TaxonomyTerm[]>;
 }
 
+export interface SponsorLink {
+  id: string;
+  slug: string | null;
+  status: string;
+  url: string;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface Sponsor {
+  id: string;
+  slug: string | null;
+  status: string;
+  name: string;
+  logo?: { id: string; src?: string; alt?: string; caption?: string; width?: number; height?: number; filename?: string; mimeType?: string; blurhash?: string; dominantColor?: string; focalX?: number; focalY?: number; provider?: string; previewUrl?: string; meta?: Record<string, unknown>; darkVariant?: { id: string; src?: string; alt?: string; caption?: string; width?: number; height?: number; filename?: string; mimeType?: string; blurhash?: string; dominantColor?: string; focalX?: number; focalY?: number; provider?: string; previewUrl?: string; meta?: Record<string, unknown> } };
+  default_url: string;
+  start_date: string;
+  end_date?: string;
+  placement?: "pre-roll" | "mid-roll" | "post-roll";
+  format?: "host-read" | "produced" | "segment sponsorship";
+  segment_name?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
 export interface EpisodeReferences {
   links: ReferencePage<Link>;
   last_calls: ReferencePage<LastCall>;
+  sponsor_links: ReferencePage<SponsorLink>;
 }
 
 export interface LastCallReferences {
@@ -126,6 +160,11 @@ export interface LinkReferences {
   last_call: ReferencePage<LastCall>;
 }
 
+export interface SponsorLinkReferences {
+  episode: ReferencePage<Episode>;
+  sponsor: ReferencePage<Sponsor>;
+}
+
 declare module "emdash" {
   interface EmDashCollections {
     episodes: Episode;
@@ -134,10 +173,13 @@ declare module "emdash" {
     links: Link;
     pages: Page;
     posts: Post;
+    sponsor_links: SponsorLink;
+    sponsors: Sponsor;
   }
   interface EmDashCollectionReferences {
     episodes: EpisodeReferences;
     last_calls: LastCallReferences;
     links: LinkReferences;
+    sponsor_links: SponsorLinkReferences;
   }
 }

@@ -3,9 +3,11 @@ import { getSiteSettings } from "emdash";
 import EpisodeCard from "../components/EpisodeCard.astro";
 import EpisodeImage from "../components/EpisodeImage.astro";
 import HostPhoto from "../components/HostPhoto.astro";
+import SponsorLogos from "../components/SponsorLogos.astro";
 import Base from "../layouts/Base.astro";
 import { activeHosts } from "../utils/hosts";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
+import { currentSponsors } from "../utils/sponsors";
 import {
 	episodeDescription,
 	episodeUrl,
@@ -34,10 +36,14 @@ const latestDate = formatEpisodeDate(latest?.publishedAt);
 const latestDesc = latest ? episodeDescription(latest) : null;
 const latestUrl = latest ? episodeUrl(latest) : null;
 
-const { siteTitle, siteTagline } = resolveStarterSiteIdentity(await getSiteSettings());
+const settings = await getSiteSettings();
+const { siteTitle, siteTagline } = resolveStarterSiteIdentity(settings);
 
 const { hosts, cacheHint: hostsHint } = await activeHosts();
 if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
+
+const { sponsors, tags: sponsorTags } = await currentSponsors(settings.timezone || "UTC");
+if (Astro.cache?.enabled) Astro.cache.set({ tags: sponsorTags });
 ---
 
 <Base title={siteTitle} description={siteTagline} designed>
@@ -79,6 +85,21 @@ if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 					</div>
 					<div class="hero-image">
 						<EpisodeImage image={latest.featured_image} ratio="3/2" tone="panel" radius="lg" eager />
+					</div>
+				</div>
+			</section>
+		)
+	}
+
+	{
+		sponsors.length > 0 && (
+			<section class="container" aria-labelledby="sponsors-heading">
+				<div class="sponsor-band">
+					<h2 id="sponsors-heading" class="eyebrow">
+						The show is supported by
+					</h2>
+					<div class="sponsor-boxes">
+						<SponsorLogos sponsors={sponsors} />
 					</div>
 				</div>
 			</section>
@@ -231,6 +252,26 @@ if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 		min-width: 0;
 	}
 
+	.sponsor-band {
+		margin-top: 48px;
+		background: var(--card);
+		border-radius: var(--radius-card);
+		padding: 24px 28px;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px 24px;
+	}
+	.sponsor-band h2 {
+		flex: 1 1 200px;
+		margin: 0;
+		color: var(--muted);
+	}
+	.sponsor-boxes {
+		flex: 2 1 360px;
+		min-width: 0;
+	}
+
 	.recent {
 		padding-top: 56px;
 		padding-bottom: 24px;
@@ -297,6 +338,12 @@ if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 		font-size: 18px;
 	}
 	@media (max-width: 480px) {
+		.sponsor-band {
+			padding: 20px;
+		}
+		.sponsor-boxes {
+			flex-basis: 100%;
+		}
 		.host-grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 16px;

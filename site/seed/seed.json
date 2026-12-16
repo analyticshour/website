@@ -157,6 +157,17 @@
 						"relationSide": "child",
 						"targetCollection": "last_calls"
 					}
+				},
+				{
+					"slug": "sponsor_links",
+					"label": "Sponsor links",
+					"type": "reference",
+					"validation": {
+						"multiple": true,
+						"relation": "sponsor_links_episode",
+						"relationSide": "child",
+						"targetCollection": "sponsor_links"
+					}
 				}
 			]
 		},
@@ -343,6 +354,100 @@
 					"type": "url"
 				}
 			]
+		},
+		{
+			"slug": "sponsors",
+			"label": "Sponsors",
+			"labelSingular": "Sponsor",
+			"supports": ["drafts", "revisions"],
+			"routable": false,
+			"titleField": "name",
+			"fields": [
+				{
+					"slug": "name",
+					"label": "Name",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "logo",
+					"label": "Logo (shown on every episode, past ones too)",
+					"type": "image"
+				},
+				{
+					"slug": "default_url",
+					"label": "Default link",
+					"type": "url",
+					"required": true
+				},
+				{
+					"slug": "start_date",
+					"label": "First day (the time is ignored)",
+					"type": "datetime",
+					"required": true
+				},
+				{
+					"slug": "end_date",
+					"label": "Last day (empty = current sponsor)",
+					"type": "datetime"
+				},
+				{
+					"slug": "placement",
+					"label": "Placement",
+					"type": "select",
+					"validation": {
+						"options": ["pre-roll", "mid-roll", "post-roll"]
+					}
+				},
+				{
+					"slug": "format",
+					"label": "Format",
+					"type": "select",
+					"validation": {
+						"options": ["host-read", "produced", "segment sponsorship"]
+					}
+				},
+				{
+					"slug": "segment_name",
+					"label": "Segment name (e.g. Conductrics Quiz, Last Call)",
+					"type": "string"
+				}
+			]
+		},
+		{
+			"slug": "sponsor_links",
+			"label": "Sponsor links",
+			"labelSingular": "Sponsor link",
+			"supports": ["revisions"],
+			"routable": false,
+			"fields": [
+				{
+					"slug": "episode",
+					"label": "Episode",
+					"type": "reference",
+					"validation": {
+						"targetCollection": "episodes",
+						"relation": "sponsor_links_episode",
+						"relationSide": "parent"
+					}
+				},
+				{
+					"slug": "sponsor",
+					"label": "Sponsor",
+					"type": "reference",
+					"validation": {
+						"targetCollection": "sponsors",
+						"relation": "sponsor_links_sponsor",
+						"relationSide": "parent"
+					}
+				},
+				{
+					"slug": "url",
+					"label": "Link for this episode",
+					"type": "url",
+					"required": true
+				}
+			]
 		}
 	],
 	"relations": [
@@ -373,6 +478,26 @@
 			"parentLabel": "Links",
 			"parentLabelSingular": "Link",
 			"childLabel": "Last Call",
+			"maxChildrenPerParent": 1,
+			"maxParentsPerChild": null
+		},
+		{
+			"slug": "sponsor_links_episode",
+			"parentCollection": "sponsor_links",
+			"childCollection": "episodes",
+			"parentLabel": "Sponsor links",
+			"parentLabelSingular": "Sponsor link",
+			"childLabel": "Episode",
+			"maxChildrenPerParent": 1,
+			"maxParentsPerChild": null
+		},
+		{
+			"slug": "sponsor_links_sponsor",
+			"parentCollection": "sponsor_links",
+			"childCollection": "sponsors",
+			"parentLabel": "Sponsor links",
+			"parentLabelSingular": "Sponsor link",
+			"childLabel": "Sponsor",
 			"maxChildrenPerParent": 1,
 			"maxParentsPerChild": null
 		}

@@ -1,0 +1,41 @@
+---
+// The "This episode was supported by" card on an episode page.
+import type { ShownSponsor } from "../utils/sponsors";
+import SponsorLogos from "./SponsorLogos.astro";
+
+interface Props {
+	sponsors: ShownSponsor[];
+	class?: string;
+}
+const { sponsors, class: cls } = Astro.props;
+---
+
+<section class:list={["episode-sponsors", cls]} aria-label="Sponsors">
+	<h2 class="eyebrow">This episode was supported by</h2>
+	<SponsorLogos sponsors={sponsors} />
+	<p>Sponsors at the time this episode aired</p>
+</section>
+
+<style>
+	.episode-sponsors {
+		background: var(--card);
+		border-radius: var(--radius-card);
+		padding: 24px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		color: var(--muted);
+	}
+	h2,
+	p {
+		margin: 0;
+	}
+	p {
+		font-size: 13px;
+	}
+	@media (max-width: 600px) {
+		.episode-sponsors {
+			padding: 20px;
+		}
+	}
+</style>

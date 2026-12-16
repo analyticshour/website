@@ -191,9 +191,14 @@ refuses a checkout with untracked files. Commit them later from a worktree.
 caffeinate -i node import/transform.ts --url $PROD --last-calls $CSV --report "$OUT/episodes.md" --source-label "WordPress import of $(date +%F)"
 node import/pages.ts --url $PROD --report "$OUT/pages.md"
 node import/hosts.ts --url $PROD
+node import/sponsors.ts --url $PROD
 (cd site && node scripts/check-episode-routes.mjs --url $PROD)
 unset EMDASH_TOKEN EMDASH_HEADERS
 ```
+
+`sponsors.ts` also reads `../design-handoff/stape-tracker.csv` (Stape's tracker,
+exported as CSV). It only adds what is missing, so sponsors corrected in the
+admin stay corrected. It doesn't need a cutover: see "Sponsors, once".
 
 **7. Clean up**, once the launch is settled and the reports in `$OUT` are
 committed: `git worktree remove --force ../website-wp-import`, and delete
@@ -276,10 +281,68 @@ a misspelled guest would be there. In step 6 use
 
 After the first promote that includes `schema/2026-12-15-episodes-searchable-fields.sh`,
 any time before launch (Tim): in the production admin, Content Types → Episodes →
-tick **Search** under Features → Save. Straight after, `/search/?q=attribution` must
-show #28, "Attribution!", first (docs/decisions/0003-site-search.md). Until that is done,
+under Features, check that **Search** is ticked (if not, tick it and save). Straight
+after, `/search/?q=attribution` must show #28, "Attribution!", first: on staging the box
+was ticked with no index behind it. If #28 isn't first, untick it, save, tick it and
+save again (docs/decisions/0003-site-search.md). Until that is done,
 `/search/` says search isn't working. The imports keep the index current; nothing
 to redo after them.
+
+## Sponsors, once
+
+After the first promote that includes `schema/2026-12-16-create-sponsors.sh`, any
+time before launch. The rehearsal's episodes are enough: a sponsor's dates come
+from its first and last episode.
+
+1. With `PROD`, `EMDASH_TOKEN` and `EMDASH_HEADERS` set as in step 5 of the import,
+   from the repository root: `node import/sponsors.ts --url $PROD --dry-run`, then
+   without `--dry-run`. Expect 7 sponsors and 15 Stape links created, then, on a
+   second run, 22 left alone.
+2. In the admin (Tim): upload each sponsor's logo, and correct the default links
+   of the current ones.
+
+## Sponsors: adding one, and setting an episode's link
+
+For post-production. Everything is in the admin, and nothing needs a deploy.
+
+The site works out who to show: an episode page shows every sponsor whose dates
+cover the day the episode came out, and the home page shows today's sponsors.
+Nobody picks sponsors per episode. With two sponsors, odd and even episodes swap
+the order, as the audio does.
+
+**Add a sponsor.** Sponsors → New.
+
+- **Name**: as visitors should see it. It is also the logo's description for
+  screen readers, and it shows in place of the logo until there is one.
+- **Logo**: a PNG with a transparent background, at least 500 pixels wide, with
+  no empty space around it. It has to read on a light background.
+- **Default link**: where the logo goes, unless an episode has a link of its own.
+- **First day**: the day of their first episode. The box asks for a time too: pick
+  any, it is ignored.
+- **Last day**: the day of their last episode; that day still counts. Leave it
+  empty while they are a sponsor.
+- **Placement**, **Format** and **Segment name** are for our records. The site
+  doesn't show them.
+
+Save, then **Publish**. Until it is published, nobody sees it.
+
+**When a sponsor leaves**, fill in **Last day** and publish. Don't delete or
+unpublish them: their past episodes would lose the logo.
+
+**A new logo** replaces the old one everywhere, past episodes included.
+
+**Give one episode its own link** (Stape sends a new one for most episodes).
+Sponsor links → New.
+
+- **Episode** and **Sponsor**: "Add reference", and pick one of each.
+- **Link for this episode**: the full address, starting with https://.
+- **Slug**: the episode number and the sponsor, such as `314-stape`. The list
+  shows it, and it is how you find the link again.
+
+Save, then **Publish**. The episode can still be a draft or scheduled. An episode
+without a link of its own uses the sponsor's default link, so there is nothing to
+do for those. To change a link, edit the one that is there; if an episode has two
+for one sponsor, the newest is used.
 
 ## Launch checklist
 
@@ -287,7 +350,8 @@ In this order, right after an episode publishes (decisions README: after #313):
 
 1. Final import (above) against production; the old-URL check passes, and
    `/search/?q=attribution` shows #28 first (see "Episode search, once").
-   `/sitemap-episodes.xml` lists the episodes.
+   `/sitemap-episodes.xml` lists the episodes. The home page shows the current
+   sponsors with their logos (see "Sponsors, once").
 2. Attach analyticshour.io to `aph-site-production` as a custom domain,
    removing its WordPress A record as you do. Replace www's WordPress A record
    with a proxied record (AAAA `100::`) so the www Redirect Rule (setup step 7) answers it. The site is public from here, still with the test
