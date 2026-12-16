@@ -132,6 +132,8 @@ check_search() {
 	esac
 }
 
+d1() { wr d1 execute "$DB" --remote --yes --json --command "$1"; }
+
 worker_exists() {
 	# wrangler deployments list fails for a Worker that doesn't exist.
 	# Any other failure (network, token) stops the run rather than guessing.
