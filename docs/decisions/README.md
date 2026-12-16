@@ -13,7 +13,7 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 - Until cutover, production's workers.dev address is behind Cloudflare Access (no noindex tag anywhere) and FORM_WEBHOOK_TEST stays "true"; the launch checklist is in docs/production.md. Daily EmDash backups on, cron on, as on staging.
 
 ## Episodes and URLs
-- Episodes are their own collection. URLs stay /YYYY/MM/DD/slug/; old episodes route from legacy_path; every old URL must keep working.
+- Episodes are their own collection. URLs stay /YYYY/MM/DD/slug/; old episodes route from legacy_path; every old URL must keep working. Old WordPress image pages redirect (301) to their episode, or to /episodes/ if they have none (Dec 16).
 - Titles are stored without "#NNN:"; the design adds it from episode_number. SEO descriptions over 200 characters are left empty.
 - An episode is public when it is published and its publish date has passed: one rule for the home page, /episodes/, episode pages, search and the sitemap (Dec 16, docs/decisions/0004-public-yet.md).
 - Episodes publish at 1:05 AM Eastern; imported episodes get 1:05 AM Eastern on their original date.
@@ -22,14 +22,14 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 ## Content model
 - Links: one standard links heading; links are their own collection with a closed list of kinds.
 - Last Calls (launch version): an episode with at least one Last Call link shows a Last Calls box grouped by person; its other links show as "Mentioned in the show". Source: the review Sheet ("Last Call?" Y = Last Call, N or blank = ordinary link; kind_override and reassign_to; no-link rows never imported). Asides, and things someone else brings up during a Last Call, count as Last Calls (Dec 15). A Last Call belongs to the person the Sheet ends up naming (`reassign_to`, otherwise `person`), one per person per episode; `last_call_id` never decides whose it is. Someone with none in that episode gets one, also from a row with no `last_call_id` (Dec 15).
-- Topics: 12 topics as a taxonomy on episodes, replacing WordPress tags and categories.
+- Topics: 12 topics as a taxonomy on episodes, replacing WordPress tags and categories. Old /tag/ pages redirect (301) to their topic on /episodes/ (a tag with two topics: the first; with none: all episodes); /category/, /episode_type/ and /has_guest/ pages to /episodes/ (Dec 16).
 - Guests: a taxonomy; no per-guest pages; /episodes/ filters by one or more guests (after launch, #50); the 196 old /guests/<name>/ URLs redirect (301) to a search for the guest's name (Dec 16).
 - Hosts: a hosts collection, /hosts/ page alphabetical by last name, LinkedIn links.
 - WordPress pages brought over: About, FAQ, Subscribe, Propose a Topic, Privacy, Dear APH-y, Survey, APH+. /themes/ redirects (301) to /episodes/ (Dec 16).
 
 ## Site features
 - Search (Dec 15, docs/decisions/0003-site-search.md): at launch, EmDash's own search index read by the site's own query, over episode titles, topics, show notes and transcripts, and the pages. Transcripts are searchable at launch. One search box, in the header on every page; results at /search/. A rebroadcast is shown under its original when both match; alone, its title says "(Rebroadcast)". The APH Librarian (questions in plain language) comes later (#15).
-- Analytics: Cloudflare Web Analytics, without cookies and without a consent banner; YouTube players from youtube-nocookie.com (Dec 16).
+- Analytics: Cloudflare Web Analytics, without cookies and without a consent banner, added by Cloudflare's automatic setup (never set `WEB_ANALYTICS_TOKEN` as well: visits would count twice); YouTube players from youtube-nocookie.com (Dec 16).
 - Sponsors at launch (Dec 16, replacing "sponsor text shown as styled blocks"): a `sponsors` collection (name, one logo, default link, dates, placement, format) and `sponsor_links`, which only overrides a sponsor's link in one episode. An episode shows every sponsor whose dates cover its publish date; the home page shows those of the latest published episode, so they change when an episode comes out. Logo or name with a link, no blurbs; showing one too many is fine. The order follows the episode number, or the day on the home page: never random. A new logo also changes past episodes, on purpose. A logo too light for the light box gets a navy one, set on the sponsor (`dark_box`; ObservePoint). `import/sponsors.ts` creates them, logos included, and only adds what is missing; corrections are made in the admin. The import leaves the old sponsor text out of the episodes (#41): the Ask-Y and Stape "brought to you by" paragraphs and the bare ObservePoint and Conductrics links of #171 to #201. Recast's "Measurement Bite" paragraphs stay, because they say what the segment covered; #192 is fixed by hand after cutover. The sponsor planner comes after launch.
 - Privacy policy must be updated before launch to cover analytics, embeds, the topic form and stored data.
 

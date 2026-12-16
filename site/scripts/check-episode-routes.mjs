@@ -16,6 +16,9 @@
 // 2. #312, which has no legacy_path, is served at its urlPattern URL and not
 //    at a wrong date.
 // 3. An unknown dated path returns 404.
+// 4. Every other old address that moved (../import/data/old-addresses.json: image,
+//    tag, category, guest and dropped pages from the WordPress sitemaps, Dec 16)
+//    returns a 301 to the address listed there.
 // Exits 1 if any check fails, except sitemap paths for slugs passed with
 // --allow-missing (episodes known not to be imported), which must 404.
 
@@ -102,11 +105,26 @@ if (wrong308.status !== 404) failures.push(`#308 at a wrong date: expected 404, 
 const unknown = await get("/2019/01/01/no-such-episode/");
 if (unknown.status !== 404) failures.push(`unknown path: expected 404, got ${unknown.status}`);
 
+// 4. Old addresses that moved.
+const moved = Object.entries(JSON.parse(readFileSync(new URL("../../import/data/old-addresses.json", import.meta.url), "utf8")));
+let movedOk = 0;
+for (let i = 0; i < moved.length; i += 8) {
+	await Promise.all(
+		moved.slice(i, i + 8).map(async ([path, to]) => {
+			const r = await get(path);
+			const location = r.location?.startsWith(`${base}/`) ? r.location.slice(base.length) : r.location;
+			if (r.status === 301 && location === to) movedOk++;
+			else failures.push(`${path}: expected a 301 to ${to}, got ${r.status} ${r.location ?? ""}`);
+		}),
+	);
+}
+
 console.log(`sitemap paths: ${entries.length}; 200 with the right episode: ${ok}; expected missing (404): ${expectedMissing.length}`);
 for (const m of redirected) console.log(`  not imported, 301 as expected: ${m}`);
 for (const m of expectedMissing) console.log(`  not imported, 404 as expected: ${m}`);
 console.log(`#312 at its urlPattern URL: HTTP ${r312.status}, h1 "${r312.h1}"; at a wrong date: HTTP ${wrong312.status}`);
 console.log(`#308 at a wrong date: HTTP ${wrong308.status}; unknown path: HTTP ${unknown.status}`);
+console.log(`old addresses that moved: ${moved.length}; 301 to the right place: ${movedOk}`);
 if (failures.length) {
 	console.log(`\nFAILED (${failures.length}):`);
 	for (const f of failures) console.log(`  ${f}`);
