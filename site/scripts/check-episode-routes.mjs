@@ -113,7 +113,7 @@ if (unknown.status !== 404) failures.push(`unknown path: expected 404, got ${unk
 // 4. Old addresses that moved.
 const archives = Object.values(legacy).flatMap((path) => {
 	const [, year, month] = path.split("/");
-	return [`/${year}/`, `/${year}/${month}/`];
+	return [`/${year}/`, `/${year}/${month}/`, `/${year}/page/2/`, `/${year}/${month}/page/2/`];
 });
 const moved = Object.entries({
 	...JSON.parse(readFileSync(new URL("../../import/data/old-addresses.json", import.meta.url), "utf8")),

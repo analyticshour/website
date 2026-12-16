@@ -203,7 +203,8 @@ caffeinate -i node import/transform.ts --url $PROD --last-calls $CSV --report "$
 node import/pages.ts --url $PROD --report "$OUT/pages.md"
 node import/hosts.ts --url $PROD
 node import/sponsors.ts --url $PROD
-node import/old-uploads.ts --url $PROD
+node import/old-uploads.ts --url $PROD --out "$OUT/old-uploads.json"
+diff -q site/src/data/old-uploads.json "$OUT/old-uploads.json"
 (cd site && node scripts/check-episode-routes.mjs --url $PROD)
 unset EMDASH_TOKEN EMDASH_HEADERS
 ```
@@ -212,10 +213,10 @@ unset EMDASH_TOKEN EMDASH_HEADERS
 exported as CSV). It only adds what is missing, so sponsors corrected in the
 admin stay corrected; a logo taken away there comes back. It doesn't need a cutover: see "Sponsors, once".
 
-`old-uploads.ts` lists the files uploaded to WordPress since the last run, so their
-old addresses redirect too. It changes `site/src/data/old-uploads.json`; for files new
-in that list, the check after it answers 404 until the change is live. Put the change in
-the launch PR (launch step 4), and run the check again after its promote.
+`old-uploads.ts` lists the files uploaded to WordPress that are now in the media
+library, so their old addresses redirect. If `diff` says the list differs from the
+repository's, there are new files: the new list goes in the launch PR (launch step 4).
+It asks WordPress for its files, so run it before the domain moves.
 
 **7. Clean up**, once the launch is settled and the reports in `$OUT` are
 committed: `git worktree remove --force ../website-wp-import`, and delete
@@ -431,7 +432,8 @@ In this order, right after an episode publishes (decisions README: after #313):
 4. Merge the launch PR: `FORM_WEBHOOK_TEST` "false" and the real
    `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
    `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
-   https://analyticshour.io and `ACCESS_EXPECTED=0`.
+   https://analyticshour.io and `ACCESS_EXPECTED=0`. Also `$OUT/old-uploads.json` as
+   `site/src/data/old-uploads.json`, if the final import said it differs.
 5. From `site/`, `npx wrangler secret list --env production` (names only): if it
    fails, sign in with `npx wrangler login` first. Then `npm run deploy:production`,
    and the real Turnstile secret straight after:
@@ -443,10 +445,10 @@ In this order, right after an episode publishes (decisions README: after #313):
 7. Check again that Tim can sign in on analyticshour.io, and that
    https://www.analyticshour.io/about/?x=1 redirects (301) to
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
-   start with https://analyticshour.io. Old addresses redirect (301):
-   `/feed/podcast/` to Libsyn, `/themes/` to `/episodes/`, `/guests/jd-long/` to a
-   search for JD Long, `/tag/ai/` to the AI episodes,
-   and `/feed/` to Libsyn.
+   start with https://analyticshour.io. Old addresses redirect: from `site/`,
+   `EMDASH_HEADERS="X-Check: 1" node scripts/check-episode-routes.mjs --url https://analyticshour.io`
+   ends with "all checks passed" (it insists on a header; any will do now that Access
+   is off).
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@. Run `npx wrangler tail --env production` (from `site/`) in another
    terminal first: if the form refuses it, a `[topic-form]` line says why (no

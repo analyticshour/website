@@ -3,7 +3,7 @@
 // the old address with it (site/src/pages/wp-content/[...path].ts). Media
 // addresses differ per site, so the list has hashes, not addresses.
 //
-//   EMDASH_TOKEN=... EMDASH_HEADERS=... node import/old-uploads.ts --url <site>
+//   EMDASH_TOKEN=... EMDASH_HEADERS=... node import/old-uploads.ts --url <site> [--out <file>]
 //
 // Only reads: the site's media library, the staged import (import/.work/raw.db) and
 // WordPress's public list of files at analyticshour.io. So run it before the domain
@@ -24,6 +24,7 @@ const { values: args } = parseArgs({
 	options: {
 		url: { type: "string", default: "http://localhost:4321" },
 		db: { type: "string", default: resolve(here, ".work", "raw.db") },
+		out: { type: "string", default: resolve(here, "..", "site", "src", "data", "old-uploads.json") },
 	},
 });
 const url = args.url!.replace(/\/$/, "");
@@ -68,14 +69,19 @@ for (let page = 1, pages = 1; page <= pages; page++) {
 	for (const f of (await res.json()) as { source_url: string }[]) files.push(f.source_url);
 }
 
+const pathOf = (file: string) => decodeURIComponent(new URL(file).pathname).replace(/^\/wp-content\/uploads\//, "");
+const nameOf = (file: string) => pathOf(file).split("/").at(-1)!;
+const uses = new Map<string, number>();
+for (const f of files) uses.set(nameOf(f), (uses.get(nameOf(f)) ?? 0) + 1);
+
 const out: Record<string, string> = {};
 let compared = 0;
 for (const file of files) {
 	if (new URL(file).pathname === new URL(DATASET.source).pathname) continue; // a redirect of its own, in astro.config.mjs
-	const path = decodeURIComponent(new URL(file).pathname).replace(/^\/wp-content\/uploads\//, "");
-	let [hash, other] = staged.get(path.split("/").at(-1)!) ?? [];
-	if (!hash || other) {
-		// No file of that name, or more than one: go by the bytes.
+	const path = pathOf(file);
+	let [hash, other] = staged.get(nameOf(file)) ?? [];
+	if (!hash || other || uses.get(nameOf(file))! > 1) {
+		// No file of that name, or more than one, in the import or on WordPress: go by the bytes.
 		const res = await fetch(file);
 		if (!res.ok) die(`${file}: HTTP ${res.status}; nothing was written`);
 		hash = contentHash(new Uint8Array(await res.arrayBuffer()));
@@ -88,10 +94,10 @@ for (const file of files) {
 // the old name too, unless it's another file.
 for (const [path, hash] of Object.entries(out)) {
 	const before = path.replace(/-e\d{13}(?=\.\w+$)/, "").replace(/-scaled(?=\.\w+$)/, "");
-	if (before !== path && !files.some((f) => decodeURIComponent(f).endsWith(`/${before}`))) out[before] ??= hash;
+	if (before !== path && !files.some((f) => pathOf(f) === before)) out[before] ??= hash;
 }
 const sorted = Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)));
-writeFileSync(resolve(here, "..", "site", "src", "data", "old-uploads.json"), `${JSON.stringify(sorted, null, "\t")}\n`);
+writeFileSync(args.out!, `${JSON.stringify(sorted, null, "\t")}\n`);
 
 const mapped = new Set(Object.values(out));
 console.log(`WordPress files: ${files.length} (${compared} compared by content); in the media library, so redirected: ${Object.keys(out).length}`);

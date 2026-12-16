@@ -19,6 +19,6 @@ test("the survey questionnaire is listed", () => {
 });
 
 test("date archives", () => {
-	for (const p of ["/2016/", "/2016", "/2016/12/", "/2016/12/20/"]) assert.equal(isDateArchive(p), true, p);
-	for (const p of ["/about/", "/20160/", "/3016/", "/2016/13/", "/2016/12/32/", "/2016/x/", "/2016/12/20/a/"]) assert.equal(isDateArchive(p), false, p);
+	for (const p of ["/2016/", "/2016", "/2016/12/", "/2016/12/20/", "/2016/page/2/", "/2016/12/page/2/"]) assert.equal(isDateArchive(p), true, p);
+	for (const p of ["/about/", "/20160/", "/3016/", "/2016/13/", "/2016/12/32/", "/2016/x/", "/2016/page/", "/2016/page/x/", "/2016/12/20/a/"]) assert.equal(isDateArchive(p), false, p);
 });
