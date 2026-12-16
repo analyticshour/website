@@ -10,7 +10,6 @@ import EpisodeImage from "../../../../components/EpisodeImage.astro";
 import EpisodeSponsors from "../../../../components/EpisodeSponsors.astro";
 import LinkMark from "../../../../components/marks/Link.astro";
 import Base from "../../../../layouts/Base.astro";
-import { shareImageUrl } from "../../../../utils/images";
 import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
 import {
 	episodeLinks,
@@ -21,6 +20,7 @@ import {
 	showNotesSnippet,
 	type EpisodeData,
 } from "../../../../utils/episodes";
+import { shareImageUrl } from "../../../../utils/images";
 import { episodeSponsors } from "../../../../utils/sponsors";
 
 const { entry: episode, cacheHint } = await findEpisodeByPath(Astro.url.pathname);
