@@ -73,6 +73,12 @@ const boxes = sponsors.map((s) => ({ ...s, hasLogo: !!(s.logo && (s.logo.id || s
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
+	/* "ObservePoint" has to fit on one line in the smallest box. */
+	@media (max-width: 600px) {
+		.name {
+			font-size: 15px;
+		}
+	}
 	a.box:hover {
 		box-shadow: inset 0 0 0 2px var(--line);
 	}
