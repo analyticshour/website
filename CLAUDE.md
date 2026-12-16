@@ -1,6 +1,6 @@
 ## How we work (added Dec 14)
 
-At the start of every session, check for worktrees and local branches whose PRs have merged or closed, and delete them. This is the one exception to "never touch other worktrees". Before deleting, check that the work is on main (PRs are squash-merged, so compare the patch, not the commits), that the worktree has no uncommitted or ignored files worth keeping, and that no running session is using it. If any commits exist nowhere else, list them and ask instead of deleting.
+At the start of every session (not subagents such as the reviewer), check for worktrees and local branches whose PRs have merged or closed, and delete them. This is the one exception to "never touch other worktrees". First check that the branch tip is the PR's head commit on GitHub (PRs are squash-merged, so the commits themselves aren't on main), that the worktree has no uncommitted or ignored files worth keeping (look in `import/.work`), and that no running session is using it. If a check fails or you can't tell, leave it, list it in the final report and ask.
 
 Every task follows this loop. The human sees only the final report.
 
