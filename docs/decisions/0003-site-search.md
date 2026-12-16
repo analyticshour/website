@@ -11,6 +11,8 @@ Status: accepted · Date: 2026-12-15 · Replaces "EmDash's built-in search at la
   Order: episode number, then title or guest, then topic or show notes, then
   transcript. Results show the words around the match.
 - Transcripts are searchable at launch.
+- Only published episodes are found, and never one whose publish date is in the
+  future, whatever its status.
 - One search box, in the header on every page. Results at `/search/?q=…`.
 - A rebroadcast is shown under its original when both match. Alone, it is
   listed with its own title, which says "(Rebroadcast)".

@@ -105,6 +105,21 @@ test("title first, then description, then transcript; synonyms count; only publi
 	assert.deepEqual(await ids("churn rates"), []);
 });
 
+test("an episode dated in the future is never found, whatever its status", async () => {
+	const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+	for (const status of ["published", "scheduled", "draft"])
+		addEpisode({ id: `future-${status}`, title: "Axolotl", number: 900, notes: "Axolotl.", transcript: "Axolotl.", status, date: at(60) });
+	assert.equal((db.prepare("SELECT count(*) AS n FROM _emdash_fts_episodes WHERE _emdash_fts_episodes MATCH 'axolotl'").get() as { n: number }).n, 3, "they are in the index");
+	for (const q of ["axolotl", "900", "#900"]) assert.deepEqual(await ids(q), [], q);
+	// A rebroadcast to come isn't listed under its original either.
+	addEpisode({ id: "future-again", title: "#180 (Rebroadcast): Media Mix Modeling", date: at(60) });
+	assert.deepEqual((await searchEpisodes(query, "media mix modeling")).hits[0].rebroadcasts, []);
+	// Found once the date has passed, with no other change.
+	db.prepare("UPDATE ec_episodes SET published_at = ? WHERE id = 'future-published'").run(at(-1));
+	assert.deepEqual(await ids("axolotl"), ["future-published"]);
+	db.prepare("DELETE FROM ec_episodes WHERE id LIKE 'future-%'").run();
+});
+
 test("words split between title, description and transcript", async () => {
 	assert.deepEqual(await ids("Nancy Duarte pregnancy"), ["guest", "phrase"]);
 	const { hits } = await searchEpisodes(query, "Nancy Duarte storytelling");
