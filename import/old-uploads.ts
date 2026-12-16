@@ -1,6 +1,6 @@
 // Writes site/src/data/old-uploads.json: WordPress's address for each uploaded file
 // that is now in EmDash's media library → the file's content hash. The site redirects
-// the old address with it (site/src/pages/wp-content/uploads/[...path].ts). Media
+// the old address with it (site/src/pages/wp-content/[...path].ts). Media
 // addresses differ per site, so the list has hashes, not addresses.
 //
 //   EMDASH_TOKEN=... EMDASH_HEADERS=... node import/old-uploads.ts --url <site>
