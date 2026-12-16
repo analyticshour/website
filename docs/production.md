@@ -215,7 +215,7 @@ admin stay corrected; a logo taken away there comes back. It doesn't need a cuto
 
 `old-uploads.ts` lists the files uploaded to WordPress that are now in the media
 library, so their old addresses redirect. If `diff` says the list differs from the
-repository's, there are new files: the new list goes in the launch PR (launch step 4).
+repository's, the new list goes in the launch PR (launch step 4).
 It asks WordPress for its files, so run it before the domain moves.
 
 **7. Clean up**, once the launch is settled and the reports in `$OUT` are

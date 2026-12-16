@@ -19,7 +19,7 @@
 // 4. Every other old address that moved (../import/data/old-addresses.json: image,
 //    tag, category, guest and dropped pages from the WordPress sitemaps, the feed,
 //    author pages and the survey dataset) returns a 301 to the address listed there,
-//    and so do the years and months of the old posts (/2016/, /2016/12/), to /episodes/.
+//    and so do the years and months of the old posts (/2016/, /2016/12/, and /page/2/ of each), to /episodes/.
 // 5. Every file uploaded to WordPress that is in the media library
 //    (../src/data/old-uploads.json), and the survey dataset, returns a 301 to the same
 //    file, byte for byte. An uploaded file that isn't there returns 404.
