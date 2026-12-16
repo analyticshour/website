@@ -17,6 +17,9 @@ const topic = asked ? topics.find((t) => t.slug === asked) : undefined;
 // No such topic (renamed, mistyped): every episode, at its own address.
 if (asked && !topic) return Astro.redirect("/episodes/");
 const { entries, cacheHint, nextCursor, error } = await publicEpisodes({ limit: PER_PAGE, cursor, topic: topic?.slug });
+// A page link cut short: the first page of the same list. (EmDash says so only in
+// the message.)
+if (error && cursor && /invalid pagination cursor/i.test(error.message)) return Astro.redirect(topic ? `/episodes/?topic=${topic.slug}` : "/episodes/");
 if (error) throw error;
 if (Astro.cache?.enabled) {
 	Astro.cache.set(topicsHint);
@@ -139,7 +142,7 @@ const description = topic
 			flex-wrap: nowrap;
 			overflow-x: auto;
 			margin: 0 calc(-1 * var(--gutter));
-			padding: 4px var(--gutter);
+			padding: 6px var(--gutter);
 			scrollbar-width: none;
 		}
 		.topics a {
