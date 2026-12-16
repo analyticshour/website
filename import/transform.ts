@@ -503,6 +503,15 @@ const linkExtras: { episode: string; slug: string; label: string }[] = [];
 
 const haveLinks = new Map<string, Item>();
 for await (const it of client.listAll(LINKS, { limit: 100 })) haveLinks.set((it as Item).slug, it as Item);
+// A link in the trash keeps its slug. One that is wanted again is restored, since
+// creating it anew would fail.
+const trashedLinks = new Map<string, Item>();
+for (let cursor: string | undefined; ; ) {
+	const page = await client.request("GET", `/content/${LINKS}/trash?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+	for (const it of page.items as Item[]) trashedLinks.set(it.slug, it);
+	cursor = page.nextCursor ?? undefined;
+	if (!cursor) break;
+}
 const linkById = new Map([...haveLinks.values()].map((it) => [it.id, it]));
 const episodeId = new Map(stored.map((it) => [it.slug, it.id]));
 const haveLastCalls = new Map<string, Item>();
@@ -590,7 +599,17 @@ async function syncEpisodeLinks(m: Mapped) {
 		const review = reviewOf(m, r);
 		const callId = review?.lastCall == null ? null : callIds.get(review.lastCall)!;
 		const data = linkData(r, review);
-		const have = haveLinks.get(slug);
+		let have = haveLinks.get(slug);
+		const trashed = have ? undefined : trashedLinks.get(slug);
+		if (trashed) {
+			if (args["dry-run"] || !epId) {
+				linkOutcomes.push({ slug, action: "would update", changed: ["back from the trash"] });
+				continue;
+			}
+			// Restored as a draft; the update below sets every field and publishes it.
+			await client.request("POST", `/content/${LINKS}/${encodeURIComponent(trashed.id)}/restore`, {});
+			have = (await client.request("GET", `/content/${LINKS}/${encodeURIComponent(trashed.id)}`)).item as Item;
+		}
 		const references = { episode: [epId], last_call: callId ? [callId] : [] };
 		if (!have) {
 			if (args["dry-run"] || !epId) {

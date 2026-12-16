@@ -142,6 +142,8 @@ const count = { created: 0, finished: 0, "logo added": 0, "left alone": 0, skipp
 const media = new TargetLibrary(client, dryRun);
 if ([...logos.values()].some(Boolean)) await media.load();
 const imageId = (v: unknown) => (v as { id?: string } | null | undefined)?.id ?? null;
+/** An image inserted from a URL in the admin has an address and no id: that is a logo too. */
+const hasLogo = (i: Item) => Boolean(imageId(i.data.logo) || (i.data.logo as { src?: string } | null | undefined)?.src);
 /**
  * Create and publish an entry, unless it is there already. An entry that was
  * never published, and isn't in the trash, is one that an interrupted run left
@@ -197,16 +199,20 @@ for (const s of seeds) {
 	const have = haveSponsors.find(matches(s));
 	const logo = logos.get(s.slug);
 	// The only field an existing sponsor is given, and only when it has none.
-	if (logo && have?.status === "published" && !imageId(have.data.logo)) {
-		if (have.draftRevisionId) console.log(`${s.slug}: has no logo, but has changes that aren't published: logo not added. Publish or discard them in the admin, then rerun`);
+	if (logo && have?.status === "published" && !hasLogo(have)) {
+		const path = `/content/${SPONSORS}/${encodeURIComponent(have.id)}`;
+		const value = have.draftRevisionId ? null : imageFieldValue(await media.ensure(logo), s.name);
+		// Read again just before writing: someone may be working on it in the admin.
+		// `_rev` makes EmDash refuse the write if it changes after that.
+		const fresh = await client.request("GET", path);
+		const before = fresh.item as Item;
+		if (!value || before.draftRevisionId || hasLogo(before)) console.log(`${s.slug}: logo not added, because the sponsor has changes that aren't published, or just got a logo. Publish or discard them in the admin, then rerun`);
 		else {
-			const path = `/content/${SPONSORS}/${encodeURIComponent(have.id)}`;
-			const value = imageFieldValue(await media.ensure(logo), s.name);
 			if (!dryRun) {
-				await client.request("PUT", path, { data: { logo: value } });
+				await client.request("PUT", path, { data: { logo: value }, _rev: fresh._rev });
 				await client.request("POST", `${path}/publish`, {});
 				const now = (await client.request("GET", path)).item as Item;
-				const differ = Object.keys(have.data).filter((k) => k !== "logo" && JSON.stringify(now.data[k] ?? null) !== JSON.stringify(have.data[k] ?? null));
+				const differ = Object.keys(before.data).filter((k) => k !== "logo" && JSON.stringify(now.data[k] ?? null) !== JSON.stringify(before.data[k] ?? null));
 				if (now.status !== "published" || imageId(now.data.logo) !== value.id || differ.length) die(`${s.slug}: after adding the logo, EmDash holds something else (${[...differ, now.status].join(", ")})`);
 			}
 			count["logo added"]++;

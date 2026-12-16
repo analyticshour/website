@@ -112,7 +112,8 @@ Each step is rerunnable. The cutover import runs on top of the rehearsal's data:
 no wipe (decided Dec 14). What a rerun does to what is already there
 (`import/README.md`): episodes are brought back in line with WordPress (fields,
 topics, links; the old sponsor text is left out, and the link records made from
-it at the rehearsal go to the trash), so no episode edits on production before cutover; pages and
+it at the rehearsal go to the trash), so no episode edits on production before
+cutover; pages and
 hosts that exist are left alone, so a WordPress page edited after the rehearsal
 isn't brought over again. Sponsors that exist are left alone too.
 
@@ -185,7 +186,8 @@ error, and read `$OUT/dry-run.md`: the "Changes vs" section lists what
 really changed in WordPress since the rehearsal. Also check the skipped posts,
 the images not found, and that links and Last Calls are mostly "unchanged". "Old
 sponsor text left out" should say 42 paragraphs and 53 links; at the first run
-after Dec 16, as many links "would move to the trash".
+after Dec 16, as many links "would move to the trash". If the report lists links
+"not in the source", check them: they stay on the site.
 
 **6. Production: import.** Reports go in `$OUT`, not the repository: the promote
 refuses a checkout with untracked files. Commit them later from a worktree.
@@ -201,7 +203,7 @@ unset EMDASH_TOKEN EMDASH_HEADERS
 
 `sponsors.ts` also reads `../design-handoff/stape-tracker.csv` (Stape's tracker,
 exported as CSV). It only adds what is missing, so sponsors corrected in the
-admin stay corrected. It doesn't need a cutover: see "Sponsors, once".
+admin stay corrected; a logo taken away there comes back. It doesn't need a cutover: see "Sponsors, once".
 
 **7. Clean up**, once the launch is settled and the reports in `$OUT` are
 committed: `git worktree remove --force ../website-wp-import`, and delete
@@ -354,6 +356,30 @@ without a link of its own uses the sponsor's default link, so there is nothing t
 do for those. To change a link, edit the one that is there; if an episode has two
 for one sponsor, the newest is used.
 
+### #192, by hand, after the final import
+
+WordPress has #192's show notes, links heading and links list run together in one
+paragraph, so the import can't separate them. In the admin:
+
+1. Episodes → #192 → show notes: delete everything after "…regardless of your level
+   in your organization." That takes the two sponsor links (ObservePoint and
+   Conductrics) with it; don't add those again.
+2. Links → Add New, for each of these, with the episode set to #192, then Publish:
+
+| Position | Label | Kind | Link |
+|---:|---|---|---|
+| 1 | Emilie Schario | | http://emilieschario.com/ |
+| 2 | Marketing Analytics Summit. Use promo code APH15 for a 15% discount on tickets! | Event | https://marketinganalyticssummit.com/ |
+| 3 | Run Your Data Team like a Product Team by Emilie Schario and Taylor A. Murphy, PhD | Article | https://locallyoptimistic.com/post/run-your-data-team-like-a-product-team/ |
+| 4 | APH #189: The Many Hats of the Chief Data Officer with Mai AlOwaish | Podcast | /2022/03/22/189-the-many-hats-of-the-chief-data-officer-with-mai-alowaish/ |
+| 5 | Thanks for the Intro, Moving You to BCC by Claire Carroll | Article | https://clrcrl.com/2022/03/05/moving-you-to-bcc.html |
+| 6 | There is No Such Thing as a "Non-Technical" Data Analyst by Emilie Schario | Article | https://blog.getdbt.com/there-is-no-such-thing-as-a-non-technical-data-analyst/ |
+| 7 | Twitter thread with discussion of statistics in data science | | https://twitter.com/tunguz/status/1506657625026760705 |
+| 8 | Locally Optimistic | | https://locallyoptimistic.com/community/ |
+
+3. Number 7 is Tim's Last Call: Last Calls → Add New, with the episode, Tim Wilson
+   and host; publish it, then pick it as number 7's Last Call.
+
 ## Launch checklist
 
 In this order, right after an episode publishes (decisions README: after #313):
@@ -361,7 +387,8 @@ In this order, right after an episode publishes (decisions README: after #313):
 1. Final import (above) against production; the old-URL check passes, and
    `/search/?q=attribution` shows #28 first (see "Episode search, once").
    `/sitemap-episodes.xml` lists the episodes. The home page shows the current
-   sponsors with their logos (see "Sponsors, once").
+   sponsors with their logos (see "Sponsors, once"). Then fix #192 by hand (below);
+   another run of `transform.ts` would undo it.
 2. Attach analyticshour.io to `aph-site-production` as a custom domain,
    removing its WordPress A record as you do. Replace www's WordPress A record
    with a proxied record (AAAA `100::`) so the www Redirect Rule (setup step 7) answers it. The site is public from here, still with the test

@@ -72,7 +72,7 @@ Set `NODE_NO_WARNINGS=1` to hide Node's "SQLite is experimental" warning.
 
 Each episode is looked up by slug. If it's missing, the transform creates it. If it exists, the transform compares every field plus the SEO description, status, published date and scheduled time, and writes only the ones that differ. Stored values that the source no longer has are cleared. EmDash gives every text block, span and link a new random key on each WordPress import; the comparison leaves those out (`lib/pt-keys.ts`), so a fresh import rewrites only the episodes that really changed. An episode left alone keeps the keys it has.
 
-Links are matched by slug, `<episode slug>--link-<position>`. Each is compared on label, url, kind, position, its episode reference and its status, and written only if one differs. A link that points at an episode but matches none of its records (the source list got shorter, or an editor added one) is listed in the report and left in place, never deleted. One exception: a record made from an old sponsor link (below) is moved to the trash, if its label and url are still the imported ones.
+Links are matched by slug, `<episode slug>--link-<position>`. Each is compared on label, url, kind, position, its episode reference and its status, and written only if one differs. A link that points at an episode but matches none of its records (the source list got shorter, or an editor added one) is listed in the report and left in place, never deleted. One exception: a record made from an old sponsor link (below) is moved to the trash, if its label and url are still the imported ones. A link in the trash keeps its slug, so one that the import wants (again) is restored and brought in line, also if it was trashed by hand.
 
 Topics are compared with the episode's current terms and written only if they differ. The mapping wins: a topic added or removed in the admin is put back by a rerun, as with the other episode fields. A topic change doesn't touch the episode's fields or make a revision.
 
@@ -113,7 +113,7 @@ The site shows sponsors from the `sponsors` collection, so every run leaves thei
 - Paragraphs that start "This episode is (also) brought to you by" Prism from Ask-Y or Stape: 42, in #287 to #313. One over 300 characters stays, because something else is run into it. Any other paragraph with "brought to you by" stays and is listed in the report as an issue.
 - Links named just "ObservePoint" or "Conductrics" to their home page or the show's page there, in #171 to #201: 53. One that the Last Calls sheet puts in a Last Call stays. Links to their articles and tools stay.
 
-Recast's "Measurement Bite" paragraphs (#280 to #289) stay: they say what the segment covered. In #192 the links list is run into the show notes, so its two sponsor links are removed by hand.
+Recast's "Measurement Bite" paragraphs (#280 to #289) stay: they say what the segment covered. In #192 the intro, links heading and links list are one paragraph and it has no link records, so it is fixed by hand after the final import (`docs/production.md`, "#192").
 
 ## Last Calls
 
@@ -180,7 +180,7 @@ node import/sponsors.ts --url http://localhost:4321
 
 - Same `--url`, `EMDASH_TOKEN` and `EMDASH_HEADERS` rules as `pages.ts`. Run `schema/2026-12-16-create-sponsors.sh` and `transform.ts` first: a sponsor's dates are the publish dates its first and last episode have on that site. If one of those episodes is missing there, nothing is written.
 - A sponsor or link that already exists is left alone, in any status, including the trash, so edits made in the admin survive a rerun. Later changes to `sponsors.json` or to a link in the tracker don't reach an existing one either. A link made by hand counts as existing, whatever its slug.
-- Logos are the PNG files in `data/sponsor-logos/` that `sponsors.json` names (EmDash refuses SVG uploads). A sponsor with no logo gets the one named there, also on a rerun, and nothing else about it changes. One that has a logo keeps it.
+- Logos are the PNG files in `data/sponsor-logos/` that `sponsors.json` names (EmDash refuses SVG uploads). A sponsor with no logo gets the one named there, also on a rerun, and nothing else about it changes; so a logo taken away in the admin comes back. One that has a logo keeps it.
 - Two more exceptions. A draft that has this import's slug and was never published is taken for one that an interrupted run left half done, and is published. And a link in the trash is only recognised by its slug: one made by hand and then trashed is made again if the tracker has that episode.
 - A rerun adds links the tracker has gained, for episodes that exist by then.
 - The tracker is read by its `Episode #` and `Stape Link` columns. Rows without a link are passed over; a bad address or an episode listed twice stops the import before it writes anything.
