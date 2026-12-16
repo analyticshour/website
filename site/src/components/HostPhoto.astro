@@ -3,17 +3,21 @@
 // default: the host's name is always next to it.
 import { Image } from "emdash/ui";
 import type { HostData } from "../utils/hosts";
+import { imageSizes } from "../utils/images";
 
 interface Props {
 	photo: HostData["photo"];
 	alt?: string;
+	/** As in EpisodeImage. */
+	shown: number;
+	sizes: string;
 	eager?: boolean;
 }
-const { photo, alt = "", eager = false } = Astro.props;
+const { photo, shown, sizes, alt = "", eager = false } = Astro.props;
 ---
 
 <div class="host-photo">
-	{photo && (photo.id || photo.src) && <Image image={photo as never} alt={alt} loading={eager ? "eager" : "lazy"} />}
+	{photo && (photo.id || photo.src) && <Image image={photo as never} alt={alt} loading={eager ? "eager" : "lazy"} {...imageSizes(photo, shown, sizes)} />}
 </div>
 
 <style>

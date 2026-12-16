@@ -5,6 +5,7 @@ import { env } from "cloudflare:workers";
 import LinkMark from "../components/marks/Link.astro";
 import ProposeTopicForm from "../components/ProposeTopicForm.astro";
 import Base from "../layouts/Base.astro";
+import { snippet } from "../utils/episodes";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 import {
 	deliver,
@@ -88,11 +89,15 @@ if (showTopicForm && isPost) {
 }
 const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
 
+// Description: the SEO description if set, else how the page's text starts,
+// without headings and lists.
+const paragraphs = ((page.data.content ?? []) as any[]).filter((b) => b._type === "block" && (b.style ?? "normal") === "normal" && !b.listItem);
 const seo = getSeoMeta(page, {
 	siteTitle,
 	siteUrl: Astro.url.origin,
 	// With the trailing slash, as on WordPress.
 	path: `${Astro.url.pathname.replace(/\/$/, "")}/`,
+	defaultDescription: snippet(paragraphs) ?? undefined,
 });
 // External links open in a new tab, as on episode pages.
 const ptComponents = { mark: { link: LinkMark } };

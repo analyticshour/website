@@ -2,6 +2,7 @@
 // Sponsor logos, each in a box of the same size. The logo is scaled to fit, never
 // cropped or stretched; a sponsor without one shows its name in the same box.
 import { Image } from "emdash/ui";
+import { imageSizes } from "../utils/images";
 import { linkAttrs } from "../utils/links";
 import type { ShownSponsor } from "../utils/sponsors";
 
@@ -25,7 +26,7 @@ const boxes = sponsors.map((s) => ({ ...s, hasLogo: !!(s.logo && (s.logo.id || s
 				<li>
 					<Tag class:list={["box", hasLogo && darkBox && "dark"]} {...(url ? { href: url, ...attrs(url) } : {})}>
 						{/* No blurred placeholder: it would show through a transparent logo. */}
-						{hasLogo ? <Image image={logo as never} alt={name} placeholder={false} loading="lazy" /> : <span class="name">{name}</span>}
+						{hasLogo ? <Image image={logo as never} alt={name} placeholder={false} loading="lazy" {...imageSizes(logo, 248, "248px")} /> : <span class="name">{name}</span>}
 					</Tag>
 				</li>
 			);

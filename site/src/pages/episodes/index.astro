@@ -25,7 +25,7 @@ const older = nextCursor ? href(nextCursor, cursor ? [...trail, cursor] : trail)
 const newer = cursor ? href(trail.at(-1), trail.slice(0, -1)) : null;
 ---
 
-<Base title={page > 1 ? `All episodes (page ${page})` : "All episodes"} designed>
+<Base title={page > 1 ? `All episodes (page ${page})` : "All episodes"} description="Every episode of the Analytics Power Hour, newest first, with show notes and transcripts." designed>
 	<section class="band">
 		<div class="container band-inner">
 			<div class="eyebrow band-eyebrow">The archive{page > 1 && ` · page ${page}`}</div>

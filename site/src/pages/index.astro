@@ -84,7 +84,7 @@ if (Astro.cache?.enabled) Astro.cache.set({ tags: sponsorTags });
 						</div>
 					</div>
 					<div class="hero-image">
-						<EpisodeImage image={latest.featured_image} ratio="3/2" tone="panel" radius="lg" eager />
+						<EpisodeImage image={latest.featured_image} ratio="3/2" tone="panel" radius="lg" eager shown={840} sizes="(min-width: 1200px) 552px, (min-width: 936px) calc((100vw - 96px) / 2), calc(100vw - 48px)" />
 					</div>
 				</div>
 			</section>
@@ -135,7 +135,7 @@ if (Astro.cache?.enabled) Astro.cache.set({ tags: sponsorTags });
 					{hosts.map((h) => (
 						<li>
 							<a class="host" href="/hosts/">
-								<HostPhoto photo={h.photo} />
+								<HostPhoto photo={h.photo} shown={240} sizes="(max-width: 480px) 50vw, 180px" />
 								<div class="host-name">{h.name}</div>
 							</a>
 						</li>
