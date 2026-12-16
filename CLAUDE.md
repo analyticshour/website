@@ -15,6 +15,8 @@ Only code and schema changes get a PR of their own. Small docs fixes and one-lin
 7. Push and open a PR (never merge). The PR description says what changed, what to run in production, and the reviewer's remaining NOTE items.
 8. Write ONE final report, at most 15 lines: PR link, preview URLs to check, what the reviewer flagged and how each was resolved, anything marked HUMAN (each as a one-line question), and anything a human must do. Then stop.
 
+When a session finishes, switch the main checkout back to main.
+
 Stop early and report only if: a secret or credential is missing, a step needs money or an account change, a decision in docs/decisions/README.md would have to change, or the reviewer and you disagree after two rounds.
 
 Secrets: read from the macOS keychain (service names in docs/credentials.md) or Worker secrets; never print, log, commit or write them to files.

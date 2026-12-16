@@ -51,6 +51,21 @@ tokens don't have it:
 
 A new site gets the index from the setup wizard.
 
+## Keeping it on (Dec 16)
+
+The script in step 1 unticks Search on its first run, so production's search was off
+after the promote that ran it. Nothing may switch it off again:
+
+- `site/test/search-stays-on.test.ts`, run by every build, fails if a schema script or
+  an import changes an existing collection's features, makes a field not searchable or
+  touches the index. Such a change needs an admin straight after it.
+- `npm run deploy:production` checks search before the schema scripts, after each one
+  and after the deploy. If it worked and stops working, the promote stops.
+- `import/transform.ts` and `import/pages.ts` check it before and after a run, and exit
+  with an error if it stopped working.
+
+All three ask the site for `/search/?q=attribution` (`site/scripts/check-search.ts`).
+
 ## Notes
 
 - Synonyms (MMM, imposter/impostor, A/B test) are a list in `search.ts`.

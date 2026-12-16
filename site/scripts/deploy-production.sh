@@ -10,6 +10,9 @@
 #      D1 once it succeeds;
 #   3. builds with CLOUDFLARE_ENV=production and runs wrangler deploy (the
 #      "production" environment in wrangler.jsonc: Worker aph-site-production).
+# Episode search is checked before the scripts, after each one and after the
+# deploy (scripts/check-search.ts; docs/decisions/0003-site-search.md). If search
+# worked and a script turned it off, the run stops before deploying.
 # Content (episodes, page edits) is entered in the production admin and is
 # never deployed.
 #
@@ -103,6 +106,17 @@ CLOUDFLARE_API_TOKEN="$(security find-generic-password -s aph-cloudflare-product
 export CLOUDFLARE_API_TOKEN
 
 wr() { npx --no-install wrangler "$@"; }
+
+# Does /search/ work on the site? Sets SEARCH to works, off or unknown.
+SEARCH_HELP='Turn it on in the admin: Content Types > Episodes > under Features tick Search (if it is ticked: untick it, save, tick it again) > Save. Then /search/?q=attribution must show #28, "Attribution!", first.'
+check_search() {
+	local rc=0 headers=""
+	if [[ $ACCESS_EXPECTED -eq 1 ]]; then
+		headers="CF-Access-Client-Id: $(security find-generic-password -s aph-production-access-id -w 2>/dev/null)"$'\n'"CF-Access-Client-Secret: $(security find-generic-password -s aph-production-access-secret -w 2>/dev/null)"
+	fi
+	EMDASH_HEADERS="$headers" node --experimental-strip-types scripts/check-search.ts "$SITE_URL" || rc=$?
+	case $rc in 0) SEARCH=works ;; 1) SEARCH=off ;; *) SEARCH=unknown ;; esac
+}
 d1() { wr d1 execute "$DB" --remote --yes --json --command "$1"; }
 
 worker_exists() {
@@ -231,6 +245,14 @@ if [[ $DRY_RUN -eq 0 && $need_site -eq 1 ]]; then
 	fi
 fi
 
+SEARCH=unknown
+if [[ $MODE != first-deploy ]]; then
+	stage_start "episode search, before"
+	check_search
+	stage_end
+fi
+SEARCH_BEFORE=$SEARCH
+
 if [[ $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
 	for i in "${!pending[@]}"; do
 		name="${pending[$i]}"
@@ -245,6 +267,10 @@ if [[ $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
 		sha="$(shasum -a 256 "$SCHEMA_DIR/$name" | cut -d' ' -f1)"
 		d1 "INSERT INTO $LEDGER (script, sha256, applied_at, git_commit) VALUES ('$name', '$sha', '$(date -u +%Y-%m-%dT%H:%M:%SZ)', '$COMMIT')" >/dev/null
 		echo "recorded $name"
+		if [[ $SEARCH_BEFORE == works ]]; then
+			check_search
+			[[ $SEARCH == works ]] || die "episode search worked before $name and doesn't now. Stopped: nothing deployed, later scripts not run. $SEARCH_HELP Then run this again"
+		fi
 		stage_end
 	done
 fi
@@ -275,6 +301,16 @@ else
 	grep -q "Current Version ID" <<<"$deploy_out" || die "wrangler didn't report a new version: nothing was deployed"
 fi
 stage_end
+
+if [[ $DRY_RUN -eq 0 && $MODE != first-deploy ]]; then
+	stage_start "episode search, after"
+	check_search
+	if [[ $SEARCH != works ]]; then
+		[[ $SEARCH_BEFORE == works ]] && die "deployed, but episode search worked before and doesn't now. $SEARCH_HELP"
+		echo "NOTE: episode search doesn't work on $SITE_URL. $SEARCH_HELP"
+	fi
+	stage_end
+fi
 
 echo
 echo "done in ${SECONDS}s: $WORKER at commit $COMMIT$([[ $DRY_RUN -eq 1 ]] && echo ' (dry run: nothing changed)')"

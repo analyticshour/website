@@ -57,6 +57,7 @@ import { emptyStats, KINDS, type LinkRecord } from "./lib/links.ts";
 import { withoutKeys } from "./lib/pt-keys.ts";
 import { sponsorLink } from "./lib/sponsor-text.ts";
 import { TOPICS, unusedEpisodePaths } from "./lib/topics.ts";
+import { checkSearch, checkSearchStillWorks } from "../site/scripts/check-search.ts";
 import { linkKey, parseCsv, readReview, type LastCallRecord, type ReviewedLink } from "./lib/reviewed-links.ts";
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
@@ -303,6 +304,8 @@ let lastCallRelation = "";
 let lastCallEpisodeRelation = "";
 const termIds = new Map<string, string>();
 await preflight();
+// An import must never leave search off (docs/decisions/0003-site-search.md).
+const searchBefore = await checkSearch(url);
 
 // ---------------------------------------------------------------------------
 // Media: resolve each episode's images to staged files, upload what the
@@ -951,6 +954,7 @@ if (unusedPaths.length) console.log(`by_episode paths with no episode: ${unusedP
 for (const o of outcomes.filter((o) => o.changed)) console.log(`  ${o.action} ${o.slug}: ${o.changed!.join(", ")}`);
 console.log(`legacy_path: ${exactlyOne.length}/${pathEntries.length} held by exactly one episode, ${noEpisode.length} by none, ${several.length} by several, ${strayPaths.length} stray`);
 console.log(`report: ${reportPath} (${elapsed()})`);
+if (!args["dry-run"]) await checkSearchStillWorks(url, searchBefore);
 
 // ---------------------------------------------------------------------------
 // "Changes vs <older source>": both sources through the same mapping.
