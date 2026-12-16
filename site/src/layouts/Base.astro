@@ -6,6 +6,7 @@ import { createPublicPageContext } from "emdash/page";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import "../styles/global.css";
+import { shareImageUrl } from "../utils/images";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 
 interface Props {
@@ -37,9 +38,13 @@ const titleIncludesSiteName =
 const fullTitle = titleIncludesSiteName ? title : `${title} — ${siteTitle}`;
 const pageDescription = description ?? siteTagline;
 
-// The default is the one set in the admin (Settings > SEO), else the file here.
+// The default is the one set in the admin (Settings > SEO), else the file here. Not
+// left to EmDash, whose address for it is closed to crawlers (utils/images.ts).
+const siteDefault = settingsResult.data.seo?.defaultOgImage;
 const shareImage =
-	image ?? (settingsResult.data.seo?.defaultOgImage?.url ? null : new URL("/brand/share-default.png", Astro.url).href);
+	image ??
+	(siteDefault?.url ? await shareImageUrl({ ...siteDefault, src: siteDefault.url }, Astro.url.origin) : null) ??
+	new URL("/brand/share-default.png", Astro.url).href;
 
 const pageCtx = createPublicPageContext({
 	Astro,

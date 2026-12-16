@@ -18,7 +18,7 @@ const meta = [typeof ep.episode_number === "number" ? `#${ep.episode_number}` : 
 ---
 
 <a class="card" href={url ?? "#"}>
-	<EpisodeImage image={ep.featured_image} ratio="3/2" shown={628} sizes={SIZES} />
+	<EpisodeImage image={ep.featured_image} ratio="3/2" sizes={SIZES} />
 	{meta && <div class="card-meta">{meta}</div>}
 	<h3>{ep.title}</h3>
 </a>

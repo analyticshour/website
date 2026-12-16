@@ -4,20 +4,24 @@ import { getImage } from "astro:assets";
 
 type ImageValue = { id?: string; src?: string; width?: number; height?: number; meta?: Record<string, unknown> };
 
-const WIDTHS = [160, 240, 320, 480, 640, 800, 960, 1280, 1600, 1920];
+/**
+ * The files on offer. Cloudflare counts each image at each size once a month, 5,000
+ * of them free, so every place an image is shown shares this one short list.
+ */
+const WIDTHS = [160, 320, 480, 640, 960, 1280, 1600];
 
 /**
- * Attributes for EmDash's <Image>. `shown` is the widest the image gets on the
- * page, in CSS pixels; files go up to twice that (sharp screens), never past the
- * original. `sizes` is how wide it is at each screen width. Without these the
- * browser is offered 640px and up, and told the image fills the screen.
+ * Attributes for EmDash's <Image>. `sizes` is how wide the image is at each screen
+ * width; `max` is the largest file worth offering (twice the widest it is shown, for
+ * sharp screens). Never past the original. Without these the browser is offered 640px
+ * and up, and told the image fills the screen.
  */
-export function imageSizes(image: unknown, shown: number, sizes: string) {
+export function imageSizes(image: unknown, sizes: string, max = 1600) {
 	const { width, height } = (image ?? {}) as ImageValue;
 	if (!width || !height) return { sizes };
-	const max = Math.min(shown * 2, width);
-	const widths = [...WIDTHS.filter((w) => w < max), max];
-	return { width: max, height: Math.round((max * height) / width), widths, sizes };
+	const largest = Math.min(max, width);
+	const widths = [...WIDTHS.filter((w) => w < largest), largest];
+	return { width: largest, height: Math.round((largest * height) / width), widths, sizes };
 }
 
 /** Social sites show a link's picture at this shape. */
@@ -26,10 +30,11 @@ const SHARE = { width: 1200, height: 630 };
 /**
  * The address of an image cropped for sharing, or null when there is none. Goes
  * through the resizer: the originals run to several MB, and robots.txt keeps
- * crawlers out of /_emdash/, where they are.
+ * crawlers out of /_emdash/, where they are. An image on another site is used as it is.
  */
 export async function shareImageUrl(image: unknown, origin: string): Promise<string | null> {
 	const { src, width, height, meta } = (image ?? {}) as ImageValue;
+	if (src && URL.canParse(src) && new URL(src).origin !== origin) return /^https?:/.test(src) ? src : null;
 	const key = meta?.storageKey;
 	if (!width || !height || (!src && typeof key !== "string")) return null;
 	const file = src || `/_emdash/api/media/file/${encodeURIComponent(key as string)}`;

@@ -9,15 +9,14 @@ interface Props {
 	photo: HostData["photo"];
 	alt?: string;
 	/** As in EpisodeImage. */
-	shown: number;
 	sizes: string;
 	eager?: boolean;
 }
-const { photo, shown, sizes, alt = "", eager = false } = Astro.props;
+const { photo, sizes, alt = "", eager = false } = Astro.props;
 ---
 
 <div class="host-photo">
-	{photo && (photo.id || photo.src) && <Image image={photo as never} alt={alt} loading={eager ? "eager" : "lazy"} {...imageSizes(photo, shown, sizes)} />}
+	{photo && (photo.id || photo.src) && <Image image={photo as never} alt={alt} loading={eager ? "eager" : "lazy"} {...imageSizes(photo, sizes, 640)} />}
 </div>
 
 <style>
