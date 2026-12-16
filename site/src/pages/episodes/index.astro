@@ -133,6 +133,19 @@ const description = topic
 		color: var(--navy);
 		font-weight: 600;
 	}
+	/* On a phone: one row that scrolls sideways, so the episodes stay in view. */
+	@media (max-width: 640px) {
+		.topics {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			margin: 0 calc(-1 * var(--gutter));
+			padding: 4px var(--gutter);
+			scrollbar-width: none;
+		}
+		.topics a {
+			flex: none;
+		}
+	}
 	.list {
 		padding-top: 48px;
 		padding-bottom: 72px;
