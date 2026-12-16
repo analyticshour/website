@@ -9,10 +9,11 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "npm test && astro build",
     "preview": "astro preview",
-    "deploy": "astro build && wrangler deploy",
+    "deploy": "npm run build && wrangler deploy",
     "typecheck": "astro check",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
     "deploy:production": "bash scripts/deploy-production.sh"
   },
   "dependencies": {

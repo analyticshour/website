@@ -1,0 +1,49 @@
+---
+// The site's other pages (About, FAQ, …) that match a search.
+import SearchSnippet from "./SearchSnippet.astro";
+import type { PageHit } from "../utils/search";
+
+interface Props {
+	pages: PageHit[];
+}
+const { pages } = Astro.props;
+---
+
+<section aria-label="Pages on this site">
+	<div class="eyebrow">On this site</div>
+	<ul>
+		{
+			pages.map((p) => (
+				<li>
+					<a href={`/${p.slug}/`}>{p.title}</a>
+					{p.snippet.length > 0 && <SearchSnippet parts={p.snippet} />}
+				</li>
+			))
+		}
+	</ul>
+</section>
+
+<style>
+	section {
+		background: var(--aqua-panel);
+		border-radius: var(--radius-card);
+		padding: 24px;
+	}
+	.eyebrow {
+		color: var(--aqua-panel-text);
+	}
+	ul {
+		margin: 12px 0 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	a {
+		font-family: var(--heading);
+		font-weight: 600;
+		font-size: 19px;
+		text-underline-offset: 3px;
+	}
+</style>

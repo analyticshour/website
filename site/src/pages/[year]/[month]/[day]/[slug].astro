@@ -8,7 +8,6 @@ import AudioPlayer from "../../../../components/AudioPlayer.astro";
 import EpisodeLink from "../../../../components/EpisodeLink.astro";
 import EpisodeImage from "../../../../components/EpisodeImage.astro";
 import LinkMark from "../../../../components/marks/Link.astro";
-import SearchBox from "../../../../components/SearchBox.astro";
 import Base from "../../../../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../../../../utils/site-identity";
 import {
@@ -160,7 +159,6 @@ const ptComponents = { mark: { link: LinkMark } };
 		</div>
 
 		<aside class="side" aria-label="About this episode">
-			<SearchBox variant="side" />
 			<div class="card side-card">
 				<h2 class="side-title">Listen on</h2>
 				<ul class="listen">

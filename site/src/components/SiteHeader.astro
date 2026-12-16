@@ -1,6 +1,7 @@
 ---
-// Navy site header. At <=860px the nav collapses to a menu button that opens
-// a full-width panel over the page, under the header: nothing below moves.
+// Navy site header, with the site's one search box (/search/). At <=860px the
+// nav collapses to a menu button that opens a full-width panel over the page,
+// under the header: nothing below moves. The search box gets its own row there.
 const nav = [
 	{ label: "Episodes", href: "/episodes/" },
 	{ label: "Hosts", href: "/hosts/" },
@@ -9,6 +10,8 @@ const nav = [
 ];
 const subscribe = { label: "Subscribe", href: "/subscribe/" };
 const current = Astro.url.pathname;
+// On the results page the box keeps what was searched for.
+const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get("q") ?? "") : "";
 ---
 
 <header class="site-header">
@@ -16,12 +19,6 @@ const current = Astro.url.pathname;
 		<a href="/" class="logo">
 			<img src="/brand/aph-logo-reverse.svg" alt="Analytics Power Hour" width="115" height="44" />
 		</a>
-		<nav class="links" aria-label="Main">
-			{nav.map((item) => (
-				<a href={item.href} aria-current={item.href === current ? "page" : undefined}>{item.label}</a>
-			))}
-			<a href={subscribe.href} class="pill">{subscribe.label}</a>
-		</nav>
 		<button type="button" class="menu-button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu">
 			<svg class="icon-open" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
 				<path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
@@ -30,6 +27,22 @@ const current = Astro.url.pathname;
 				<path d="M5 5l12 12M17 5L5 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
 			</svg>
 		</button>
+		<form class="search" role="search" action="/search/">
+			<label for="site-search" class="visually-hidden">Search episodes, guests and transcripts</label>
+			<input id="site-search" name="q" type="search" value={q} placeholder="Search episodes" maxlength="200" required />
+			<button type="submit" aria-label="Search">
+				<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+					<circle cx="7.5" cy="7.5" r="5" fill="none" stroke="currentColor" stroke-width="2" />
+					<path d="M11.5 11.5L16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+				</svg>
+			</button>
+		</form>
+		<nav class="links" aria-label="Main">
+			{nav.map((item) => (
+				<a href={item.href} aria-current={item.href === current ? "page" : undefined}>{item.label}</a>
+			))}
+			<a href={subscribe.href} class="pill">{subscribe.label}</a>
+		</nav>
 	</div>
 	<nav id="mobile-menu" class="mobile" aria-label="Main" hidden>
 		<div class="container mobile-inner">
@@ -125,6 +138,47 @@ const current = Astro.url.pathname;
 		color: var(--navy);
 		background: #5ff7e8;
 	}
+	.search {
+		position: relative;
+		flex: 0 1 240px;
+		min-width: 150px;
+	}
+	.links {
+		margin-left: auto;
+	}
+	.search input {
+		width: 100%;
+		height: 44px;
+		border: 1px solid var(--navy-line);
+		border-radius: var(--radius-pill);
+		padding: 0 46px 0 18px;
+		font: 16px var(--body);
+		color: #fff;
+		background: var(--navy-panel);
+		appearance: none;
+	}
+	.search input::placeholder {
+		color: var(--on-navy-muted);
+		opacity: 1;
+	}
+	.search input::-webkit-search-cancel-button {
+		display: none;
+	}
+	.search button {
+		position: absolute;
+		right: 0;
+		top: 0;
+		width: 44px;
+		height: 44px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: none;
+		color: var(--aqua);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		cursor: pointer;
+	}
 	.menu-button {
 		display: none;
 		width: 44px;
@@ -176,9 +230,20 @@ const current = Astro.url.pathname;
 		align-self: flex-start;
 		padding: 12px 22px;
 	}
+	@media (max-width: 1000px) {
+		.links {
+			gap: 20px;
+		}
+	}
 	@media (max-width: 860px) {
+		.bar {
+			flex-wrap: wrap;
+		}
 		.links {
 			display: none;
+		}
+		.search {
+			flex: 1 0 100%;
 		}
 		.menu-button {
 			display: flex;
