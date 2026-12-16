@@ -416,10 +416,10 @@ In this order, right after an episode publishes (decisions README: after #313):
    `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
    `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
    https://analyticshour.io and `ACCESS_EXPECTED=0`.
-5. The real Turnstile secret, then the promote straight after (the test site
-   key and the real secret don't work together in between):
-   `v="$(security find-generic-password -s aph-production-turnstile-secret -w)" && [ -n "$v" ] && printf '%s' "$v" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production; unset v`,
-   then `npm run deploy:production`.
+5. `npm run deploy:production`, then the real Turnstile secret straight after:
+   `v="$(security find-generic-password -s aph-production-turnstile-secret -w)" && [ -n "$v" ] && printf '%s' "$v" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production; unset v`.
+   In between, the form asks visitors to try again in a few minutes: it refuses
+   the test secret once submissions are real.
 6. Remove the Cloudflare Access application for the workers.dev address (the
    deploy turned that address off).
 7. Check again that Tim can sign in on analyticshour.io, and that
@@ -427,7 +427,8 @@ In this order, right after an episode publishes (decisions README: after #313):
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
    start with https://analyticshour.io.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
-   contact@. If the form refuses it, the Worker's logs (`[topic-form]`) say why: the
+   contact@. Run `npx wrangler tail --env production` (from `site/`) in another
+   terminal first: if the form refuses it, a `[topic-form]` line says why. The
    Turnstile check accepts only tokens from `TURNSTILE_HOSTNAME` (wrangler.jsonc).
 9. Invite Michael in the admin on analyticshour.io and DM him the link (no
    email provider: the admin shows it). The link expires after 7 days.
