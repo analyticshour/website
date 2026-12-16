@@ -1,6 +1,8 @@
 ---
-// Navy site footer. Listen links go to "#" until they're wired up.
-const listen = ["Apple Podcasts", "Spotify", "YouTube", "RSS feed"];
+// Navy site footer.
+import { linkAttrs } from "../utils/links";
+import { LISTEN_LINKS } from "../utils/listen-links";
+
 const show = [
 	{ label: "Episodes", href: "/episodes/" },
 	{ label: "Propose a topic", href: "/propose-a-topic/" },
@@ -21,7 +23,7 @@ const show = [
 		<nav class="cols" aria-label="Footer">
 			<div class="col">
 				<h2>Listen</h2>
-				{listen.map((label) => <a href="#">{label}</a>)}
+				{LISTEN_LINKS.map(({ label, href }) => <a href={href} {...linkAttrs(href, Astro.url)}>{label}</a>)}
 			</div>
 			<div class="col">
 				<h2>Show</h2>
