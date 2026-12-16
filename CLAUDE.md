@@ -1,5 +1,7 @@
 ## How we work (added Dec 14)
 
+At the start of every session (not subagents such as the reviewer), check for worktrees and local branches whose PRs have merged or closed, and delete them. This is the one exception to "never touch other worktrees". First check that the branch tip is the PR's head commit on GitHub (PRs are squash-merged, so the commits themselves aren't on main), that the worktree has no uncommitted or ignored files worth keeping (look in `import/.work`), and that no running session is using it. If a check fails or you can't tell, leave it, list it in the final report and ask.
+
 Every task follows this loop. The human sees only the final report.
 
 1. Read the task, docs/decisions/README.md and the files involved. If the task conflicts with a decision, stop and report instead of guessing.
@@ -10,7 +12,6 @@ Every task follows this loop. The human sees only the final report.
 6. Staging writes, if the task needs them: restore point first, then run, then rerun to confirm nothing changes.
 7. Push and open a PR (never merge). The PR description says what changed, what to run in production, and the reviewer's remaining NOTE items.
 8. Write ONE final report, at most 15 lines: PR link, preview URLs to check, what the reviewer flagged and how each was resolved, anything marked HUMAN (each as a one-line question), and anything a human must do. Then stop.
-9. After a PR merges, the session that made it deletes its worktree and local branch.
 
 Stop early and report only if: a secret or credential is missing, a step needs money or an account change, a decision in docs/decisions/README.md would have to change, or the reviewer and you disagree after two rounds.
 
