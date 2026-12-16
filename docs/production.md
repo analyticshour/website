@@ -425,12 +425,13 @@ In this order, right after an episode publishes (decisions README: after #313):
 7. Check again that Tim can sign in on analyticshour.io, and that
    https://www.analyticshour.io/about/?x=1 redirects (301) to
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
-   start with https://analyticshour.io. A link to an episode and one to the home
-   page show a picture in a share checker (LinkedIn Post Inspector).
+   start with https://analyticshour.io.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@.
 9. Invite Michael in the admin on analyticshour.io and DM him the link (no
    email provider: the admin shows it). The link expires after 7 days.
+10. Put a link to an episode and one to the home page in a share checker (LinkedIn
+    Post Inspector): each shows a picture.
 
 
 ### Michael's sign-in (decided Dec 14)
