@@ -1,9 +1,9 @@
 [
 	{ "slug": "observepoint", "name": "ObservePoint", "logo": null, "default_url": "https://www.observepoint.com/", "first_episode": 171, "last_episode": 196, "placement": "mid-roll", "format": "host-read", "segment_name": null },
-	{ "slug": "conductrics", "name": "Conductrics", "logo": null, "default_url": "https://conductrics.com/", "first_episode": 171, "last_episode": 201, "placement": "mid-roll", "format": "segment sponsorship", "segment_name": "Conductrics Quiz" },
-	{ "slug": "piwik-pro", "name": "Piwik PRO", "logo": null, "default_url": "https://piwik.pro/", "first_episode": 222, "last_episode": 261, "placement": "mid-roll", "format": "host-read", "segment_name": null },
-	{ "slug": "fivetran", "name": "Fivetran", "logo": null, "default_url": "https://www.fivetran.com/", "first_episode": 268, "last_episode": 281, "placement": "mid-roll", "format": "host-read", "segment_name": null },
-	{ "slug": "recast", "name": "Recast", "logo": null, "default_url": "https://getrecast.com/", "first_episode": 280, "last_episode": 289, "placement": "mid-roll", "format": "segment sponsorship", "segment_name": "Measurement Bite" },
-	{ "slug": "ask-y", "name": "Ask-Y", "logo": null, "default_url": "https://ask-y.ai/?utm_source=analytics_power_hour&utm_medium=podcast&utm_campaign=aph_sponsorship", "first_episode": 287, "last_episode": null, "placement": "mid-roll", "format": "host-read", "segment_name": null },
-	{ "slug": "stape", "name": "Stape", "logo": null, "default_url": "https://lnk.stape.io/AnalyticsPowerHour", "first_episode": 299, "last_episode": null, "placement": "mid-roll", "format": "host-read", "segment_name": null }
+	{ "slug": "conductrics", "name": "Conductrics", "logo": "conductrics.png", "default_url": "https://conductrics.com/", "first_episode": 171, "last_episode": 201, "placement": "mid-roll", "format": "segment sponsorship", "segment_name": "Conductrics Quiz" },
+	{ "slug": "piwik-pro", "name": "Piwik PRO", "logo": "piwik-pro.png", "default_url": "https://piwik.pro/", "first_episode": 222, "last_episode": 261, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "fivetran", "name": "Fivetran", "logo": "fivetran.png", "default_url": "https://www.fivetran.com/", "first_episode": 268, "last_episode": 281, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "recast", "name": "Recast", "logo": "recast.png", "default_url": "https://getrecast.com/", "first_episode": 280, "last_episode": 289, "placement": "mid-roll", "format": "segment sponsorship", "segment_name": "Measurement Bite" },
+	{ "slug": "ask-y", "name": "Ask-Y", "logo": "ask-y.png", "default_url": "https://ask-y.ai/?utm_source=analytics_power_hour&utm_medium=podcast&utm_campaign=aph_sponsorship", "first_episode": 287, "last_episode": null, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "stape", "name": "Stape", "logo": "stape.png", "default_url": "https://lnk.stape.io/AnalyticsPowerHour", "first_episode": 299, "last_episode": null, "placement": "mid-roll", "format": "host-read", "segment_name": null }
 ]

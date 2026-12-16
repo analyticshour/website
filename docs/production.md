@@ -388,9 +388,6 @@ paragraph, so the import can't separate them. In the admin:
 | 7 | Tim Wilson | host | 0:58:18 |
 | 8 | Michael Helbling | host | 1:00:00 |
 
-Number 5 is a guess: the Sheet only says "a blog post by Claire Carroll", and it
-is the one post of hers in the list.
-
 ## Launch checklist
 
 In this order, right after an episode publishes (decisions README: after #313):
