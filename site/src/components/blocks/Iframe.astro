@@ -1,0 +1,11 @@
+---
+// Portable Text iframe: EmDash's own, with YouTube players from youtube-nocookie.com.
+import { emdashComponents } from "emdash/ui";
+import { youtubePlayer } from "../../utils/youtube";
+
+const { node, ...rest } = Astro.props as { node: { src?: unknown } };
+const Default = emdashComponents.type.iframe as any;
+const player = youtubePlayer(node?.src);
+---
+
+<Default {...rest} node={player ? { ...node, src: player } : node} />

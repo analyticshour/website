@@ -105,6 +105,12 @@ for the database. The restore doesn't remove files added to R2 since.
    `concat("https://analyticshour.io", http.request.uri.path)`, status 301,
    preserve query string. It does nothing while www is DNS only, so it can be
    made now; launch step 7 checks it.
+8. Cloudflare Web Analytics, for page views: no cookies, so no consent banner (#23).
+   Dashboard → Web Analytics → Add a site → analyticshour.io → Done. Then, under
+   Manage site, choose "Enable with JS Snippet installation": the site puts the
+   script in its pages itself, and the automatic one would count every visit
+   twice. The token in the snippet shown there (public) goes in the launch PR.
+   The day after launch, check that visits show up.
 
 ## The import (rehearsal and cutover)
 
@@ -412,7 +418,8 @@ In this order, right after an episode publishes (decisions README: after #313):
    - Signed in at the workers.dev address, use "Continue on analyticshour.io"
      to add a passkey there (a passkey only works on the host it was made on),
      then sign in on analyticshour.io to confirm. Admins use analyticshour.io, not www.
-4. Merge the launch PR: `FORM_WEBHOOK_TEST` "false" and the real
+4. Merge the launch PR: `WEB_ANALYTICS_TOKEN` (setup step 8),
+   `FORM_WEBHOOK_TEST` "false" and the real
    `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
    `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
    https://analyticshour.io and `ACCESS_EXPECTED=0`.

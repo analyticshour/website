@@ -3,6 +3,7 @@ import { Font } from "astro:assets";
 import { getSiteSettingsWithCacheHint } from "emdash";
 import { EmDashHead, EmDashBodyStart, EmDashBodyEnd } from "emdash/ui";
 import { createPublicPageContext } from "emdash/page";
+import WebAnalytics from "../components/WebAnalytics.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import "../styles/global.css";
@@ -72,5 +73,6 @@ const pageCtx = createPublicPageContext({
 		<SiteFooter />
 
 		<EmDashBodyEnd page={pageCtx} />
+		<WebAnalytics />
 	</body>
 </html>
