@@ -10,6 +10,7 @@ Every task follows this loop. The human sees only the final report.
 6. Staging writes, if the task needs them: restore point first, then run, then rerun to confirm nothing changes.
 7. Push and open a PR (never merge). The PR description says what changed, what to run in production, and the reviewer's remaining NOTE items.
 8. Write ONE final report, at most 15 lines: PR link, preview URLs to check, what the reviewer flagged and how each was resolved, anything marked HUMAN (each as a one-line question), and anything a human must do. Then stop.
+9. After a PR merges, the session that made it deletes its worktree and local branch.
 
 Stop early and report only if: a secret or credential is missing, a step needs money or an account change, a decision in docs/decisions/README.md would have to change, or the reviewer and you disagree after two rounds.
 
