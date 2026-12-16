@@ -108,10 +108,9 @@ for the database. The restore doesn't remove files added to R2 since.
    preserve query string. It does nothing while www is DNS only, so it can be
    made now; launch step 7 checks it.
 8. Cloudflare Web Analytics, for page views: no cookies, so no consent banner (#23).
-   Dashboard → Web Analytics → Add a site → analyticshour.io → Done. Then, under
-   Manage site, choose "Enable with JS Snippet installation": the site puts the
-   script in its pages itself, and the automatic one would count every visit
-   twice. The token in the snippet shown there (public) goes in the launch PR.
+   Done: its automatic setup is on for analyticshour.io, so Cloudflare adds the
+   script to the pages. Don't set `WEB_ANALYTICS_TOKEN` as well: every visit would
+   count twice.
 
 ## The import (rehearsal and cutover)
 
@@ -423,8 +422,7 @@ In this order, right after an episode publishes (decisions README: after #313):
    - Signed in at the workers.dev address, use "Continue on analyticshour.io"
      to add a passkey there (a passkey only works on the host it was made on),
      then sign in on analyticshour.io to confirm. Admins use analyticshour.io, not www.
-4. Merge the launch PR: `WEB_ANALYTICS_TOKEN` (setup step 8),
-   `FORM_WEBHOOK_TEST` "false" and the real
+4. Merge the launch PR: `FORM_WEBHOOK_TEST` "false" and the real
    `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
    `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
    https://analyticshour.io and `ACCESS_EXPECTED=0`.
@@ -436,15 +434,12 @@ In this order, right after an episode publishes (decisions README: after #313):
    the test secret once submissions are real.
 6. Remove the Cloudflare Access application for the workers.dev address (the
    deploy turned that address off).
-7. The source of https://analyticshour.io/ has `static.cloudflareinsights.com/beacon.min.js`
-   exactly once (none: the token is missing; twice: setup step 8). The day after,
-   visits show up under Web Analytics.
-   Check again that Tim can sign in on analyticshour.io, and that
+7. Check again that Tim can sign in on analyticshour.io, and that
    https://www.analyticshour.io/about/?x=1 redirects (301) to
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
    start with https://analyticshour.io. Old addresses redirect (301):
    `/feed/podcast/` to Libsyn, `/themes/` to `/episodes/`, `/guests/jd-long/` to a
-   search for JD Long.
+   search for JD Long, `/tag/ai/` to the AI episodes.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@. Run `npx wrangler tail --env production` (from `site/`) in another
    terminal first: if the form refuses it, a `[topic-form]` line says why (no
@@ -454,6 +449,10 @@ In this order, right after an episode publishes (decisions README: after #313):
    email provider: the admin shows it). The link expires after 7 days.
 10. Put a link to an episode and one to the home page in a share checker (LinkedIn
     Post Inspector): each shows a picture.
+11. The day after launch, check that Web Analytics shows visits. If it shows none,
+    switch to the site's own script: in the dashboard, Web Analytics → Manage site →
+    "Enable with JS Snippet installation", and the token from the snippet shown
+    there as `WEB_ANALYTICS_TOKEN` in `env.production.vars` (a PR, then the promote).
 
 
 ### Michael's sign-in (decided Dec 14)

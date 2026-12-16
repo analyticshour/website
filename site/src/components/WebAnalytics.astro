@@ -1,7 +1,8 @@
 ---
 // Cloudflare Web Analytics (#23): counts page views without cookies, so there is no
-// consent banner. Only where WEB_ANALYTICS_TOKEN is set: production, from the launch
-// PR on. The token is public (it is in every page). See docs/production.md.
+// consent banner. A fallback, off: Cloudflare adds the script to analyticshour.io by
+// itself, and setting WEB_ANALYTICS_TOKEN as well counts every visit twice. The token
+// is public (it would be in every page). See docs/production.md.
 import { env } from "cloudflare:workers";
 
 const token = (env as unknown as { WEB_ANALYTICS_TOKEN?: string }).WEB_ANALYTICS_TOKEN;

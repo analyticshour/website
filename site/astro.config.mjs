@@ -14,11 +14,17 @@ const PODCAST_FEED = "https://analyticshour.libsyn.com/rss";
 export default defineConfig({
 	output: "server",
 	// Old WordPress pages and posts that moved or were dropped. Pages that keep their URL
-	// need nothing here; the old guest pages are in src/pages/guests/.
+	// need nothing here; whole groups of old addresses have routes in src/pages/ (guests/,
+	// tag/, [year]/…/[...rest].ts, and those using utils/to-episodes.ts). No wildcards
+	// here: the Cloudflare adapter makes them redirect to themselves.
 	redirects: {
 		"/welcome": { status: 301, destination: "/about/" },
 		"/all-podcast-episodes": { status: 301, destination: "/episodes/" },
 		"/themes": { status: 301, destination: "/episodes/" },
+		"/homepage": { status: 301, destination: "/" },
+		"/survey/aph-listener-survey-google-forms": { status: 301, destination: "/episodes/" },
+		// The survey dataset's own page.
+		"/survey/analytics-power-hour-2024-listener-survey-data-anonymized": { status: 301, destination: "/survey/" },
 		"/feed/podcast": { status: 301, destination: PODCAST_FEED },
 		"/sample-size-calculator-shiny-test": { status: 301, destination: "/" },
 		"/digital-analytics-power-hour-x-superweek-livestream": { status: 301, destination: "/" },
@@ -28,6 +34,10 @@ export default defineConfig({
 			destination: "/survey/listener-survey-2024-data.xlsx",
 		},
 		"/2018/07/11/video-bonus-conversion-rates-meet-distributions-with-tim-wilson": { status: 301, destination: YOUTUBE_URL },
+		"/2018/07/11/video-bonus-conversion-rates-meet-distributions-with-tim-wilson/conversionratedistribution": {
+			status: 301,
+			destination: "/episodes/",
+		},
 	},
 	adapter: cloudflare(),
 	image: {
