@@ -203,6 +203,7 @@ caffeinate -i node import/transform.ts --url $PROD --last-calls $CSV --report "$
 node import/pages.ts --url $PROD --report "$OUT/pages.md"
 node import/hosts.ts --url $PROD
 node import/sponsors.ts --url $PROD
+node import/old-uploads.ts --url $PROD
 (cd site && node scripts/check-episode-routes.mjs --url $PROD)
 unset EMDASH_TOKEN EMDASH_HEADERS
 ```
@@ -210,6 +211,11 @@ unset EMDASH_TOKEN EMDASH_HEADERS
 `sponsors.ts` also reads `../design-handoff/stape-tracker.csv` (Stape's tracker,
 exported as CSV). It only adds what is missing, so sponsors corrected in the
 admin stay corrected; a logo taken away there comes back. It doesn't need a cutover: see "Sponsors, once".
+
+`old-uploads.ts` lists the files uploaded to WordPress since the last run, so their
+old addresses redirect too. It changes `site/src/data/old-uploads.json`; for files new
+in that list, the check after it answers 404 until the change is live. Put the change in
+the launch PR (launch step 4), and run the check again after its promote.
 
 **7. Clean up**, once the launch is settled and the reports in `$OUT` are
 committed: `git worktree remove --force ../website-wp-import`, and delete
@@ -439,7 +445,8 @@ In this order, right after an episode publishes (decisions README: after #313):
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
    start with https://analyticshour.io. Old addresses redirect (301):
    `/feed/podcast/` to Libsyn, `/themes/` to `/episodes/`, `/guests/jd-long/` to a
-   search for JD Long, `/tag/ai/` to the AI episodes.
+   search for JD Long, `/tag/ai/` to the AI episodes,
+   and `/feed/` to Libsyn.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@. Run `npx wrangler tail --env production` (from `site/`) in another
    terminal first: if the form refuses it, a `[topic-form]` line says why (no

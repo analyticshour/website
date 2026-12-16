@@ -1,11 +1,12 @@
 ---
 // Navy site footer.
-import { linkAttrs } from "../utils/links";
+import { linkAttrs, STICKER_FORM } from "../utils/links";
 import { LISTEN_LINKS } from "../utils/listen-links";
 
 const show = [
 	{ label: "Episodes", href: "/episodes/" },
 	{ label: "Propose a topic", href: "/propose-a-topic/" },
+	{ label: "Request a sticker", href: STICKER_FORM },
 	{ label: "About", href: "/about/" },
 	{ label: "Privacy policy", href: "/privacy-policy/" },
 ];
@@ -27,7 +28,7 @@ const show = [
 			</div>
 			<div class="col">
 				<h2>Show</h2>
-				{show.map((item) => <a href={item.href}>{item.label}</a>)}
+				{show.map((item) => <a href={item.href} {...linkAttrs(item.href, Astro.url)}>{item.label}</a>)}
 			</div>
 		</nav>
 	</div>

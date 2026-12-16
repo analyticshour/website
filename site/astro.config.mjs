@@ -25,6 +25,7 @@ export default defineConfig({
 		"/survey/aph-listener-survey-google-forms": { status: 301, destination: "/episodes/" },
 		// The survey dataset's own page.
 		"/survey/analytics-power-hour-2024-listener-survey-data-anonymized": { status: 301, destination: "/survey/" },
+		"/feed": { status: 301, destination: PODCAST_FEED },
 		"/feed/podcast": { status: 301, destination: PODCAST_FEED },
 		"/sample-size-calculator-shiny-test": { status: 301, destination: "/" },
 		"/digital-analytics-power-hour-x-superweek-livestream": { status: 301, destination: "/" },

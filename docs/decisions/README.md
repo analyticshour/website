@@ -13,7 +13,7 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 - Until cutover, production's workers.dev address is behind Cloudflare Access (no noindex tag anywhere) and FORM_WEBHOOK_TEST stays "true"; the launch checklist is in docs/production.md. Daily EmDash backups on, cron on, as on staging.
 
 ## Episodes and URLs
-- Episodes are their own collection. URLs stay /YYYY/MM/DD/slug/; old episodes route from legacy_path; every old URL must keep working. Old WordPress image pages redirect (301) to their episode, or to /episodes/ if they have none (Dec 16).
+- Episodes are their own collection. URLs stay /YYYY/MM/DD/slug/; old episodes route from legacy_path; every old URL must keep working. Old WordPress image pages redirect (301) to their episode, or to /episodes/ if they have none; /feed/ to Libsyn; author pages to /hosts/; date archives to /episodes/; uploaded files to the same file in the media library. Uploaded files that weren't imported may be 404s (Dec 16).
 - Titles are stored without "#NNN:"; the design adds it from episode_number. SEO descriptions over 200 characters are left empty.
 - An episode is public when it is published and its publish date has passed: one rule for the home page, /episodes/, episode pages, search and the sitemap (Dec 16, docs/decisions/0004-public-yet.md).
 - Episodes publish at 1:05 AM Eastern; imported episodes get 1:05 AM Eastern on their original date.

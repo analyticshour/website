@@ -1,12 +1,12 @@
 ---
-// All episodes, newest first, 24 to a page. Pages follow EmDash's cursor:
+// All episodes, newest first, 24 to a page, in the style of the search results (#92). Pages follow EmDash's cursor:
 // ?cursor=… for older pages; "Newer" goes back through the cursors seen so
 // far (?prev=…), and "Newest" to the first page. ?topic=<slug> keeps to one
 // topic (#8); episode pages link to it.
 import { getTaxonomyTermsWithCacheHint } from "emdash";
-import EpisodeCard from "../../components/EpisodeCard.astro";
+import EpisodeResult from "../../components/EpisodeResult.astro";
 import Base from "../../layouts/Base.astro";
-import { publicEpisodes, type EpisodeData } from "../../utils/episodes";
+import { episodeTitle, episodeUrl, formatEpisodeDate, publicEpisodes, showNotesSnippet, type EpisodeData } from "../../utils/episodes";
 
 const PER_PAGE = 24;
 const cursor = Astro.url.searchParams.get("cursor") || undefined;
@@ -66,13 +66,16 @@ const description = topic
 			episodes.length === 0 ? (
 				<p>No episodes yet.</p>
 			) : (
-				<ul class="cards">
-					{episodes.map((ep) => (
-						<li>
-							<EpisodeCard ep={ep} />
-						</li>
-					))}
-				</ul>
+				<ol class="episodes">
+					{episodes.map((ep, i) => {
+						const description = showNotesSnippet(ep, 200);
+						return (
+							<EpisodeResult title={episodeTitle(ep)} url={episodeUrl(ep) ?? "#"} date={formatEpisodeDate(ep.publishedAt)} image={ep.featured_image ?? null} eager={i < 4}>
+								{description && <p class="description">{description}</p>}
+							</EpisodeResult>
+						);
+					})}
+				</ol>
 			)
 		}
 
@@ -150,16 +153,26 @@ const description = topic
 		}
 	}
 	.list {
-		padding-top: 48px;
+		padding-top: 40px;
 		padding-bottom: 72px;
 	}
-	.cards {
+	.episodes {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
-		gap: 28px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.description {
+		margin: 0;
+		font-size: 16px;
+		line-height: 1.5;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
 	}
 	.pager {
 		display: flex;

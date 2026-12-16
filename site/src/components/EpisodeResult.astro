@@ -1,0 +1,82 @@
+---
+// One episode in a list: date, "#N: title" and what the list says about it (the slot).
+// Used by the search results and, with the episode's image as a small icon, by
+// /episodes/.
+import EpisodeImage from "./EpisodeImage.astro";
+import type { EpisodeData } from "../utils/episodes";
+
+interface Props {
+	title: string;
+	url: string;
+	date: string | null;
+	/** The episode's image; null for an episode without one. Left out: no icon. */
+	image?: EpisodeData["featured_image"] | null;
+	/** Near the top of the page: load the icon right away. */
+	eager?: boolean;
+}
+const { title, url, date, image, eager } = Astro.props;
+---
+
+<li class:list={["card", { "has-icon": image !== undefined }]}>
+	{image !== undefined && <div class="icon"><EpisodeImage image={image ?? undefined} ratio="1/1" sizes="(min-width: 641px) 104px, 64px" eager={eager} /></div>}
+	<div class="text">
+		{date && <div class="meta">{date}</div>}
+		<h2>
+			<a href={url}>{title}</a>
+		</h2>
+		<slot />
+	</div>
+</li>
+
+<style>
+	.card {
+		background: var(--card);
+		border-radius: var(--radius-card);
+		padding: 24px;
+		overflow-wrap: anywhere;
+	}
+	.text {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.has-icon {
+		display: grid;
+		grid-template-columns: 104px minmax(0, 1fr);
+		gap: 20px;
+		align-items: start;
+		padding: 18px 20px;
+	}
+	.has-icon .text {
+		gap: 6px;
+	}
+	.meta {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	h2 {
+		margin: 0;
+		font-size: 22px;
+		line-height: 1.25;
+	}
+	h2 a {
+		text-decoration: none;
+	}
+	h2 a:hover {
+		color: var(--text);
+		text-decoration: underline;
+		text-decoration-color: var(--aqua);
+		text-decoration-thickness: 3px;
+	}
+	@media (max-width: 640px) {
+		.has-icon {
+			grid-template-columns: 64px minmax(0, 1fr);
+			gap: 14px;
+			padding: 16px;
+		}
+		.has-icon h2 {
+			font-size: 19px;
+		}
+	}
+</style>
