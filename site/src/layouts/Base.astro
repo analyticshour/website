@@ -6,12 +6,14 @@ import { createPublicPageContext } from "emdash/page";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import "../styles/global.css";
+import { shareImageUrl } from "../utils/images";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 
 interface Props {
 	title: string;
 	pageTitle?: string | null;
 	description?: string | null;
+	/** Shown when the page is shared (full address). Without one: the site's default. */
 	image?: string | null;
 	canonical?: string | null;
 	/** Pass content reference for plugin page contributions on content pages */
@@ -36,6 +38,14 @@ const titleIncludesSiteName =
 const fullTitle = titleIncludesSiteName ? title : `${title} — ${siteTitle}`;
 const pageDescription = description ?? siteTagline;
 
+// The default is the one set in the admin (Settings > SEO), else the file here. Not
+// left to EmDash, whose address for it is closed to crawlers (utils/images.ts).
+const siteDefault = settingsResult.data.seo?.defaultOgImage;
+const shareImage =
+	image ??
+	(siteDefault?.url ? await shareImageUrl({ ...siteDefault, src: siteDefault.url }, Astro.url.origin) : null) ??
+	new URL("/brand/share-default.png", Astro.url).href;
+
 const pageCtx = createPublicPageContext({
 	Astro,
 	kind: content ? "content" : "custom",
@@ -44,7 +54,7 @@ const pageCtx = createPublicPageContext({
 	pageTitle: pageTitle ?? title,
 	description: pageDescription,
 	canonical,
-	image,
+	image: shareImage,
 	content,
 	siteName: siteTitle,
 });
@@ -58,6 +68,18 @@ const pageCtx = createPublicPageContext({
 		<title>{fullTitle}</title>
 		<Font cssVariable="--font-heading" preload={[{ weight: "700" }]} />
 		<Font cssVariable="--font-body" preload={[{ weight: "400", style: "normal" }]} />
+		{/* A favicon set in the admin replaces these two; EmDashHead writes its tag. */}
+		{
+			!settingsResult.data.favicon?.url && (
+				<>
+					<link rel="icon" href="/favicon.ico" sizes="32x32" />
+					<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+				</>
+			)
+		}
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<link rel="manifest" href="/site.webmanifest" />
+		<meta name="theme-color" content="#1a1040" />
 		<EmDashHead page={pageCtx} />
 	</head>
 	<body>

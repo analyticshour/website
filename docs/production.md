@@ -436,6 +436,8 @@ In this order, right after an episode publishes (decisions README: after #313):
    contact@.
 9. Invite Michael in the admin on analyticshour.io and DM him the link (no
    email provider: the admin shows it). The link expires after 7 days.
+10. Put a link to an episode and one to the home page in a share checker (LinkedIn
+    Post Inspector): each shows a picture.
 
 
 ### Michael's sign-in (decided Dec 14)

@@ -3,10 +3,13 @@
 // tile when the episode has none. No filters.
 import { Image } from "emdash/ui";
 import type { EpisodeData } from "../utils/episodes";
+import { imageSizes } from "../utils/images";
 
 interface Props {
 	image: EpisodeData["featured_image"];
 	ratio: "16/9" | "3/2";
+	/** How wide it is at each screen width (the `sizes` attribute). */
+	sizes: string;
 	/** "panel" for a tile on navy (deep panel color), "navy" on light backgrounds. */
 	tone?: "navy" | "panel";
 	radius?: "md" | "lg";
@@ -15,7 +18,7 @@ interface Props {
 	class?: string;
 }
 
-const { image, ratio, tone = "navy", radius = "md", shadow = false, eager = false, class: cls } = Astro.props;
+const { image, ratio, sizes, tone = "navy", radius = "md", shadow = false, eager = false, class: cls } = Astro.props;
 const has = !!(image && (image.id || image.src));
 ---
 
@@ -25,7 +28,7 @@ const has = !!(image && (image.id || image.src));
 >
 	{
 		has ? (
-			<Image image={image as never} alt={image?.alt ?? ""} loading={eager ? "eager" : "lazy"} class="fill" />
+			<Image image={image as never} alt={image?.alt ?? ""} loading={eager ? "eager" : "lazy"} class="fill" {...imageSizes(image, sizes)} />
 		) : (
 			<img src="/brand/aph-logo-reverse.svg" alt="" class="mark" loading={eager ? "eager" : "lazy"} />
 		)

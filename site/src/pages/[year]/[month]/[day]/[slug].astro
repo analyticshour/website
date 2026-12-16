@@ -22,6 +22,7 @@ import {
 	showNotesSnippet,
 	type EpisodeData,
 } from "../../../../utils/episodes";
+import { shareImageUrl } from "../../../../utils/images";
 import { episodeSponsors } from "../../../../utils/sponsors";
 
 const { entry: episode, cacheHint } = await findEpisodeByPath(Astro.url.pathname);
@@ -67,6 +68,7 @@ const ptComponents = { mark: { link: LinkMark } };
 	pageTitle={seo.ogTitle}
 	description={seo.description}
 	canonical={seo.canonical}
+	image={await shareImageUrl(data.featured_image, Astro.url.origin)}
 	content={{ collection: "episodes", id: data.id, slug: data.slug }}
 	designed
 >
@@ -92,7 +94,7 @@ const ptComponents = { mark: { link: LinkMark } };
 	<div class="container layout">
 		<div class="primary">
 			<figure class="figure">
-				<EpisodeImage image={data.featured_image} ratio="16/9" tone="panel" radius="lg" shadow eager />
+				<EpisodeImage image={data.featured_image} ratio="16/9" tone="panel" radius="lg" shadow eager sizes="(min-width: 1200px) 832px, (min-width: 960px) calc(100vw - 368px), calc(100vw - 48px)" />
 				{data.photo_credit && <figcaption class="photo-credit">{data.photo_credit}</figcaption>}
 			</figure>
 

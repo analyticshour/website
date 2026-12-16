@@ -61,8 +61,11 @@ export function episodeDescription(ep: EpisodeData): string | null {
 }
 
 /** Plain-text show notes, cut at a word boundary to about `max` characters. */
-export function showNotesSnippet(ep: EpisodeData, max = 155): string | null {
-	const text = extractPlainText(ep.show_notes ?? []).replace(/\s+/g, " ").trim();
+export const showNotesSnippet = (ep: EpisodeData, max = 155) => snippet(ep.show_notes, max);
+
+/** The start of a text as plain text, cut at a word boundary to about `max` characters. */
+export function snippet(blocks: PortableTextBlock[] | null | undefined, max = 155): string | null {
+	const text = extractPlainText(blocks ?? []).replace(/\s+/g, " ").trim();
 	if (!text) return null;
 	if (text.length <= max) return text;
 	const cut = text.slice(0, max + 1);

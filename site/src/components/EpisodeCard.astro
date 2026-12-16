@@ -8,6 +8,8 @@ interface Props {
 	ep: EpisodeData;
 }
 const { ep } = Astro.props;
+// The card grid (home, All episodes): as many 300px columns as fit, 28px apart.
+const SIZES = "(min-width: 1200px) 366px, (min-width: 1004px) calc((100vw - 104px) / 3), (min-width: 676px) calc((100vw - 76px) / 2), calc(100vw - 48px)";
 const url = episodeUrl(ep);
 const date = formatEpisodeDate(ep.publishedAt, "short");
 const meta = [typeof ep.episode_number === "number" ? `#${ep.episode_number}` : null, date]
@@ -16,7 +18,7 @@ const meta = [typeof ep.episode_number === "number" ? `#${ep.episode_number}` : 
 ---
 
 <a class="card" href={url ?? "#"}>
-	<EpisodeImage image={ep.featured_image} ratio="3/2" />
+	<EpisodeImage image={ep.featured_image} ratio="3/2" sizes={SIZES} />
 	{meta && <div class="card-meta">{meta}</div>}
 	<h3>{ep.title}</h3>
 </a>
