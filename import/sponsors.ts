@@ -9,6 +9,9 @@
 // transform.ts first. Sponsors are edited in the admin from then on: anything
 // that already exists is never changed or brought back from the trash, so a
 // rerun only adds what is missing (a link the tracker has gained since, say).
+// Two exceptions: a never-published draft with one of this import's slugs is
+// published (an interrupted run left it), and a link in the trash is recognised
+// by its slug only, so a handmade one that was trashed is made again.
 // Logos are uploaded in the admin.
 //
 // Same --url rules, dev bypass, EMDASH_TOKEN and EMDASH_HEADERS as hosts.ts.

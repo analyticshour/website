@@ -171,6 +171,7 @@ node import/sponsors.ts --url http://localhost:4321
 
 - Same `--url`, `EMDASH_TOKEN` and `EMDASH_HEADERS` rules as `pages.ts`. Run `schema/2026-12-16-create-sponsors.sh` and `transform.ts` first: a sponsor's dates are the publish dates its first and last episode have on that site. If one of those episodes is missing there, nothing is written.
 - A sponsor or link that already exists is left alone, in any status, including the trash, so edits made in the admin survive a rerun. Later changes to `sponsors.json` or to a link in the tracker don't reach an existing one either. A link made by hand counts as existing, whatever its slug.
+- Two exceptions. A draft that has this import's slug and was never published is taken for one that an interrupted run left half done, and is published. And a link in the trash is only recognised by its slug: one made by hand and then trashed is made again if the tracker has that episode.
 - A rerun adds links the tracker has gained, for episodes that exist by then.
 - The tracker is read by its `Episode #` and `Stape Link` columns. Rows without a link are passed over; a bad address or an episode listed twice stops the import before it writes anything.
 - Logos aren't imported: upload them in the admin.

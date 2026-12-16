@@ -13,7 +13,7 @@ const show = (s: Sponsor, url = s.default_url): ShownSponsor => ({ name: s.name,
 async function allSponsors(): Promise<{ all: Sponsor[]; tags: string[] }> {
 	const { entries, error, cacheHint } = await getEmDashCollection("sponsors");
 	if (error) throw error;
-	return { all: entries.map((e) => e.data as Sponsor), tags: cacheHint?.tags ?? [] };
+	return { all: entries.map((e) => e.data as Sponsor), tags: [...(cacheHint?.tags ?? [])] };
 }
 
 /** Today's sponsors, for the home page. The order moves on by one each day. */

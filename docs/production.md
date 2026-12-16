@@ -113,7 +113,7 @@ no wipe (decided Dec 14). What a rerun does to what is already there
 (`import/README.md`): episodes are brought back in line with WordPress (fields,
 topics, links), so no episode edits on production before cutover; pages and
 hosts that exist are left alone, so a WordPress page edited after the rehearsal
-isn't brought over again.
+isn't brought over again. Sponsors that exist are left alone too.
 
 `stage.ts` doesn't read a WordPress export file. EmDash's `.xml` upload doesn't
 bring the `enclosure` (audio URL) and `seo_description` fields, and `transform.ts`
@@ -294,11 +294,15 @@ After the first promote that includes `schema/2026-12-16-create-sponsors.sh`, an
 time before launch. The rehearsal's episodes are enough: a sponsor's dates come
 from its first and last episode.
 
-1. With `PROD`, `EMDASH_TOKEN` and `EMDASH_HEADERS` set as in step 5 of the import,
+1. In the admin (Tim): Settings → General, check that the timezone is
+   America/New_York, before anyone types a date, and leave it there. The admin turns
+   the day you type into a moment in that timezone, and the site reads the day back in
+   the same one: changing it later can move a sponsor's first or last day by one.
+2. With `PROD`, `EMDASH_TOKEN` and `EMDASH_HEADERS` set as in step 5 of the import,
    from the repository root: `node import/sponsors.ts --url $PROD --dry-run`, then
    without `--dry-run`. Expect 7 sponsors and 15 Stape links created, then, on a
-   second run, 22 left alone.
-2. In the admin (Tim): upload each sponsor's logo, and correct the default links
+   second run, 22 left alone. Then `unset EMDASH_TOKEN EMDASH_HEADERS`.
+3. In the admin (Tim): upload each sponsor's logo, and correct the default links
    of the current ones.
 
 ## Sponsors: adding one, and setting an episode's link
@@ -310,7 +314,7 @@ cover the day the episode came out, and the home page shows today's sponsors.
 Nobody picks sponsors per episode. With two sponsors, odd and even episodes swap
 the order, as the audio does.
 
-**Add a sponsor.** Sponsors → New.
+**Add a sponsor.** Sponsors → Add New.
 
 - **Name**: as visitors should see it. It is also the logo's description for
   screen readers, and it shows in place of the logo until there is one.
@@ -332,7 +336,7 @@ unpublish them: their past episodes would lose the logo.
 **A new logo** replaces the old one everywhere, past episodes included.
 
 **Give one episode its own link** (Stape sends a new one for most episodes).
-Sponsor links → New.
+Sponsor links → Add New.
 
 - **Episode** and **Sponsor**: "Add reference", and pick one of each.
 - **Link for this episode**: the full address, starting with https://.
