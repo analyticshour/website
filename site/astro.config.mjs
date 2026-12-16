@@ -8,13 +8,18 @@ import emdash from "emdash/astro";
 // import/data/topics.json).
 const YOUTUBE_URL = "https://www.youtube.com/watch?v=ZmJdv2JiBgo";
 
+// The podcast feed. Podcast apps read Libsyn's already; WordPress served a copy at /feed/podcast/.
+const PODCAST_FEED = "https://analyticshour.libsyn.com/rss";
+
 export default defineConfig({
 	output: "server",
 	// Old WordPress pages and posts that moved or were dropped. Pages that keep their URL
-	// need nothing here.
+	// need nothing here; the old guest pages are in src/pages/guests/.
 	redirects: {
 		"/welcome": { status: 301, destination: "/about/" },
 		"/all-podcast-episodes": { status: 301, destination: "/episodes/" },
+		"/themes": { status: 301, destination: "/episodes/" },
+		"/feed/podcast": { status: 301, destination: PODCAST_FEED },
 		"/sample-size-calculator-shiny-test": { status: 301, destination: "/" },
 		"/digital-analytics-power-hour-x-superweek-livestream": { status: 301, destination: "/" },
 		// The survey dataset's old file URL, to its stable route.

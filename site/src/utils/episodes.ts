@@ -70,9 +70,10 @@ export function showNotesSnippet(ep: EpisodeData, max = 155): string | null {
 	return `${(space > max * 0.6 ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s.,;:!?—–-]+$/, "")}…`;
 }
 
-/** Public episodes (public-yet.ts), newest first. */
-export async function publicEpisodes(options: { limit: number; cursor?: string }) {
-	return getEmDashCollection("episodes", { ...publicYetFilter(), orderBy: { published_at: "desc" }, ...options });
+/** Public episodes (public-yet.ts), newest first; with `topic` (a slug), only those on that topic. */
+export async function publicEpisodes({ topic, ...options }: { limit: number; cursor?: string; topic?: string }) {
+	const { status, where } = publicYetFilter();
+	return getEmDashCollection("episodes", { status, where: { ...where, ...(topic ? { topics: topic } : {}) }, orderBy: { published_at: "desc" }, ...options });
 }
 
 /**

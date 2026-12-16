@@ -39,7 +39,7 @@ if (Astro.cache?.enabled && cacheHint) {
 	const hint = cacheHint as { tags?: string[] };
 	Astro.cache.set({ ...hint, tags: [...new Set([...(hint.tags ?? []), ...linkTags, ...sponsorTags])] } as never);
 }
-// Topic links go to the archive; it filters by ?topic= once #8 is done.
+// Topic links go to the archive, which filters by ?topic=.
 const topics = episode.data.terms?.topics ?? [];
 const title = episodeTitle(data);
 const path = episodeUrl(data) ?? Astro.url.pathname;
