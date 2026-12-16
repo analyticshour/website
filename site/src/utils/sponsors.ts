@@ -5,10 +5,10 @@ import { allReferences, type EpisodeData } from "./episodes";
 import { dayIn, dayTurn, episodeTurn, sponsorsAt, type Sponsor } from "./sponsor-rules";
 
 /** A sponsor as a page shows it: its logo (or name), and where that points. */
-export type ShownSponsor = { name: string; logo: Sponsor["logo"]; url: string | null };
+export type ShownSponsor = { name: string; logo: Sponsor["logo"]; darkBox: boolean; url: string | null };
 type Shown = { sponsors: ShownSponsor[]; tags: string[] };
 
-const show = (s: Sponsor, url = s.default_url): ShownSponsor => ({ name: s.name, logo: s.logo, url: url || null });
+const show = (s: Sponsor, url = s.default_url): ShownSponsor => ({ name: s.name, logo: s.logo, darkBox: Boolean(s.dark_box), url: url || null });
 
 async function allSponsors(): Promise<{ all: Sponsor[]; tags: string[] }> {
 	const { entries, error, cacheHint } = await getEmDashCollection("sponsors");

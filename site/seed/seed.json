@@ -375,6 +375,11 @@
 					"type": "image"
 				},
 				{
+					"slug": "dark_box",
+					"label": "Dark box behind the logo (for a light-coloured logo)",
+					"type": "boolean"
+				},
+				{
 					"slug": "default_url",
 					"label": "Default link",
 					"type": "url",

@@ -19,11 +19,11 @@ const boxes = sponsors.map((s) => ({ ...s, hasLogo: !!(s.logo && (s.logo.id || s
 
 <ul class="sponsor-logos">
 	{
-		boxes.map(({ name, logo, url, hasLogo }) => {
+		boxes.map(({ name, logo, darkBox, url, hasLogo }) => {
 			const Tag = url ? "a" : "span";
 			return (
 				<li>
-					<Tag class="box" {...(url ? { href: url, ...attrs(url) } : {})}>
+					<Tag class:list={["box", hasLogo && darkBox && "dark"]} {...(url ? { href: url, ...attrs(url) } : {})}>
 						{/* No blurred placeholder: it would show through a transparent logo. */}
 						{hasLogo ? <Image image={logo as never} alt={name} placeholder={false} loading="lazy" /> : <span class="name">{name}</span>}
 					</Tag>
@@ -57,6 +57,10 @@ const boxes = sponsors.map((s) => ({ ...s, hasLogo: !!(s.logo && (s.logo.id || s
 		border-radius: 12px;
 		background: #f0eff7;
 		text-decoration: none;
+	}
+	/* For a logo too light to read on the usual box (the sponsor's "Dark box"). */
+	.box.dark {
+		background: var(--navy);
 	}
 	.box :global(img) {
 		display: block;

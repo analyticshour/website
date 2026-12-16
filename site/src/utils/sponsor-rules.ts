@@ -6,6 +6,8 @@ export type Sponsor = {
 	id: string;
 	name: string;
 	logo?: { id?: string; src?: string } | null;
+	/** A navy box behind the logo, for one too light for the usual box. */
+	dark_box?: boolean | null;
 	default_url?: string | null;
 	start_date?: string | Date | null;
 	end_date?: string | Date | null;

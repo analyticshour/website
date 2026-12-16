@@ -1,5 +1,5 @@
 [
-	{ "slug": "observepoint", "name": "ObservePoint", "logo": null, "default_url": "https://www.observepoint.com/", "first_episode": 171, "last_episode": 196, "placement": "mid-roll", "format": "host-read", "segment_name": null },
+	{ "slug": "observepoint", "name": "ObservePoint", "logo": "observepoint.png", "dark_box": true, "default_url": "https://www.observepoint.com/", "first_episode": 171, "last_episode": 196, "placement": "mid-roll", "format": "host-read", "segment_name": null },
 	{ "slug": "conductrics", "name": "Conductrics", "logo": "conductrics.png", "default_url": "https://conductrics.com/", "first_episode": 171, "last_episode": 201, "placement": "mid-roll", "format": "segment sponsorship", "segment_name": "Conductrics Quiz" },
 	{ "slug": "piwik-pro", "name": "Piwik PRO", "logo": "piwik-pro.png", "default_url": "https://piwik.pro/", "first_episode": 222, "last_episode": 261, "placement": "mid-roll", "format": "host-read", "segment_name": null },
 	{ "slug": "fivetran", "name": "Fivetran", "logo": "fivetran.png", "default_url": "https://www.fivetran.com/", "first_episode": 268, "last_episode": 281, "placement": "mid-roll", "format": "host-read", "segment_name": null },

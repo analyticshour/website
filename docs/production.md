@@ -327,7 +327,8 @@ the order, as the audio does.
 - **Name**: as visitors should see it. It is also the logo's description for
   screen readers, and it shows in place of the logo until there is one.
 - **Logo**: a PNG with a transparent background, at least 500 pixels wide, with
-  no empty space around it. It has to read on a light background.
+  no empty space around it. It has to read on a light background; if it doesn't,
+  tick **Dark box behind the logo** to give it a navy one.
 - **Default link**: where the logo goes, unless an episode has a link of its own.
 - **First day**: the day of their first episode. The box asks for a time too: pick
   any, it is ignored.

@@ -5,6 +5,7 @@
 #   sponsors (Sponsors / Sponsor), no public route:
 #     name          string, required
 #     logo          image              one per sponsor, past episodes included
+#     dark_box      boolean            navy box behind a logo too light for the usual one
 #     default_url   url, required
 #     start_date    datetime, required emdash has no date-only type: the site
 #     end_date      datetime           reads the day and ignores the time.
@@ -71,6 +72,7 @@ const COLLECTIONS = [
 		fields: [
 			{ slug: "name", type: "string", label: "Name", required: true },
 			{ slug: "logo", type: "image", label: "Logo (shown on every episode, past ones too)" },
+			{ slug: "dark_box", type: "boolean", label: "Dark box behind the logo (for a light-coloured logo)" },
 			{ slug: "default_url", type: "url", label: "Default link", required: true },
 			{ slug: "start_date", type: "datetime", label: "First day (the time is ignored)", required: true },
 			{ slug: "end_date", type: "datetime", label: "Last day (empty = current sponsor)" },
