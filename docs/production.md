@@ -276,8 +276,8 @@ a misspelled guest would be there. In step 6 use
 
 After the first promote that includes `schema/2026-12-15-episodes-searchable-fields.sh`,
 any time before launch (Tim): in the production admin, Content Types → Episodes →
-tick **Search** under Features → Save. Then `/search/?q=attribution` must show #28,
-"Attribution!", first (docs/decisions/0003-site-search.md). Until that is done,
+tick **Search** under Features → Save. Straight after, `/search/?q=attribution` must
+show #28, "Attribution!", first (docs/decisions/0003-site-search.md). Until that is done,
 `/search/` says search isn't working. The imports keep the index current; nothing
 to redo after them.
 

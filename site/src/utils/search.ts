@@ -159,6 +159,7 @@ type EpisodeRow = {
 	in_title: number;
 	in_notes: number;
 	in_transcript: number;
+	near_transcript: number;
 	term: string | null;
 };
 
@@ -177,8 +178,8 @@ export type EpisodeResults = { total: number; page: number; pages: number; hits:
  *   3  title or guest
  *   2  topic or description (show notes), or title and description together
  *   1  the words together in the transcript
- *   0  the words near each other in the transcript, or some in the title and
- *      the rest anywhere
+ *   0  the words near each other in the transcript
+ *  -1  some words in the title and the rest anywhere
  * then by bm25; words nearly every episode uses score nothing, and those
  * episodes come newest first. A rebroadcast goes under its original when both
  * match; alone, its title says it is one.
@@ -215,7 +216,8 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 		SELECT e.id, e.slug, e.title, e.episode_number, e.legacy_path, e.published_at, matched.score, tagged.term,
 			e.id IN (SELECT id FROM "${EPISODES_INDEX}" WHERE ${match} ?4) AS in_title,
 			e.id IN (SELECT id FROM "${EPISODES_INDEX}" WHERE ${match} ?5) AS in_notes,
-			e.id IN (SELECT id FROM "${EPISODES_INDEX}" WHERE ${match} ?6) AS in_transcript
+			e.id IN (SELECT id FROM "${EPISODES_INDEX}" WHERE ${match} ?6) AS in_transcript,
+			e.id IN (SELECT id FROM "${EPISODES_INDEX}" WHERE ${match} ?7) AS near_transcript
 		FROM found JOIN ec_episodes e ON e.id = found.id
 			LEFT JOIN matched ON matched.id = e.id LEFT JOIN tagged ON tagged.id = e.id
 		WHERE e.status = 'published' AND e.deleted_at IS NULL`,
@@ -226,6 +228,7 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 			`title : (${phrase} OR ${all})`,
 			`{title show_notes} : (${phrase} OR ${all})`,
 			`transcript : (${phrase})`,
+			`transcript : (${near})`,
 		],
 	);
 
@@ -237,7 +240,8 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 			: row.in_title || row.term === "guests" ? 3
 			: row.in_notes || row.term === "topics" ? 2
 			: row.in_transcript ? 1
-			: 0,
+			: row.near_transcript ? 0
+			: -1,
 		// bm25() is negative, better further from 0.
 		score: Math.round((row.score ?? 0) * 100),
 		rebroadcasts: [] as EpisodeRow[],
@@ -268,8 +272,10 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 		snippets(query, EPISODES_INDEX, columns, "transcript", `${phrase} OR ${near}`, ids),
 		snippets(query, EPISODES_INDEX, columns, "show_notes", `${phrase} OR ${all}`, ids),
 	]);
-	const without = ids.filter((id) => !fromTranscript.has(id) && !fromNotes.has(id));
-	for (const [id, parts] of await snippets(query, EPISODES_INDEX, columns, "transcript", any, without)) fromTranscript.set(id, parts);
+	// The words are apart: show where some of them are, the show notes first.
+	const without = () => shown.filter((r) => r.tier < 4 && !fromTranscript.has(r.row.id) && !fromNotes.has(r.row.id)).map((r) => r.row.id);
+	for (const [id, parts] of await snippets(query, EPISODES_INDEX, columns, "show_notes", any, without())) fromNotes.set(id, parts);
+	for (const [id, parts] of await snippets(query, EPISODES_INDEX, columns, "transcript", any, without())) fromTranscript.set(id, parts);
 	return {
 		total: groups.length,
 		page: current,

@@ -9,7 +9,7 @@ Status: accepted · Date: 2026-12-15 · Replaces "EmDash's built-in search at la
   current on every save, `import/transform.ts` included.
 - The site reads that index with its own SQL (`site/src/utils/search.ts`).
   Order: episode number, then title or guest, then topic or show notes, then
-  transcript. Each result shows the words around the match.
+  transcript. Results show the words around the match.
 - Transcripts are searchable at launch.
 - One search box, in the header on every page. Results at `/search/?q=…`.
 - A rebroadcast is shown under its original when both match. Alone, it is
@@ -43,7 +43,7 @@ tokens don't have it:
 
 1. `schema/2026-12-15-episodes-searchable-fields.sh` has run.
 2. In the admin: Content Types → Episodes → tick **Search** under Features → Save.
-3. Check `/search/?q=attribution`: #28, "Attribution!", comes first. EmDash's
+3. Straight away, before any edit or import, check `/search/?q=attribution`: #28, "Attribution!", comes first. EmDash's
    admin says "Saved" even if building the index failed. If #28 isn't first,
    untick Search, save, tick it and save again.
 

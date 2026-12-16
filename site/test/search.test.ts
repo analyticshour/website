@@ -112,6 +112,12 @@ test("words split between title, description and transcript", async () => {
 	assert.ok(hits[0].snippet.some((s) => s.hit));
 });
 
+test("words near each other in a transcript beat words scattered from the title", async () => {
+	db.prepare("UPDATE ec_episodes SET title = 'Quokka Street', transcript = ? WHERE id = 'filler-6'").run(blocks("Then narwhals."));
+	db.prepare("UPDATE ec_episodes SET transcript = ? WHERE id = 'filler-7'").run(blocks("The narwhals had no quokka."));
+	assert.deepEqual(await ids("narwhals quokka"), ["filler-7", "filler-6"]);
+});
+
 test("an episode number finds that episode", async () => {
 	for (const q of ["180", "#180", "Episode 180"]) assert.equal((await ids(q))[0], "mix", q);
 	assert.deepEqual(await ids("320"), []);
