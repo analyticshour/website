@@ -427,7 +427,8 @@ In this order, right after an episode publishes (decisions README: after #313):
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
    start with https://analyticshour.io.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
-   contact@.
+   contact@. If the form refuses it, the Worker's logs (`[topic-form]`) say why: the
+   Turnstile check accepts only tokens from `TURNSTILE_HOSTNAME` (wrangler.jsonc).
 9. Invite Michael in the admin on analyticshour.io and DM him the link (no
    email provider: the admin shows it). The link expires after 7 days.
 

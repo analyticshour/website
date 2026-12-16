@@ -1,7 +1,7 @@
 ---
 // The Propose a Topic form, shown under the /propose-a-topic/ page's text.
 // [slug].astro handles the POST and passes back the values and any errors.
-import { LIMITS, type FieldErrors, type TopicFields } from "../utils/topic-submissions";
+import { LIMITS, TURNSTILE_ACTION, type FieldErrors, type TopicFields } from "../utils/topic-submissions";
 
 interface Props {
 	siteKey: string;
@@ -52,7 +52,7 @@ const { siteKey, values = {}, errors = {}, formError } = Astro.props;
 		{errors.possibleGuests && <p class="field-error" id="tf-guests-error">{errors.possibleGuests}</p>}
 	</div>
 
-	<div class="cf-turnstile" data-sitekey={siteKey} data-action="propose-a-topic"></div>
+	<div class="cf-turnstile" data-sitekey={siteKey} data-action={TURNSTILE_ACTION}></div>
 
 	<button type="submit">Submit</button>
 </form>

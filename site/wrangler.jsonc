@@ -108,6 +108,8 @@
 				"TOPIC_MANAGER_URL": "https://aph-guests-app.vercel.app",
 				"FORM_WEBHOOK_TEST": "true",
 				"TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+				// Real keys only: a token solved anywhere else is refused (#67).
+				"TURNSTILE_HOSTNAME": "analyticshour.io",
 			},
 			"d1_databases": [
 				{
