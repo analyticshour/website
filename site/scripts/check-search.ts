@@ -3,7 +3,8 @@
 //   node scripts/check-search.ts <site-url>      # from site/
 //
 // Asks the site itself, as a visitor would: /search/?q=attribution must answer
-// with #28, "Attribution!", first. The admin's Search box proves nothing: it can
+// with #28, "Attribution!", first, and /search/?q=privacy with the Privacy Policy
+// page (pages have an index of their own). The admin's Search box proves nothing: it can
 // be ticked with no index behind it. Reads only. EMDASH_HEADERS (the Cloudflare
 // Access service token) is sent if set, and never printed.
 //
@@ -28,6 +29,9 @@ export function readSearchPage(status: number, html: string): SearchState {
 	return /\/0?28-/.test(first) ? { state: "works", detail: '"attribution" shows #28 first' } : { state: "wrong", detail: `"attribution" shows ${first} first, not #28` };
 }
 
+/** Whether a search for "privacy" finds the Privacy Policy page. */
+export const findsPrivacyPage = (html: string) => /href="\/privacy-policy\/?"/.test((html.split(/<main\b/)[1] ?? "").split("</main>")[0]);
+
 /** Asks the site, three times at most: a deploy or a slow start can drop one request. */
 export async function checkSearch(url: string): Promise<SearchState> {
 	let result = await ask(url);
@@ -45,21 +49,35 @@ async function ask(url: string): Promise<SearchState> {
 		if (at > 0) headers[line.slice(0, at).trim()] = line.slice(at + 1).trim();
 	}
 	try {
-		const res = await fetch(`${url.replace(/\/$/, "")}/search/?q=attribution`, { headers, redirect: "manual", signal: AbortSignal.timeout(30_000) });
-		return readSearchPage(res.status, await res.text());
+		const search = async (q: string) => {
+			const res = await fetch(`${url.replace(/\/$/, "")}/search/?q=${q}`, { headers, redirect: "manual", signal: AbortSignal.timeout(30_000) });
+			return { status: res.status, html: await res.text() };
+		};
+		const episodes = await search("attribution");
+		const result = readSearchPage(episodes.status, episodes.html);
+		if (result.state !== "works") return result;
+		const pages = await search("privacy");
+		if (pages.status !== 200) return { state: "unknown", detail: `/search/?q=privacy answered HTTP ${pages.status}` };
+		return findsPrivacyPage(pages.html) ? result : { state: "wrong", detail: '"privacy" doesn\'t find the Privacy Policy page: check Search under Content Types > Pages too' };
 	} catch (e) {
 		return { state: "unknown", detail: `/search/ didn't answer (${(e as Error).name})` };
 	}
 }
 
-/** After an import: complains, and fails the run, if search worked before it and doesn't now. */
+/** After an import: fails the run if search doesn't work now, unless it was already off before. */
 export async function checkSearchStillWorks(url: string, before: SearchState) {
 	const now = await checkSearch(url);
-	if (now.state === "works") return console.log(`search: works (${now.detail})`);
-	if (before.state === "works") {
-		console.error(`error: search worked before this run and ${now.state === "unknown" ? "can't be checked now" : "doesn't now"}: ${now.detail}. ${TURN_ON}`);
-		process.exitCode = 1;
-	} else console.warn(`search: not working, as before this run: ${now.detail}`);
+	const line = afterRun(before, now);
+	(line.fail ? console.error : console.log)(line.text);
+	if (line.fail) process.exitCode = 1;
+}
+
+export function afterRun(before: SearchState, now: SearchState): { fail: boolean; text: string } {
+	if (now.state === "works") return { fail: false, text: `search: works (${now.detail})` };
+	if (now.state === "unknown") return { fail: true, text: `error: couldn't check search after this run: ${now.detail}. Open /search/?q=attribution and look: #28, "Attribution!", must come first` };
+	if (before.state === "works") return { fail: true, text: `error: search worked before this run and doesn't now: ${now.detail}. ${TURN_ON}` };
+	if (before.state === "unknown") return { fail: true, text: `error: search doesn't work, and it couldn't be checked before this run: ${now.detail}. ${TURN_ON}` };
+	return { fail: false, text: `search: not working, as before this run: ${now.detail}. ${TURN_ON}` };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

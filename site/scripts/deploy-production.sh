@@ -94,6 +94,9 @@ COMMIT="$(git rev-parse --short HEAD)"
 # The lockfile's dependencies, as Workers Builds gives staging, for both the
 # schema scripts (emdash's client) and the build.
 npm ci --no-audit --no-fund --loglevel=error
+# Before the schema scripts, not only in the build after them: one of the tests
+# refuses a script that could switch site search off.
+npm test --silent >/dev/null 2>&1 || die "npm test fails: run it to see why"
 # An earlier local build leaves a redirect (.wrangler/deploy) to its own
 # config, which wrangler would follow instead of env.production.
 rm -rf dist .wrangler/deploy
@@ -107,17 +110,27 @@ export CLOUDFLARE_API_TOKEN
 
 wr() { npx --no-install wrangler "$@"; }
 
-# Does /search/ work on the site? Sets SEARCH to works, off or unknown.
-SEARCH_HELP='Turn it on in the admin: Content Types > Episodes > under Features tick Search (if it is ticked: untick it, save, tick it again) > Save. Then /search/?q=attribution must show #28, "Attribution!", first.'
+# Cloudflare Access headers for requests to the site, read once (not printed).
+# Not on --first-deploy: there is no site to ask yet.
+ACCESS_HEADERS=""
+if [[ $ACCESS_EXPECTED -eq 1 && $MODE != first-deploy ]]; then
+	ACCESS_ID="$(security find-generic-password -s aph-production-access-id -w 2>/dev/null)" || die "keychain item aph-production-access-id not found"
+	ACCESS_SECRET="$(security find-generic-password -s aph-production-access-secret -w 2>/dev/null)" || die "keychain item aph-production-access-secret not found"
+	ACCESS_HEADERS="CF-Access-Client-Id: $ACCESS_ID"$'\n'"CF-Access-Client-Secret: $ACCESS_SECRET"
+	unset ACCESS_ID ACCESS_SECRET
+fi
+
+# Does /search/ work on the site? Sets SEARCH to works, off or unknown, and
+# SEARCH_HELP to what to do about it.
 check_search() {
-	local rc=0 headers=""
-	if [[ $ACCESS_EXPECTED -eq 1 ]]; then
-		headers="CF-Access-Client-Id: $(security find-generic-password -s aph-production-access-id -w 2>/dev/null)"$'\n'"CF-Access-Client-Secret: $(security find-generic-password -s aph-production-access-secret -w 2>/dev/null)"
-	fi
-	EMDASH_HEADERS="$headers" node --experimental-strip-types scripts/check-search.ts "$SITE_URL" || rc=$?
-	case $rc in 0) SEARCH=works ;; 1) SEARCH=off ;; *) SEARCH=unknown ;; esac
+	local rc=0
+	EMDASH_HEADERS="$ACCESS_HEADERS" node --experimental-strip-types scripts/check-search.ts "$SITE_URL" || rc=$?
+	case $rc in
+		0) SEARCH=works; SEARCH_HELP="" ;;
+		1) SEARCH=off; SEARCH_HELP='Turn it on in the admin: Content Types > Episodes > under Features tick Search (if it is ticked: untick it, save, tick it again) > Save. Then /search/?q=attribution must show #28, "Attribution!", first.' ;;
+		*) SEARCH=unknown; SEARCH_HELP="The site could not be asked, so search may be fine: open $SITE_URL/search/?q=attribution and look before changing anything." ;;
+	esac
 }
-d1() { wr d1 execute "$DB" --remote --yes --json --command "$1"; }
 
 worker_exists() {
 	# wrangler deployments list fails for a Worker that doesn't exist.
@@ -236,13 +249,7 @@ if [[ $DRY_RUN -eq 0 && $need_site -eq 1 ]]; then
 	kc() { security find-generic-password -s "$1" -w 2>/dev/null; }
 	SCHEMA_TOKEN="$(kc aph-production-emdash-token)" || die "keychain item aph-production-emdash-token not found"
 	CONTENT_TOKEN="$(kc aph-production-emdash-media-token)" || die "keychain item aph-production-emdash-media-token not found"
-	if [[ $ACCESS_EXPECTED -eq 1 ]]; then
-		ACCESS_ID="$(kc aph-production-access-id)" || die "keychain item aph-production-access-id not found"
-		ACCESS_SECRET="$(kc aph-production-access-secret)" || die "keychain item aph-production-access-secret not found"
-		EMDASH_HEADERS="CF-Access-Client-Id: $ACCESS_ID"$'\n'"CF-Access-Client-Secret: $ACCESS_SECRET"
-		unset ACCESS_ID ACCESS_SECRET
-		export EMDASH_HEADERS
-	fi
+	if [[ -n "${ACCESS_HEADERS:+x}" ]]; then export EMDASH_HEADERS="$ACCESS_HEADERS"; fi
 fi
 
 SEARCH=unknown
@@ -252,6 +259,9 @@ if [[ $MODE != first-deploy ]]; then
 	stage_end
 fi
 SEARCH_BEFORE=$SEARCH
+if [[ $SEARCH_BEFORE == unknown && $MODE != first-deploy && $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
+	die "couldn't check episode search, so a schema script could switch it off unnoticed. No script has run and nothing is deployed. Try again"
+fi
 
 if [[ $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
 	for i in "${!pending[@]}"; do
@@ -269,7 +279,7 @@ if [[ $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
 		echo "recorded $name"
 		if [[ $SEARCH_BEFORE == works ]]; then
 			check_search
-			[[ $SEARCH == works ]] || die "episode search worked before $name and doesn't now. Stopped: nothing deployed, later scripts not run. $SEARCH_HELP Then run this again"
+			[[ $SEARCH == works ]] || die "episode search worked before $name and is now: $SEARCH. Stopped: nothing deployed, later scripts not run. $SEARCH_HELP Then run this again"
 		fi
 		stage_end
 	done
@@ -306,8 +316,8 @@ if [[ $DRY_RUN -eq 0 && $MODE != first-deploy ]]; then
 	stage_start "episode search, after"
 	check_search
 	if [[ $SEARCH != works ]]; then
-		[[ $SEARCH_BEFORE == works ]] && die "deployed, but episode search worked before and doesn't now. $SEARCH_HELP"
-		echo "NOTE: episode search doesn't work on $SITE_URL. $SEARCH_HELP"
+		[[ $SEARCH_BEFORE == works ]] && die "deployed, but episode search worked before and is now: $SEARCH. $SEARCH_HELP"
+		echo "NOTE: episode search on $SITE_URL is: $SEARCH. $SEARCH_HELP"
 	fi
 	stage_end
 fi

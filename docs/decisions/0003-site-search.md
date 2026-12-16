@@ -53,18 +53,25 @@ A new site gets the index from the setup wizard.
 
 ## Keeping it on (Dec 16)
 
-The script in step 1 unticks Search on its first run, so production's search was off
-after the promote that ran it. Nothing may switch it off again:
+On production the box came ticked from the setup wizard, with no index behind it, so
+episode search had never worked there. The script in step 1 unticks it on its first run,
+to leave the admin one step; that happened in the Dec 16 promote. From here on no
+script may switch search off unnoticed:
 
-- `site/test/search-stays-on.test.ts`, run by every build, fails if a schema script or
-  an import changes an existing collection's features, makes a field not searchable or
-  touches the index. Such a change needs an admin straight after it.
-- `npm run deploy:production` checks search before the schema scripts, after each one
-  and after the deploy. If it worked and stops working, the promote stops.
+- `site/test/search-stays-on.test.ts` fails if a schema script or an import could switch
+  it off. It runs in every build, and in the promote before any schema script. A script
+  that is stopped for nothing goes in the test's list, with the reason.
+- `npm run deploy:production` checks search before the schema scripts, after each one and
+  after the deploy. If it worked and stops working, the promote stops; if it can't be
+  checked first, no script runs. The script that did it is already recorded as applied,
+  so run the promote again only after an admin has turned search on: the second run
+  would deploy with just a note.
 - `import/transform.ts` and `import/pages.ts` check it before and after a run, and exit
-  with an error if it stopped working.
+  with an error if it stopped working. `hosts.ts` and `sponsors.ts` don't touch
+  anything searchable.
 
-The last two ask the site for `/search/?q=attribution` (`site/scripts/check-search.ts`).
+The last two ask the site, with `site/scripts/check-search.ts`: "attribution" must show
+#28 first, and "privacy" must find the Privacy Policy page.
 
 ## Notes
 

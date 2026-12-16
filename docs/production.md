@@ -58,7 +58,9 @@ cutover, the workers.dev address answers with a Cloudflare Access sign-in. It
 installs the lockfile's dependencies (`npm ci`), prints the D1 restore point,
 runs every `schema/` script not yet recorded in production's `aph_schema_runs`
 table, in file-name (date) order, then builds with `CLOUDFLARE_ENV=production`
-and deploys. Each stage prints its time.
+and deploys. Each stage prints its time. It also checks site search before the scripts,
+after each one and after the deploy, and stops if search worked and no longer does
+(docs/decisions/0003-site-search.md).
 
 Scripts marked `seed` were already in `seed.json` when production was created,
 which the setup wizard applied; the first non-dry run after the wizard records
@@ -293,8 +295,8 @@ isn't working.
 The promote on Dec 16 unticked the box: `schema/2026-12-15-episodes-searchable-fields.sh`
 does that on its first run, because the box was ticked with no index behind it. It is
 recorded as applied and won't run again. The imports keep the index current; nothing to
-redo after them. The promote and the imports now check search before and after, and stop
-with an error if it worked and no longer does. To check it yourself, with
+redo after them. The promote, `transform.ts` and `pages.ts` check search before and after,
+and stop with an error if it worked and no longer does. To check it yourself, with
 `EMDASH_HEADERS` set as in step 5 of the import: `node site/scripts/check-search.ts $PROD`.
 
 ## Sponsors, once
