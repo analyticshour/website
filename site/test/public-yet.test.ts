@@ -11,6 +11,7 @@ import { applySeed } from "emdash";
 import { runMigrations } from "emdash/db";
 import { createDialect } from "emdash/db/sqlite";
 import { Kysely } from "kysely";
+import { NOT_FOR_VISITORS, onRequest } from "../src/middleware.ts";
 import { isPublicYet, publicYetFilter, publicYetSql } from "../src/utils/public-yet.ts";
 import { sitemapEpisodes } from "../src/utils/sitemap.ts";
 import type { Query } from "../src/utils/search.ts";
@@ -57,7 +58,8 @@ test("in SQL", () => {
 });
 
 test("as an EmDash collection filter", () => {
-	// As EmDash's loader turns it into SQL: the status, the trash, and a text comparison of the date.
+	// Written out as emdash 1.7.1's loader does it (src/loader.ts, buildFieldConditions): the status, the
+	// trash, and a text comparison of the date. The loader itself needs Astro, so recheck it at upgrades.
 	const { status, where } = publicYetFilter();
 	assert.deepEqual(Object.keys(where), ["published_at"]);
 	const rows = db.prepare("SELECT id FROM ec_episodes WHERE deleted_at IS NULL AND status = ? AND published_at <= ?").all(status, where.published_at.lte);
@@ -76,6 +78,20 @@ test("the sitemap lists public episodes only, without the noindex ones", async (
 	assert.match(first.lastmod, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
 	db.prepare("INSERT INTO _emdash_seo (collection, content_id, seo_no_index) VALUES ('episodes', 'out', 1)").run();
 	assert.deepEqual(ids(await sitemapEpisodes(query)), ["just-out"]);
+});
+
+test("EmDash's own search addresses are closed to visitors", async () => {
+	const ask = async (routePattern: string, user?: object) =>
+		((await onRequest({ routePattern, locals: { user } } as any, async () => new Response("through"))) as Response).status;
+	for (const path of NOT_FOR_VISITORS) {
+		assert.equal(await ask(path), 404, path);
+		assert.equal(await ask(path, { id: "editor" }), 200, path);
+	}
+	assert.equal(await ask("/search"), 200);
+	// Every search address EmDash leaves open to visitors is in the list.
+	const auth = readFileSync(new URL("../node_modules/emdash/src/astro/middleware/auth.ts", import.meta.url), "utf8");
+	const open = auth.slice(auth.indexOf("const PUBLIC_API_PREFIXES"), auth.indexOf("const DEV_PUBLIC_API_EXACT"));
+	assert.deepEqual([...open.matchAll(/^\t"(\/_emdash\/api\/search[^"]*)"/gm)].map((m) => m[1]), NOT_FOR_VISITORS);
 });
 
 test("no page reads episodes around the rule", () => {

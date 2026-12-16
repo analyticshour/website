@@ -287,6 +287,7 @@ In this order, right after an episode publishes (decisions README: after #313):
 
 1. Final import (above) against production; the old-URL check passes, and
    `/search/?q=attribution` shows #28 first (see "Episode search, once").
+   `/sitemap-episodes.xml` lists the episodes.
 2. Attach analyticshour.io to `aph-site-production` as a custom domain,
    removing its WordPress A record as you do. Replace www's WordPress A record
    with a proxied record (AAAA `100::`) so the www Redirect Rule (setup step 7) answers it. The site is public from here, still with the test
