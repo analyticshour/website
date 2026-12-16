@@ -22,7 +22,11 @@ const file = join(dir, "test.db");
 // The same database twice: EmDash writes through Kysely, the site's search reads.
 const emdash = new Kysely<any>({ dialect: createDialect({ url: `file:${file}` }) });
 let db: DatabaseSync;
-const query: Query = async (sql, params = []) => db.prepare(sql).all(...params) as any[];
+// D1's ?1, ?2 as named parameters: older Node versions don't bind them by position.
+const query: Query = async (sql, params = []) => {
+	const statement = db.prepare(sql.replace(/\?(\d+)/g, ":p$1"));
+	return (params.length ? statement.all(Object.fromEntries(params.map((p, i) => [`p${i + 1}`, p]))) : statement.all()) as any[];
+};
 
 const blocks = (...texts: string[]) =>
 	JSON.stringify(texts.map((text, i) => ({ _type: "block", _key: `k${i}`, style: "normal", markDefs: [], children: [{ _type: "span", _key: `s${i}`, text, marks: [] }] })));
@@ -47,6 +51,8 @@ before(async () => {
 	addEpisode({ id: "said", title: "Another One", number: 21, transcript: `churn ${"filler ".repeat(60)} rates` });
 	addEpisode({ id: "original", title: "Conventional Wisdom with Emily Oster", number: 126, transcript: "Welcome Emily Oster." });
 	addEpisode({ id: "again", title: "#126 (Rebroadcast): Conventional Wisdom with Emily Oster" });
+	addEpisode({ id: "guest", title: "Data Stories with Nancy Duarte", number: 130, notes: "Slides and pregnancy.", transcript: `Nancy Duarte is here. ${"filler ".repeat(60)} On storytelling.` });
+	addEpisode({ id: "phrase", title: "Unrelated", number: 22, transcript: "She said Nancy Duarte pregnancy once." });
 	addEpisode({ id: "scheduled", title: "Media Mix Modeling, the Sequel", number: 313, status: "scheduled" });
 	addEpisode({ id: "draft", title: "Media Mix Modeling, a Draft", status: "draft" });
 	db.prepare("INSERT INTO ec_pages (id, slug, status, locale, translation_group, title, content) VALUES ('p1','faq','published','en','p1','FAQ',?)").run(blocks("How do I subscribe to the show?"));
@@ -99,6 +105,13 @@ test("title first, then description, then transcript; synonyms count; only publi
 	assert.deepEqual(await ids("churn rates"), []);
 });
 
+test("words split between title, description and transcript", async () => {
+	assert.deepEqual(await ids("Nancy Duarte pregnancy"), ["guest", "phrase"]);
+	const { hits } = await searchEpisodes(query, "Nancy Duarte storytelling");
+	assert.deepEqual(hits.map((h) => h.id), ["guest"]);
+	assert.ok(hits[0].snippet.some((s) => s.hit));
+});
+
 test("an episode number finds that episode", async () => {
 	for (const q of ["180", "#180", "Episode 180"]) assert.equal((await ids(q))[0], "mix", q);
 	assert.deepEqual(await ids("320"), []);
@@ -110,6 +123,11 @@ test("a rebroadcast goes under its original", async () => {
 	assert.equal(total, 1);
 	assert.equal(hits[0].id, "original");
 	assert.deepEqual(hits[0].rebroadcasts.map((r) => r.id), ["again"]);
+	// The pair ranks by the better match of the two.
+	db.prepare("UPDATE ec_episodes SET title = '#126 (Rebroadcast): Zebra' WHERE id = 'again'").run();
+	db.prepare("UPDATE ec_episodes SET transcript = ? WHERE id = 'original'").run(blocks("Welcome Emily Oster. A zebra."));
+	db.prepare("UPDATE ec_episodes SET show_notes = ? WHERE id = 'filler-5'").run(blocks("A zebra."));
+	assert.deepEqual(await ids("zebra"), ["original", "filler-5"]);
 	assert.equal(rebroadcastOf("#065 (Rebroadcast): Digital Analytics"), 65);
 	assert.equal(rebroadcastOf("(Bonus) 2024 Listener Survey"), null);
 });
@@ -133,6 +151,11 @@ test("anything typed is safe to search", async () => {
 	for (const p of [0, -1, NaN, 9999]) assert.equal((await searchEpisodes(query, "mmm", p)).page, 1);
 	assert.deepEqual(words("Moe's book, Aurélie"), ["moe", "book", "aurélie"]);
 	assert.match(matchExpressions(["ab", "testing"]).phrase, /"a b test"/);
+});
+
+test("an index EmDash made but didn't fill is reported, not \"no results\"", async () => {
+	db.exec('DELETE FROM "_emdash_fts_episodes"');
+	await assert.rejects(searchEpisodes(query, "mmm"), SearchUnavailableError);
 });
 
 test("search switched off is reported, not a crash", async () => {

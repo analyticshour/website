@@ -27,7 +27,7 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 - WordPress pages brought over: About, FAQ, Subscribe, Propose a Topic, Privacy, Dear APH-y, Survey, APH+. /themes/ becomes a generated Where to start page.
 
 ## Site features
-- Search (Dec 15, docs/decisions/0003-site-search.md): at launch, EmDash's own search index read by the site's own query, over episode titles, topics, show notes and transcripts, and the pages. Transcripts are searchable at launch. One search box, in the header on every page; results at /search/. A rebroadcast is shown under its original. The APH Librarian (questions in plain language) comes later (#15).
+- Search (Dec 15, docs/decisions/0003-site-search.md): at launch, EmDash's own search index read by the site's own query, over episode titles, topics, show notes and transcripts, and the pages. Transcripts are searchable at launch. One search box, in the header on every page; results at /search/. A rebroadcast is shown under its original when both match; alone, its title says "(Rebroadcast)". The APH Librarian (questions in plain language) comes later (#15).
 - Analytics: Cloudflare Web Analytics.
 - Sponsors at launch: sponsor text from show notes shown as styled sponsor blocks; the sponsor planner comes after launch.
 - Privacy policy must be updated before launch to cover analytics, embeds, the topic form and stored data.

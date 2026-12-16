@@ -72,7 +72,7 @@ function variants(query: string[]): string[][] {
  * FTS5 expressions for a query. Every word is letters and digits only, and
  * quoted, so nothing a visitor types can be FTS5 syntax.
  */
-export function matchExpressions(query: string[]): { phrase: string; all: string; near: string } {
+export function matchExpressions(query: string[]): { phrase: string; all: string; near: string; split: string; any: string } {
 	const quote = (w: string) => `"${w}"`;
 	const each = variants(query).map((v) => {
 		const main = v.filter((w) => !SMALL_WORDS.has(w));
@@ -81,10 +81,13 @@ export function matchExpressions(query: string[]): { phrase: string; all: string
 			phrase: quote(v.join(" ")),
 			all: `(${list.join(" AND ")})`,
 			near: list.length > 1 ? `NEAR(${list.join(" ")}, ${NEAR_WORDS})` : list[0],
+			// Every word somewhere, at least one of them in the title: a guest and a subject.
+			split: `((title : (${list.join(" OR ")})) AND (${list.join(" AND ")}))`,
+			any: list.join(" OR "),
 		};
 	});
-	const any = (key: "phrase" | "all" | "near") => [...new Set(each.map((e) => e[key]))].join(" OR ");
-	return { phrase: any("phrase"), all: any("all"), near: any("near") };
+	const join = (key: "phrase" | "all" | "near" | "split" | "any") => [...new Set(each.map((e) => e[key]))].join(" OR ");
+	return { phrase: join("phrase"), all: join("all"), near: join("near"), split: join("split"), any: join("any") };
 }
 
 /** The number in "300", "#300" or "episode 300". */
@@ -172,22 +175,30 @@ export type EpisodeResults = { total: number; page: number; pages: number; hits:
  * Published episodes matching a query, best first:
  *   4  the episode with that number
  *   3  title or guest
- *   2  topic or description (show notes)
+ *   2  topic or description (show notes), or title and description together
  *   1  the words together in the transcript
- *   0  the words near each other in the transcript
+ *   0  the words near each other in the transcript, or some in the title and
+ *      the rest anywhere
  * then by bm25; words nearly every episode uses score nothing, and those
- * episodes come newest first. A rebroadcast goes under its original.
+ * episodes come newest first. A rebroadcast goes under its original when both
+ * match; alone, its title says it is one.
  */
 export async function searchEpisodes(query: Query, q: string, page = 1): Promise<EpisodeResults> {
 	const text = q.slice(0, MAX_QUERY_LENGTH);
 	const terms = words(text);
 	if (!terms.length) return { total: 0, page: 1, pages: 0, hits: [] };
-	const [columns, labels] = await Promise.all([
+	const [columns, labels, [state]] = await Promise.all([
 		indexColumns(query, EPISODES_INDEX, Object.keys(EPISODE_WEIGHTS)),
 		// The guests taxonomy comes with #50; until then only topics match here.
-		query<{ id: string; label: string }>("SELECT id, label FROM taxonomies WHERE name IN ('topics', 'guests')"),
+		// Entries are tagged by translation_group, not id (the same while the site has one language).
+		query<{ id: string; label: string }>("SELECT translation_group AS id, label FROM taxonomies WHERE name IN ('topics', 'guests')"),
+		// EmDash makes the index first and fills it after: it can be there and empty.
+		query<{ empty: number }>(
+			`SELECT NOT EXISTS (SELECT 1 FROM "${EPISODES_INDEX}") AND EXISTS (SELECT 1 FROM ec_episodes WHERE status = 'published' AND deleted_at IS NULL) AS empty`,
+		).catch(() => [{ empty: 0 }]), // no such table: indexColumns says so
 	]);
-	const { phrase, all, near } = matchExpressions(terms);
+	if (state?.empty) throw new SearchUnavailableError(`${EPISODES_INDEX} is empty: filling it failed`);
+	const { phrase, all, near, split, any } = matchExpressions(terms);
 	const termIds = labels.filter((t) => indexOfRun(words(t.label), terms) >= 0).map((t) => t.id);
 
 	const match = `"${EPISODES_INDEX}" MATCH`;
@@ -195,8 +206,9 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 		`WITH matched AS MATERIALIZED (
 			SELECT id, ${bm25(EPISODES_INDEX, columns, EPISODE_WEIGHTS)} AS score FROM "${EPISODES_INDEX}" WHERE ${match} ?1
 		), tagged AS MATERIALIZED (
-			SELECT ct.entry_id AS id, min(t.name) AS term FROM content_taxonomies ct JOIN taxonomies t ON t.id = ct.taxonomy_id
-			WHERE ct.collection = 'episodes' AND ct.taxonomy_id IN (SELECT value FROM json_each(?2)) GROUP BY ct.entry_id
+			SELECT x.id, min(t.name) AS term FROM content_taxonomies ct
+				JOIN taxonomies t ON t.translation_group = ct.taxonomy_id JOIN ec_episodes x ON x.translation_group = ct.entry_id
+			WHERE ct.collection = 'episodes' AND ct.taxonomy_id IN (SELECT value FROM json_each(?2)) GROUP BY x.id
 		), found AS (
 			SELECT id FROM matched UNION SELECT id FROM tagged UNION SELECT id FROM ec_episodes WHERE episode_number = ?3
 		)
@@ -208,11 +220,11 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 			LEFT JOIN matched ON matched.id = e.id LEFT JOIN tagged ON tagged.id = e.id
 		WHERE e.status = 'published' AND e.deleted_at IS NULL`,
 		[
-			`({title show_notes} : (${phrase} OR ${all})) OR (transcript : (${phrase} OR ${near}))`,
+			`({title show_notes} : (${phrase} OR ${all})) OR (transcript : (${phrase} OR ${near})) OR ${split}`,
 			JSON.stringify(termIds),
 			episodeNumber(text) ?? -1,
 			`title : (${phrase} OR ${all})`,
-			`show_notes : (${phrase} OR ${all})`,
+			`{title show_notes} : (${phrase} OR ${all})`,
 			`transcript : (${phrase})`,
 		],
 	);
@@ -236,6 +248,8 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 		const original = of === null ? undefined : originals.get(of);
 		if (!original) return true;
 		original.rebroadcasts.push(r.row);
+		// The pair ranks by whichever matches better.
+		if (r.tier > original.tier || (r.tier === original.tier && r.score < original.score)) Object.assign(original, { tier: r.tier, score: r.score });
 		return false;
 	});
 	groups.sort(
@@ -254,6 +268,8 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 		snippets(query, EPISODES_INDEX, columns, "transcript", `${phrase} OR ${near}`, ids),
 		snippets(query, EPISODES_INDEX, columns, "show_notes", `${phrase} OR ${all}`, ids),
 	]);
+	const without = ids.filter((id) => !fromTranscript.has(id) && !fromNotes.has(id));
+	for (const [id, parts] of await snippets(query, EPISODES_INDEX, columns, "transcript", any, without)) fromTranscript.set(id, parts);
 	return {
 		total: groups.length,
 		page: current,

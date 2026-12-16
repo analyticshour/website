@@ -19,12 +19,14 @@ const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get
 		<a href="/" class="logo">
 			<img src="/brand/aph-logo-reverse.svg" alt="Analytics Power Hour" width="115" height="44" />
 		</a>
-		<nav class="links" aria-label="Main">
-			{nav.map((item) => (
-				<a href={item.href} aria-current={item.href === current ? "page" : undefined}>{item.label}</a>
-			))}
-			<a href={subscribe.href} class="pill">{subscribe.label}</a>
-		</nav>
+		<button type="button" class="menu-button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu">
+			<svg class="icon-open" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+				<path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+			</svg>
+			<svg class="icon-close" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+				<path d="M5 5l12 12M17 5L5 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+			</svg>
+		</button>
 		<form class="search" role="search" action="/search/">
 			<label for="site-search" class="visually-hidden">Search episodes, guests and transcripts</label>
 			<input id="site-search" name="q" type="search" value={q} placeholder="Search episodes" maxlength="200" required />
@@ -35,14 +37,12 @@ const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get
 				</svg>
 			</button>
 		</form>
-		<button type="button" class="menu-button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu">
-			<svg class="icon-open" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-				<path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-			</svg>
-			<svg class="icon-close" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-				<path d="M5 5l12 12M17 5L5 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-			</svg>
-		</button>
+		<nav class="links" aria-label="Main">
+			{nav.map((item) => (
+				<a href={item.href} aria-current={item.href === current ? "page" : undefined}>{item.label}</a>
+			))}
+			<a href={subscribe.href} class="pill">{subscribe.label}</a>
+		</nav>
 	</div>
 	<nav id="mobile-menu" class="mobile" aria-label="Main" hidden>
 		<div class="container mobile-inner">
@@ -139,13 +139,11 @@ const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get
 		background: #5ff7e8;
 	}
 	.search {
-		order: 1;
 		position: relative;
 		flex: 0 1 240px;
 		min-width: 150px;
 	}
 	.links {
-		order: 2;
 		margin-left: auto;
 	}
 	.search input {
@@ -245,7 +243,6 @@ const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get
 			display: none;
 		}
 		.search {
-			order: 3;
 			flex: 1 0 100%;
 		}
 		.menu-button {

@@ -12,7 +12,8 @@ Status: accepted · Date: 2026-12-15 · Replaces "EmDash's built-in search at la
   transcript. Each result shows the words around the match.
 - Transcripts are searchable at launch.
 - One search box, in the header on every page. Results at `/search/?q=…`.
-- A rebroadcast that matches is shown under its original episode.
+- A rebroadcast is shown under its original when both match. Alone, it is
+  listed with its own title, which says "(Rebroadcast)".
 - The APH Librarian comes later (#15), for questions in plain language.
 
 ## Why not only one of the two
@@ -32,7 +33,7 @@ build` runs it first, so a changed layout stops the build, on staging and in
 `npm run deploy:production`. If it fails after an upgrade, read the new
 `node_modules/emdash/src/search/fts-manager.ts` and fix `search.ts`.
 
-If the index is missing or different on a running site, `/search/` says search
+If the index is missing, empty or different on a running site, `/search/` says search
 isn't working (HTTP 503) and the Worker logs why, without the visitor's words.
 
 ## Turning it on, once per site
@@ -43,8 +44,8 @@ tokens don't have it:
 1. `schema/2026-12-15-episodes-searchable-fields.sh` has run.
 2. In the admin: Content Types → Episodes → tick **Search** under Features → Save.
 3. Check `/search/?q=attribution`: #28, "Attribution!", comes first. EmDash's
-   admin says "Saved" even if building the index failed. If the page says search
-   isn't working, untick Search, save, tick it and save again.
+   admin says "Saved" even if building the index failed. If #28 isn't first,
+   untick Search, save, tick it and save again.
 
 A new site gets the index from the setup wizard.
 
