@@ -58,7 +58,9 @@ cutover, the workers.dev address answers with a Cloudflare Access sign-in. It
 installs the lockfile's dependencies (`npm ci`), prints the D1 restore point,
 runs every `schema/` script not yet recorded in production's `aph_schema_runs`
 table, in file-name (date) order, then builds with `CLOUDFLARE_ENV=production`
-and deploys. Each stage prints its time.
+and deploys. Each stage prints its time. It also checks site search before the scripts,
+after each one and after the deploy, and stops if search worked and no longer does
+(docs/decisions/0003-site-search.md).
 
 Scripts marked `seed` were already in `seed.json` when production was created,
 which the setup wizard applied; the first non-dry run after the wizard records
@@ -284,14 +286,18 @@ a misspelled guest would be there. In step 6 use
 
 ## Episode search, once
 
-After the first promote that includes `schema/2026-12-15-episodes-searchable-fields.sh`,
-any time before launch (Tim): in the production admin, Content Types → Episodes →
-under Features, check that **Search** is ticked (if not, tick it and save). Straight
-after, `/search/?q=attribution` must show #28, "Attribution!", first: on staging the box
-was ticked with no index behind it. If #28 isn't first, untick it, save, tick it and
-save again (docs/decisions/0003-site-search.md). Until that is done,
-`/search/` says search isn't working. The imports keep the index current; nothing
-to redo after them.
+Any time before launch (Tim): in the production admin, Content Types → Episodes →
+under Features, tick **Search** and save. Straight after, `/search/?q=attribution` must
+show #28, "Attribution!", first. If it doesn't, untick Search, save, tick it and save
+again (docs/decisions/0003-site-search.md). Until that is done, `/search/` says search
+isn't working.
+
+The promote on Dec 16 unticked the box: `schema/2026-12-15-episodes-searchable-fields.sh`
+does that on its first run, because the box was ticked with no index behind it. It is
+recorded as applied and won't run again. The imports keep the index current; nothing to
+redo after them. The promote, `transform.ts` and `pages.ts` check search before and after,
+and stop with an error if it worked and no longer does. To check it yourself, with
+`EMDASH_HEADERS` set as in step 5 of the import: `node site/scripts/check-search.ts $PROD`.
 
 ## Sponsors, once
 

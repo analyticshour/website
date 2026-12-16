@@ -10,6 +10,9 @@
 #      D1 once it succeeds;
 #   3. builds with CLOUDFLARE_ENV=production and runs wrangler deploy (the
 #      "production" environment in wrangler.jsonc: Worker aph-site-production).
+# Episode search is checked before the scripts, after each one and after the
+# deploy (scripts/check-search.ts; docs/decisions/0003-site-search.md). If search
+# worked and a script turned it off, the run stops before deploying.
 # Content (episodes, page edits) is entered in the production admin and is
 # never deployed.
 #
@@ -91,6 +94,9 @@ COMMIT="$(git rev-parse --short HEAD)"
 # The lockfile's dependencies, as Workers Builds gives staging, for both the
 # schema scripts (emdash's client) and the build.
 npm ci --no-audit --no-fund --loglevel=error
+# Before the schema scripts, not only in the build after them: one of the tests
+# refuses a script that could switch site search off.
+npm test --silent >/dev/null 2>&1 || die "npm test fails: run it to see why"
 # An earlier local build leaves a redirect (.wrangler/deploy) to its own
 # config, which wrangler would follow instead of env.production.
 rm -rf dist .wrangler/deploy
@@ -103,6 +109,29 @@ CLOUDFLARE_API_TOKEN="$(security find-generic-password -s aph-cloudflare-product
 export CLOUDFLARE_API_TOKEN
 
 wr() { npx --no-install wrangler "$@"; }
+
+# Cloudflare Access headers for requests to the site, read once (not printed).
+# Not on --first-deploy: there is no site to ask yet.
+ACCESS_HEADERS=""
+if [[ $ACCESS_EXPECTED -eq 1 && $MODE != first-deploy ]]; then
+	ACCESS_ID="$(security find-generic-password -s aph-production-access-id -w 2>/dev/null)" || die "keychain item aph-production-access-id not found"
+	ACCESS_SECRET="$(security find-generic-password -s aph-production-access-secret -w 2>/dev/null)" || die "keychain item aph-production-access-secret not found"
+	ACCESS_HEADERS="CF-Access-Client-Id: $ACCESS_ID"$'\n'"CF-Access-Client-Secret: $ACCESS_SECRET"
+	unset ACCESS_ID ACCESS_SECRET
+fi
+
+# Does /search/ work on the site? Sets SEARCH to works, off or unknown, and
+# SEARCH_HELP to what to do about it.
+check_search() {
+	local rc=0
+	EMDASH_HEADERS="$ACCESS_HEADERS" node --experimental-strip-types scripts/check-search.ts "$SITE_URL" || rc=$?
+	case $rc in
+		0) SEARCH=works; SEARCH_HELP="" ;;
+		1) SEARCH=off; SEARCH_HELP='See "to fix it" above.' ;;
+		*) SEARCH=unknown; SEARCH_HELP="The site could not be asked, so search may be fine: open $SITE_URL/search/?q=attribution and look before changing anything." ;;
+	esac
+}
+
 d1() { wr d1 execute "$DB" --remote --yes --json --command "$1"; }
 
 worker_exists() {
@@ -222,13 +251,18 @@ if [[ $DRY_RUN -eq 0 && $need_site -eq 1 ]]; then
 	kc() { security find-generic-password -s "$1" -w 2>/dev/null; }
 	SCHEMA_TOKEN="$(kc aph-production-emdash-token)" || die "keychain item aph-production-emdash-token not found"
 	CONTENT_TOKEN="$(kc aph-production-emdash-media-token)" || die "keychain item aph-production-emdash-media-token not found"
-	if [[ $ACCESS_EXPECTED -eq 1 ]]; then
-		ACCESS_ID="$(kc aph-production-access-id)" || die "keychain item aph-production-access-id not found"
-		ACCESS_SECRET="$(kc aph-production-access-secret)" || die "keychain item aph-production-access-secret not found"
-		EMDASH_HEADERS="CF-Access-Client-Id: $ACCESS_ID"$'\n'"CF-Access-Client-Secret: $ACCESS_SECRET"
-		unset ACCESS_ID ACCESS_SECRET
-		export EMDASH_HEADERS
-	fi
+	if [[ -n "${ACCESS_HEADERS:+x}" ]]; then export EMDASH_HEADERS="$ACCESS_HEADERS"; fi
+fi
+
+SEARCH=unknown
+if [[ $MODE != first-deploy ]]; then
+	stage_start "episode search, before"
+	check_search
+	stage_end
+fi
+SEARCH_BEFORE=$SEARCH
+if [[ $SEARCH_BEFORE == unknown && $MODE != first-deploy && $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
+	die "couldn't check episode search, so a schema script could switch it off unnoticed. No script has run and nothing is deployed. Try again"
 fi
 
 if [[ $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
@@ -245,6 +279,10 @@ if [[ $DRY_RUN -eq 0 && ${#pending[@]} -gt 0 ]]; then
 		sha="$(shasum -a 256 "$SCHEMA_DIR/$name" | cut -d' ' -f1)"
 		d1 "INSERT INTO $LEDGER (script, sha256, applied_at, git_commit) VALUES ('$name', '$sha', '$(date -u +%Y-%m-%dT%H:%M:%SZ)', '$COMMIT')" >/dev/null
 		echo "recorded $name"
+		if [[ $SEARCH_BEFORE == works ]]; then
+			check_search
+			[[ $SEARCH == works ]] || die "episode search worked before $name and is now: $SEARCH. Stopped: nothing deployed, later scripts not run. $SEARCH_HELP Then run this again"
+		fi
 		stage_end
 	done
 fi
@@ -275,6 +313,16 @@ else
 	grep -q "Current Version ID" <<<"$deploy_out" || die "wrangler didn't report a new version: nothing was deployed"
 fi
 stage_end
+
+if [[ $DRY_RUN -eq 0 && $MODE != first-deploy ]]; then
+	stage_start "episode search, after"
+	check_search
+	if [[ $SEARCH != works ]]; then
+		[[ $SEARCH_BEFORE == works ]] && die "deployed, but episode search worked before and is now: $SEARCH. $SEARCH_HELP"
+		echo "NOTE: episode search on $SITE_URL is: $SEARCH. $SEARCH_HELP"
+	fi
+	stage_end
+fi
 
 echo
 echo "done in ${SECONDS}s: $WORKER at commit $COMMIT$([[ $DRY_RUN -eq 1 ]] && echo ' (dry run: nothing changed)')"

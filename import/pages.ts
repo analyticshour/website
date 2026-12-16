@@ -17,6 +17,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { checkSearch, checkSearchStillWorks } from "../site/scripts/check-search.ts";
 import { DATASET, linkDataset, mapPage, PAGES, type RawPage } from "./lib/map-page.ts";
 import { isUnresolved, MEDIA_FILE_PREFIX, SourceLibrary, TargetLibrary } from "./lib/media.ts";
 import { blockText, type PTBlock } from "./lib/wp-episode.ts";
@@ -70,6 +71,8 @@ const attachmentField = (schema.item.fields as { id: string; slug: string; type:
 if (attachmentField?.type !== "file") die("the pages collection has no attachment file field; nothing was written. Run schema/2026-12-12-add-page-attachment.sh first");
 if (!fields.has("title") || !fields.has("content")) die("the pages collection lacks title or content; nothing was written");
 if (schema.item.hasSeo !== true) die("the pages collection has SEO turned off; nothing was written");
+// An import must never leave search off (docs/decisions/0003-site-search.md).
+const searchBefore = await checkSearch(url);
 
 // ---------------------------------------------------------------------------
 // Which pages to write
@@ -201,3 +204,4 @@ if (args.report) {
 	writeFileSync(args.report, lines.join("\n"));
 	console.log(`report: ${args.report}`);
 }
+if (!dryRun) await checkSearchStillWorks(url, searchBefore);
