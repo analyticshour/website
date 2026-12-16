@@ -378,7 +378,8 @@ paragraph, so the import can't separate them. In the admin:
 | 8 | Locally Optimistic | | https://locallyoptimistic.com/community/ |
 
 3. Last Calls → Add New, for each of these four (from the review Sheet), with the
-   episode set to #192, then Publish. Then pick it as that link's Last Call. The
+   episode set to #192, then Publish. Then pick it as that link's Last Call and
+   publish the link again: until then the page shows the link as an ordinary one. The
    timestamp sets the order on the page.
 
 | Link | Name | Role | Timestamp |
