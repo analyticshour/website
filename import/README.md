@@ -72,7 +72,7 @@ Set `NODE_NO_WARNINGS=1` to hide Node's "SQLite is experimental" warning.
 
 Each episode is looked up by slug. If it's missing, the transform creates it. If it exists, the transform compares every field plus the SEO description, status, published date and scheduled time, and writes only the ones that differ. Stored values that the source no longer has are cleared. EmDash gives every text block, span and link a new random key on each WordPress import; the comparison leaves those out (`lib/pt-keys.ts`), so a fresh import rewrites only the episodes that really changed. An episode left alone keeps the keys it has.
 
-Links are matched by slug, `<episode slug>--link-<position>`. Each is compared on label, url, kind, position, its episode reference and its status, and written only if one differs. A link that points at an episode but matches none of its records (the source list got shorter, or an editor added one) is listed in the report and left in place, never deleted.
+Links are matched by slug, `<episode slug>--link-<position>`. Each is compared on label, url, kind, position, its episode reference and its status, and written only if one differs. A link that points at an episode but matches none of its records (the source list got shorter, or an editor added one) is listed in the report and left in place, never deleted. One exception: a record made from an old sponsor link (below) is moved to the trash, if its label and url are still the imported ones.
 
 Topics are compared with the episode's current terms and written only if they differ. The mapping wins: a topic added or removed in the admin is put back by a rerun, as with the other episode fields. A topic change doesn't touch the episode's fields or make a revision.
 
@@ -94,7 +94,7 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 | legacy_path | From `data/legacy-paths.json` (322 paths from the live sitemap). Never computed from the date. Posts not in the sitemap get none |
 | episode_number | From the title's #NNN. Empty for bonus episodes and for rebroadcasts, whose title carries the original's number (decision of Dec 11) |
 | audio_url | First line of the WordPress `enclosure`, with any `media.blubrry.com/<show>/` prefix removed (none in the Nov 30 or Dec 11 data) |
-| show_notes | Show-notes column before the first links list, with any notes after it appended. Left out: the links lists with their headings (they become `links` records, below) and the photo credit. Inline images stay in place, uploaded and pointed at the target's media (see featured_image for how they're found), and so does an image's click-through to a file of its own; one that can't be found is left out and listed in the report. A list counts as a links list when any item has a link and either most items do or it sits right under a heading-like line; other lists (prose like "a simple couple of questions:" followed by a numbered list) stay in the notes. A post can have several links lists |
+| show_notes | Show-notes column before the first links list, with any notes after it appended. Left out: the links lists with their headings (they become `links` records, below) and the photo credit. Inline images stay in place, uploaded and pointed at the target's media (see featured_image for how they're found), and so does an image's click-through to a file of its own; one that can't be found is left out and listed in the report. A list counts as a links list when any item has a link and either most items do or it sits right under a heading-like line; other lists (prose like "a simple couple of questions:" followed by a numbered list) stay in the notes. A post can have several links lists. The old Ask-Y and Stape paragraphs are left out too (Old sponsor text, below) |
 | photo_credit | "Tim Wilson" for anything published before #151 (2020-10-06), by date (decision of Dec 11). Otherwise the post's photo-credit line(s); if the show notes have none, a credit placed as the last line(s) of the transcript (#159, #160), which is then taken out of the transcript |
 | transcript | Contents of the "Episode Transcript" toggle; empty when there is no toggle. Images as in show_notes |
 | transcript_source | `legacy_machine` when there is a transcript, otherwise `none` |
@@ -102,9 +102,18 @@ Source: `ec_posts` in the raw import, one row per WordPress post. Raw HTML block
 | SEO title | Not set: the raw import has no Yoast title |
 | featured_image | The source's featured image, uploaded to EmDash media (only images an episode uses). Found by the raw import's media URL; the few inline images the WordPress importer left at their original `wp-content/uploads` URL are matched by filename, a resized copy (`name-300x168.png`) by its full-size original. Alt text from the media row. Episodes without one get none (the site shows a navy tile). The report lists each image and any that couldn't be found |
 
-| links | Every item of every links list becomes a `links` record with its episode reference, in list order (`position` from 1 within the episode). An item with one link: label = the item's text, url = the link (a link to a WordPress upload, such as a PDF, points at the target's copy of the file). An item with several links ("DFP, Splunk"): one record per link, labelled with that link's own text. An item with no link: kept, url empty, counted in the report. A leading "(Book)" or "[Book]" sets `kind`: the prefix maps by keyword to one of the closed list in `docs/requirements/last-calls-and-link-types.md` (`KIND_RULES` in `lib/links.ts`; Website, Course and Other are left to editors and the classifier pass) and is removed from the label; a prefix that names no kind ("(Google) Data Studio") stays in the label with no kind. With several links only the first record gets the kind. The reviewed sheet then sets `last_call` and corrects `kind` (below) |
+| links | Every item of every links list becomes a `links` record with its episode reference, in list order (`position` from 1 within the episode). An item with one link: label = the item's text, url = the link (a link to a WordPress upload, such as a PDF, points at the target's copy of the file). An item with several links ("DFP, Splunk"): one record per link, labelled with that link's own text. An item with no link: kept, url empty, counted in the report. A leading "(Book)" or "[Book]" sets `kind`: the prefix maps by keyword to one of the closed list in `docs/requirements/last-calls-and-link-types.md` (`KIND_RULES` in `lib/links.ts`; Website, Course and Other are left to editors and the classifier pass) and is removed from the label; a prefix that names no kind ("(Google) Data Studio") stays in the label with no kind. With several links only the first record gets the kind. The bare sponsor links of #171 to #201 are left out (Old sponsor text, below), and the links after them keep their positions. The reviewed sheet then sets `last_call` and corrects `kind` (below) |
 
 Out of scope for Phase 1: guests, episode_type, rebroadcast_of.
+
+## Old sponsor text
+
+The site shows sponsors from the `sponsors` collection, so every run leaves their old text out (`lib/sponsor-text.ts`, decision of Dec 16):
+
+- Paragraphs that start "This episode is (also) brought to you by" Prism from Ask-Y or Stape: 42, in #287 to #313. One over 300 characters stays, because something else is run into it. Any other paragraph with "brought to you by" stays and is listed in the report as an issue.
+- Links named just "ObservePoint" or "Conductrics" to their home page or the show's page there, in #171 to #201: 53. One that the Last Calls sheet puts in a Last Call stays. Links to their articles and tools stay.
+
+Recast's "Measurement Bite" paragraphs (#280 to #289) stay: they say what the segment covered. In #192 the links list is run into the show notes, so its two sponsor links are removed by hand.
 
 ## Last Calls
 
@@ -171,10 +180,10 @@ node import/sponsors.ts --url http://localhost:4321
 
 - Same `--url`, `EMDASH_TOKEN` and `EMDASH_HEADERS` rules as `pages.ts`. Run `schema/2026-12-16-create-sponsors.sh` and `transform.ts` first: a sponsor's dates are the publish dates its first and last episode have on that site. If one of those episodes is missing there, nothing is written.
 - A sponsor or link that already exists is left alone, in any status, including the trash, so edits made in the admin survive a rerun. Later changes to `sponsors.json` or to a link in the tracker don't reach an existing one either. A link made by hand counts as existing, whatever its slug.
-- Two exceptions. A draft that has this import's slug and was never published is taken for one that an interrupted run left half done, and is published. And a link in the trash is only recognised by its slug: one made by hand and then trashed is made again if the tracker has that episode.
+- Logos are the PNG files in `data/sponsor-logos/` that `sponsors.json` names (EmDash refuses SVG uploads). A sponsor with no logo gets the one named there, also on a rerun, and nothing else about it changes. One that has a logo keeps it.
+- Two more exceptions. A draft that has this import's slug and was never published is taken for one that an interrupted run left half done, and is published. And a link in the trash is only recognised by its slug: one made by hand and then trashed is made again if the tracker has that episode.
 - A rerun adds links the tracker has gained, for episodes that exist by then.
 - The tracker is read by its `Episode #` and `Stape Link` columns. Rows without a link are passed over; a bad address or an episode listed twice stops the import before it writes anything.
-- Logos aren't imported: upload them in the admin.
 - How the site uses all this: `docs/production.md`, "Sponsors".
 
 ## Before running against staging

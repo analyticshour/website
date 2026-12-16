@@ -14,6 +14,11 @@
 // "<episode slug>--link-<position>", so a rerun writes nothing. Links that
 // point at an episode but match none of its records are listed, not deleted.
 //
+// Old sponsor text: the sponsors' "brought to you by" paragraphs and their bare
+// links are left out (lib/sponsor-text.ts). A link record that an earlier
+// import made from one is moved to the trash; the links after it keep their
+// position, and so their slug and their row in the Last Calls sheet.
+//
 // Topics: each episode's terms in the `topics` taxonomy are set to its mapped
 // WordPress tags plus the per-episode additions (lib/topics.ts).
 //
@@ -50,6 +55,7 @@ import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/comp
 import { MEDIA_FILE_PREFIX, SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
 import { emptyStats, KINDS, type LinkRecord } from "./lib/links.ts";
 import { withoutKeys } from "./lib/pt-keys.ts";
+import { sponsorLink } from "./lib/sponsor-text.ts";
 import { TOPICS, unusedEpisodePaths } from "./lib/topics.ts";
 import { linkKey, parseCsv, readReview, type LastCallRecord, type ReviewedLink } from "./lib/reviewed-links.ts";
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
@@ -152,6 +158,20 @@ console.log(`last calls sheet: ${reviewed.stats.rows} rows, ${reviewed.stats.yes
 // Worth a look: a misspelled guest would show up here as a new person.
 if (newPeople.length) console.log(`last calls the sheet doesn't list, made from reassign_to (${newPeople.length}): ${newPeople.join(", ")}`);
 
+// Old sponsor links are left out only now: the sheet above is checked against
+// every WordPress link. One that the sheet puts in a Last Call stays.
+const sponsorLinks = new Map<string, LinkRecord[]>();
+for (const m of episodes) {
+	const gone = m.info.links.filter((r) => sponsorLink(m.data.episode_number, r) && reviewOf(m, r)?.lastCall == null);
+	if (!gone.length) continue;
+	sponsorLinks.set(m.slug, gone);
+	m.info.links = m.info.links.filter((r) => !gone.includes(r));
+}
+const sponsorLinkCount = [...sponsorLinks.values()].reduce((n, l) => n + l.length, 0);
+const withSponsorParagraph = episodes.filter((m) => m.info.sponsorParagraphs.length);
+const sponsorParagraphCount = withSponsorParagraph.reduce((n, m) => n + m.info.sponsorParagraphs.length, 0);
+console.log(`old sponsor text left out: ${sponsorParagraphCount} paragraphs in ${withSponsorParagraph.length} episodes, ${sponsorLinkCount} links in ${sponsorLinks.size}`);
+
 // ---------------------------------------------------------------------------
 // Write through EmDash's client
 
@@ -195,13 +215,13 @@ function differences(want: Mapped, have: Item): string[] {
 }
 
 function summarize(list: { action: string }[]): string {
-	return ["created", "updated", "unchanged", "would create", "would update"]
+	return ["created", "updated", "unchanged", "moved to the trash", "would create", "would update", "would move to the trash"]
 		.map((a) => [a, list.filter((o) => o.action === a).length] as const)
 		.filter(([, n]) => n > 0)
 		.map(([a, n]) => `${n} ${a}`)
 		.join(", ") || "none";
 }
-type Outcome = { slug: string; action: "created" | "updated" | "unchanged" | "would create" | "would update"; changed?: string[] };
+type Outcome = { slug: string; action: "created" | "updated" | "unchanged" | "moved to the trash" | "would create" | "would update" | "would move to the trash"; changed?: string[] };
 const outcomes: Outcome[] = [];
 
 const siteRequire = createRequire(resolve(repo, "site", "package.json"));
@@ -602,6 +622,16 @@ async function syncEpisodeLinks(m: Mapped) {
 		await publishEntry(LINKS, updated.item);
 		linkOutcomes.push({ slug, action: "updated", changed });
 	}
+	// Records an earlier import made from old sponsor links. Only as imported: one
+	// that an editor has turned into something else is listed below instead.
+	for (const r of sponsorLinks.get(m.slug) ?? []) {
+		const slug = linkSlug(m.slug, r.position);
+		const have = haveLinks.get(slug);
+		if (!have || have.data?.label !== r.label || have.data?.url !== r.url) continue;
+		wanted.add(slug);
+		if (!args["dry-run"]) await client.request("DELETE", `/content/${LINKS}/${encodeURIComponent(have.id)}`);
+		linkOutcomes.push({ slug, action: args["dry-run"] ? "would move to the trash" : "moved to the trash" });
+	}
 	for (const id of pointing) {
 		const it = linkById.get(id);
 		if (it && wanted.has(it.slug)) continue;
@@ -800,6 +830,16 @@ if (linkExtras.length) {
 	for (const x of linkExtras) L(`- ${code(x.episode)}: ${code(x.slug)} ${x.label}`);
 	L();
 }
+
+L(`## Old sponsor text left out`);
+L();
+L(`The site shows sponsors itself, so the import leaves out their old text (rules in ${code("import/lib/sponsor-text.ts")}). The other links keep their positions.`);
+L();
+L(`| | Count | Episodes |`);
+L(`|---|---:|---|`);
+L(`| "Brought to you by" paragraphs | ${sponsorParagraphCount} | ${withSponsorParagraph.map((m) => `#${m.data.episode_number}`).join(", ") || "none"} |`);
+L(`| Bare sponsor links | ${sponsorLinkCount} | ${episodes.filter((m) => sponsorLinks.has(m.slug)).map((m) => `#${m.data.episode_number}`).join(", ") || "none"} |`);
+L();
 
 L(`## Last Calls`);
 L();

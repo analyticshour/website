@@ -4,15 +4,16 @@
 //   node import/sponsors.ts --url http://localhost:4321 [--dry-run]
 //     [--stape-links ../design-handoff/stape-tracker.csv]
 //
-// Reads import/data/sponsors.json and the Stape tracker. A sponsor's dates are
+// Reads import/data/sponsors.json, the logos in import/data/sponsor-logos/ (PNG
+// only: EmDash refuses SVG uploads) and the Stape tracker. A sponsor's dates are
 // the publish dates of its first and last episode on the target site, so run
 // transform.ts first. Sponsors are edited in the admin from then on: anything
 // that already exists is never changed or brought back from the trash, so a
 // rerun only adds what is missing (a link the tracker has gained since, say).
-// Two exceptions: a never-published draft with one of this import's slugs is
+// Three exceptions: a sponsor that has no logo gets the one here, if there is
+// one (its other fields stay as they are); a never-published draft with one of this import's slugs is
 // published (an interrupted run left it), and a link in the trash is recognised
 // by its slug only, so a handmade one that was trashed is made again.
-// Logos are uploaded in the admin.
 //
 // Same --url rules, dev bypass, EMDASH_TOKEN and EMDASH_HEADERS as hosts.ts.
 // Run schema/2026-12-16-create-sponsors.sh first.
@@ -22,6 +23,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { contentHash, imageFieldValue, TargetLibrary, type SourceMedia } from "./lib/media.ts";
 import { readStapeLinks } from "./lib/stape-links.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,8 +49,23 @@ if (!isLocal && !process.env.EMDASH_HEADERS) die("EMDASH_HEADERS is not set (req
 const SPONSORS = "sponsors";
 const SPONSOR_LINKS = "sponsor_links";
 const STAPE = "stape";
-type Seed = { slug: string; name: string; default_url: string; first_episode: number; last_episode: number | null; placement: string | null; format: string; segment_name: string | null };
+type Seed = { slug: string; name: string; logo: string | null; default_url: string; first_episode: number; last_episode: number | null; placement: string | null; format: string; segment_name: string | null };
 const seeds = JSON.parse(readFileSync(resolve(here, "data", "sponsors.json"), "utf8")) as Seed[];
+
+/** A logo file, with the size read from its PNG header. */
+function logoFile(s: Seed): SourceMedia | null {
+	if (!s.logo) return null;
+	const path = resolve(here, "data", "sponsor-logos", s.logo);
+	let bytes: Buffer;
+	try {
+		bytes = readFileSync(path);
+	} catch {
+		return die(`${s.name}'s logo ${path} is missing; nothing was written`);
+	}
+	if (bytes.length < 24 || bytes.toString("latin1", 1, 4) !== "PNG") die(`${s.name}'s logo ${s.logo} isn't a PNG; nothing was written`);
+	return { storageKey: s.logo, filename: s.logo, mimeType: "image/png", width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), alt: s.name, contentHash: contentHash(bytes), path };
+}
+const logos = new Map(seeds.map((s) => [s.slug, logoFile(s)]));
 
 let trackerCsv = "";
 try {
@@ -80,10 +97,10 @@ async function fieldsOf(collection: string, wanted: string[]): Promise<Map<strin
 	for (const f of wanted) if (!fields.has(f)) die(`the ${collection} collection has no ${f} field; nothing was written. Run schema/2026-12-16-create-sponsors.sh first`);
 	return fields;
 }
-await fieldsOf(SPONSORS, ["name", "default_url", "start_date", "end_date", "placement", "format", "segment_name"]);
+await fieldsOf(SPONSORS, ["name", "logo", "default_url", "start_date", "end_date", "placement", "format", "segment_name"]);
 const linkFields = await fieldsOf(SPONSOR_LINKS, ["episode", "sponsor", "url"]);
 
-type Item = { id: string; slug: string; status: string; publishedAt: string | null; data: Record<string, unknown> };
+type Item = { id: string; slug: string; status: string; publishedAt: string | null; draftRevisionId?: string | null; data: Record<string, unknown> };
 async function listAll(path: string): Promise<Item[]> {
 	const out: Item[] = [];
 	let cursor: string | undefined;
@@ -121,7 +138,10 @@ const day = (iso: string) => iso.slice(0, 10);
 // ---------------------------------------------------------------------------
 // Write what is missing
 
-const count = { created: 0, finished: 0, "left alone": 0, skipped: 0 };
+const count = { created: 0, finished: 0, "logo added": 0, "left alone": 0, skipped: 0 };
+const media = new TargetLibrary(client, dryRun);
+if ([...logos.values()].some(Boolean)) await media.load();
+const imageId = (v: unknown) => (v as { id?: string } | null | undefined)?.id ?? null;
 /**
  * Create and publish an entry, unless it is there already. An entry that was
  * never published, and isn't in the trash, is one that an interrupted run left
@@ -151,7 +171,7 @@ async function ensure(collection: string, slug: string, have: Item | undefined, 
 	// Read back what EmDash holds.
 	const now = (await client.request("GET", `/content/${collection}/${encodeURIComponent(created.item.id)}`)).item as Item;
 	const sent = (body() as { data: Record<string, unknown> }).data;
-	const same = (a: unknown, b: unknown, k: string) => (k.endsWith("_date") && a && b ? Date.parse(String(a)) === Date.parse(String(b)) : (a ?? null) === (b ?? null));
+	const same = (a: unknown, b: unknown, k: string) => (k === "logo" ? imageId(a) === imageId(b) : k.endsWith("_date") && a && b ? Date.parse(String(a)) === Date.parse(String(b)) : (a ?? null) === (b ?? null));
 	const differ = Object.keys(sent).filter((k) => !same(now.data[k], sent[k], k));
 	if (now.status !== "published" || differ.length) die(`${slug}: what EmDash stored differs from what was sent (${[...differ, now.status].join(", ")})`);
 	say("created");
@@ -175,6 +195,28 @@ for (const s of seeds) {
 	};
 	const inTrash = trashedSponsors.some(matches(s));
 	const have = haveSponsors.find(matches(s));
+	const logo = logos.get(s.slug);
+	// The only field an existing sponsor is given, and only when it has none.
+	if (logo && have?.status === "published" && !imageId(have.data.logo)) {
+		if (have.draftRevisionId) console.log(`${s.slug}: has no logo, but has changes that aren't published: logo not added. Publish or discard them in the admin, then rerun`);
+		else {
+			const path = `/content/${SPONSORS}/${encodeURIComponent(have.id)}`;
+			const value = imageFieldValue(await media.ensure(logo), s.name);
+			if (!dryRun) {
+				await client.request("PUT", path, { data: { logo: value } });
+				await client.request("POST", `${path}/publish`, {});
+				const now = (await client.request("GET", path)).item as Item;
+				const differ = Object.keys(have.data).filter((k) => k !== "logo" && JSON.stringify(now.data[k] ?? null) !== JSON.stringify(have.data[k] ?? null));
+				if (now.status !== "published" || imageId(now.data.logo) !== value.id || differ.length) die(`${s.slug}: after adding the logo, EmDash holds something else (${[...differ, now.status].join(", ")})`);
+			}
+			count["logo added"]++;
+			console.log(`${s.slug}: ${dryRun ? "would add" : "added"} its logo ${s.logo}; its other fields are left alone`);
+			if (s.slug === STAPE) stapeId = have.id;
+			continue;
+		}
+	}
+	const creating = !have && !inTrash;
+	if (logo && creating) Object.assign(data, { logo: imageFieldValue(await media.ensure(logo), s.name) });
 	const id = await ensure(SPONSORS, s.slug, have, inTrash, () => ({ data }), ` · #${s.first_episode} to ${s.last_episode ? `#${s.last_episode}` : "now"}, ${day(data.start_date)} to ${data.end_date ? day(data.end_date) : "(none)"}`);
 	if (s.slug === STAPE) {
 		stapeId = id;
@@ -198,4 +240,7 @@ for (const [number, link] of [...tracker.links].sort((a, b) => a[0] - b[0])) {
 	const have = haveLinks.find((i) => i.slug === slug) ?? haveLinks.find((i) => ofStape.has(i.id) && ofEpisode.has(i.id));
 	await ensure(SPONSOR_LINKS, slug, have, trashedLinks.some((i) => i.slug === slug), () => ({ data: { url: link }, references: { episode: [episode.id], sponsor: [stapeId] } }), ` · #${number} ${link}`);
 }
+if (media.uploads.length) console.log(`media: ${media.uploads.map((u) => `${u.filename} ${u.action}`).join(", ")}`);
+const noLogo = seeds.filter((s) => !s.logo).map((s) => s.name);
+if (noLogo.length) console.log(`no logo file in sponsors.json, so the site shows the name unless the admin has one: ${noLogo.join(", ")}`);
 console.log(`${dryRun ? "dry run, nothing written: " : ""}${Object.entries(count).map(([k, n]) => `${n} ${k}`).join(", ")}`);

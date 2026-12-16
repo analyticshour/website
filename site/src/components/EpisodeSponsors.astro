@@ -13,7 +13,6 @@ const { sponsors, class: cls } = Astro.props;
 <section class:list={["episode-sponsors", cls]} aria-label="Sponsors">
 	<h2 class="eyebrow">This episode was supported by</h2>
 	<SponsorLogos sponsors={sponsors} />
-	<p>Sponsors at the time this episode aired</p>
 </section>
 
 <style>
@@ -26,12 +25,8 @@ const { sponsors, class: cls } = Astro.props;
 		gap: 14px;
 		color: var(--muted);
 	}
-	h2,
-	p {
+	h2 {
 		margin: 0;
-	}
-	p {
-		font-size: 13px;
 	}
 	@media (max-width: 600px) {
 		.episode-sponsors {

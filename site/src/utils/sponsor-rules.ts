@@ -36,6 +36,13 @@ export function inTurn<T extends Sponsor>(sponsors: T[], turn: number): T[] {
 	return [...list.slice(first), ...list.slice(0, first)];
 }
 
+/** The sponsors of an episode published at `moment`, in order. Not published: none. */
+export function sponsorsAt<T extends Sponsor>(all: T[], moment: string | Date | null | undefined, timeZone: string, turn: number): T[] {
+	if (!moment) return [];
+	const day = dayIn(moment, timeZone);
+	return inTurn(all.filter((s) => covers(s, day, timeZone)), turn);
+}
+
 /**
  * An episode's turn. With two sponsors, odd episodes start with the one who
  * has been with the show longest and even ones with the other, as the audio

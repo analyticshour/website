@@ -111,7 +111,8 @@ for the database. The restore doesn't remove files added to R2 since.
 Each step is rerunnable. The cutover import runs on top of the rehearsal's data:
 no wipe (decided Dec 14). What a rerun does to what is already there
 (`import/README.md`): episodes are brought back in line with WordPress (fields,
-topics, links), so no episode edits on production before cutover; pages and
+topics, links; the old sponsor text is left out, and the link records made from
+it at the rehearsal go to the trash), so no episode edits on production before cutover; pages and
 hosts that exist are left alone, so a WordPress page edited after the rehearsal
 isn't brought over again. Sponsors that exist are left alone too.
 
@@ -182,7 +183,9 @@ node import/transform.ts --url $PROD --last-calls $CSV --dry-run --report "$OUT/
 Before going on, check that the promote printed a bookmark and ended without an
 error, and read `$OUT/dry-run.md`: the "Changes vs" section lists what
 really changed in WordPress since the rehearsal. Also check the skipped posts,
-the images not found, and that links and Last Calls are mostly "unchanged".
+the images not found, and that links and Last Calls are mostly "unchanged". "Old
+sponsor text left out" should say 42 paragraphs and 53 links; at the first run
+after Dec 16, as many links "would move to the trash".
 
 **6. Production: import.** Reports go in `$OUT`, not the repository: the promote
 refuses a checkout with untracked files. Commit them later from a worktree.
@@ -300,17 +303,20 @@ from its first and last episode.
    the same one: changing it later can move a sponsor's first or last day by one.
 2. With `PROD`, `EMDASH_TOKEN` and `EMDASH_HEADERS` set as in step 5 of the import,
    from the repository root: `node import/sponsors.ts --url $PROD --dry-run`, then
-   without `--dry-run`. Expect 7 sponsors and 15 Stape links created, then, on a
+   without `--dry-run`. Expect 7 sponsors, with the logos that
+   `import/data/sponsors.json` names, and 15 Stape links created, then, on a
    second run, 22 left alone. Then `unset EMDASH_TOKEN EMDASH_HEADERS`.
-3. In the admin (Tim): upload each sponsor's logo, and correct the default links
-   of the current ones.
+3. In the admin (Tim): check the sponsors, and upload a logo for any that the
+   script says has none.
 
 ## Sponsors: adding one, and setting an episode's link
 
 For post-production. Everything is in the admin, and nothing needs a deploy.
 
 The site works out who to show: an episode page shows every sponsor whose dates
-cover the day the episode came out, and the home page shows today's sponsors.
+cover the day the episode came out, and the home page shows the sponsors of the
+latest episode. A new sponsor appears there with their first episode, and one who
+leaves is gone when the next episode comes out.
 Nobody picks sponsors per episode. With two sponsors, odd and even episodes swap
 the order, as the audio does.
 

@@ -7,7 +7,7 @@ import SponsorLogos from "../components/SponsorLogos.astro";
 import Base from "../layouts/Base.astro";
 import { activeHosts } from "../utils/hosts";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
-import { currentSponsors } from "../utils/sponsors";
+import { homeSponsors } from "../utils/sponsors";
 import {
 	episodeDescription,
 	episodeUrl,
@@ -42,7 +42,7 @@ const { siteTitle, siteTagline } = resolveStarterSiteIdentity(settings);
 const { hosts, cacheHint: hostsHint } = await activeHosts();
 if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 
-const { sponsors, tags: sponsorTags } = await currentSponsors(settings.timezone || "UTC");
+const { sponsors, tags: sponsorTags } = await homeSponsors(latest, settings.timezone || "UTC");
 if (Astro.cache?.enabled) Astro.cache.set({ tags: sponsorTags });
 ---
 

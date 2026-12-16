@@ -2,7 +2,7 @@
 // (edited in the admin: docs/production.md, "Sponsors").
 import { getEmDashCollection } from "emdash";
 import { allReferences, type EpisodeData } from "./episodes";
-import { covers, dayIn, dayTurn, episodeTurn, inTurn, type Sponsor } from "./sponsor-rules";
+import { dayIn, dayTurn, episodeTurn, sponsorsAt, type Sponsor } from "./sponsor-rules";
 
 /** A sponsor as a page shows it: its logo (or name), and where that points. */
 export type ShownSponsor = { name: string; logo: Sponsor["logo"]; url: string | null };
@@ -16,11 +16,14 @@ async function allSponsors(): Promise<{ all: Sponsor[]; tags: string[] }> {
 	return { all: entries.map((e) => e.data as Sponsor), tags: [...(cacheHint?.tags ?? [])] };
 }
 
-/** Today's sponsors, for the home page. The order moves on by one each day. */
-export async function currentSponsors(timeZone: string, now = new Date()): Promise<Shown> {
+/**
+ * The home page's sponsors: those of the latest public episode, so they change
+ * when an episode comes out, not on a date in between. Each has its default
+ * link, and the order moves on by one each day.
+ */
+export async function homeSponsors(latest: EpisodeData | undefined, timeZone: string, now = new Date()): Promise<Shown> {
 	const { all, tags } = await allSponsors();
-	const today = dayIn(now, timeZone);
-	return { sponsors: inTurn(all.filter((s) => covers(s, today, timeZone)), dayTurn(today)).map((s) => show(s)), tags };
+	return { sponsors: sponsorsAt(all, latest?.publishedAt, timeZone, dayTurn(dayIn(now, timeZone))).map((s) => show(s)), tags };
 }
 
 /**
@@ -30,9 +33,7 @@ export async function currentSponsors(timeZone: string, now = new Date()): Promi
  */
 export async function episodeSponsors(ep: EpisodeData, timeZone: string): Promise<Shown> {
 	const { all, tags } = await allSponsors();
-	if (!ep.publishedAt) return { sponsors: [], tags };
-	const day = dayIn(ep.publishedAt, timeZone);
-	const sponsors = inTurn(all.filter((s) => covers(s, day, timeZone)), episodeTurn(ep.episode_number));
+	const sponsors = sponsorsAt(all, ep.publishedAt, timeZone, episodeTurn(ep.episode_number));
 	if (!sponsors.length) return { sponsors: [], tags };
 
 	const links = await allReferences<{ url?: string }>("episodes", ep.id, "sponsor_links");

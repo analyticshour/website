@@ -1,11 +1,11 @@
 // Which sponsors a page shows, and in what order (src/utils/sponsor-rules.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { covers, dayIn, dayTurn, episodeTurn, inTurn, type Sponsor } from "../src/utils/sponsor-rules.ts";
+import { covers, dayIn, dayTurn, episodeTurn, inTurn, sponsorsAt, type Sponsor } from "../src/utils/sponsor-rules.ts";
 
 const NY = "America/New_York";
 // As seeded: episodes publish at 1:05 AM Eastern, and a sponsor's dates are those of its first and last episode.
-const askY: Sponsor = { id: "a", name: "Ask-Y", start_date: "2026-02-17T06:05:00.000Z" };
+const askY: Sponsor = { id: "a", name: "Ask-Y", start_date: "2025-12-23T06:05:00.000Z" };
 const stape: Sponsor = { id: "s", name: "Stape", start_date: "2026-06-09T05:05:00.000Z" };
 const recast: Sponsor = { id: "r", name: "Recast", start_date: "2025-09-16T05:05:00.000Z", end_date: "2026-01-20T06:05:00.000Z" };
 const names = (list: Sponsor[]) => list.map((s) => s.name).join(", ");
@@ -30,7 +30,7 @@ test("no end date is current; no start date, or one to come, is not shown", () =
 	assert.equal(covers(askY, "2030-01-01", NY), true);
 	assert.equal(covers({ ...askY, end_date: "" }, "2030-01-01", NY), true);
 	assert.equal(covers({ ...askY, start_date: null }, "2030-01-01", NY), false);
-	assert.equal(covers(askY, "2026-02-16", NY), false);
+	assert.equal(covers(askY, "2025-12-22", NY), false);
 });
 
 test("odd and even episodes swap the order, as the audio reads do", () => {
@@ -40,6 +40,17 @@ test("odd and even episodes swap the order, as the audio reads do", () => {
 	assert.equal(order(307), "Ask-Y, Stape");
 	assert.equal(order(null), "Ask-Y, Stape", "a bonus episode has no number");
 	assert.equal(order(0), "Stape, Ask-Y", "never a negative place");
+});
+
+test("the home page's sponsors change when an episode comes out, not between episodes", () => {
+	const on = (latest: string | null) => names(sponsorsAt([recast, askY, stape], latest, NY, 0));
+	// #289 is Recast's last: they stay until #290 is out.
+	assert.equal(on("2026-01-20T06:05:00.000Z"), "Recast, Ask-Y");
+	assert.equal(on("2026-02-03T06:05:00.000Z"), "Ask-Y");
+	// #298, then #299, Stape's first.
+	assert.equal(on("2026-05-26T05:05:00.000Z"), "Ask-Y");
+	assert.equal(on("2026-06-09T05:05:00.000Z"), "Ask-Y, Stape");
+	assert.equal(on(null), "", "no public episode");
 });
 
 test("the home page's order moves on by one a day, with any number of sponsors", () => {
