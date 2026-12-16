@@ -10,7 +10,8 @@
 // emdash package is upgraded. test/search.test.ts builds one with the installed
 // version and runs these queries on it; `npm run build` runs it.
 //
-// No imports, so that test can load this file in plain Node.
+// Imports nothing that needs Astro, so that test can load this file in plain Node.
+import { publicYetSql } from "./public-yet.ts";
 
 /** Runs one read-only statement. In the Worker: D1. In the test: node:sqlite. */
 export type Query = <T>(sql: string, params?: (string | number)[]) => Promise<T[]>;
@@ -172,12 +173,8 @@ export type EpisodeHit = Pick<EpisodeRow, "id" | "slug" | "title" | "episode_num
 
 export type EpisodeResults = { total: number; page: number; pages: number; hits: EpisodeHit[] };
 
-/** Published, not in the trash, and not dated in the future, whatever the status says. */
-const isOut = (table: string) =>
-	`${table}.status = 'published' AND ${table}.deleted_at IS NULL AND (${table}.published_at IS NULL OR julianday(${table}.published_at) <= julianday('now'))`;
-
 /**
- * Published episodes matching a query, none dated in the future, best first:
+ * Public episodes (public-yet.ts) matching a query, best first:
  *   4  the episode with that number
  *   3  title or guest
  *   2  topic or description (show notes), or title and description together
@@ -199,7 +196,7 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 		query<{ id: string; label: string }>("SELECT translation_group AS id, label FROM taxonomies WHERE name IN ('topics', 'guests')"),
 		// EmDash makes the index first and fills it after: it can be there and empty.
 		query<{ empty: number }>(
-			`SELECT NOT EXISTS (SELECT 1 FROM "${EPISODES_INDEX}") AND EXISTS (SELECT 1 FROM ec_episodes e WHERE ${isOut("e")}) AS empty`,
+			`SELECT NOT EXISTS (SELECT 1 FROM "${EPISODES_INDEX}") AND EXISTS (SELECT 1 FROM ec_episodes e WHERE ${publicYetSql("e")}) AS empty`,
 		).catch(() => [{ empty: 0 }]), // no such table: indexColumns says so
 	]);
 	if (state?.empty) throw new SearchUnavailableError(`${EPISODES_INDEX} is empty: filling it failed`);
@@ -224,7 +221,7 @@ export async function searchEpisodes(query: Query, q: string, page = 1): Promise
 			e.id IN (SELECT id FROM "${EPISODES_INDEX}" WHERE ${match} ?7) AS near_transcript
 		FROM found JOIN ec_episodes e ON e.id = found.id
 			LEFT JOIN matched ON matched.id = e.id LEFT JOIN tagged ON tagged.id = e.id
-		WHERE ${isOut("e")}`,
+		WHERE ${publicYetSql("e")}`,
 		[
 			`({title show_notes} : (${phrase} OR ${all})) OR (transcript : (${phrase} OR ${near})) OR ${split}`,
 			JSON.stringify(termIds),
