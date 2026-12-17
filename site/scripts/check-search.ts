@@ -36,11 +36,15 @@ export function readSearchPage(status: number, html: string): SearchState {
 /** Whether a search for "privacy" finds the Privacy Policy page. */
 export const findsPrivacyPage = (html: string) => /href="\/privacy-policy\/?"/.test((html.split(/<main\b/)[1] ?? "").split("</main>")[0]);
 
-/** Asks the site, three times at most: a deploy or a slow start can drop one request. */
+/**
+ * Asks the site, three times at most: a deploy or a slow start can drop one request.
+ * After a 429 (the zone's rate-limit rule on /search/, docs/production.md "Rate
+ * limits": it blocks for 10 seconds) it waits that out before asking again.
+ */
 export async function checkSearch(url: string): Promise<SearchState> {
 	let result = await ask(url);
 	for (let i = 0; i < 2 && result.state === "unknown"; i++) {
-		await new Promise((r) => setTimeout(r, 3000));
+		await new Promise((r) => setTimeout(r, / HTTP 429\b/.test(result.detail) ? 11_000 : 3000));
 		result = await ask(url);
 	}
 	return result;

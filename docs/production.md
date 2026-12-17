@@ -21,7 +21,7 @@ the keychain, never typed or printed; see `docs/credentials.md`):
 |---|---|
 | `EMDASH_ENCRYPTION_KEY` | keychain `aph-production-emdash-encryption-key` (production's own; a copy in the Passwords note) |
 | `FORM_WEBHOOK_SECRET` | keychain `aph-form-webhook-secret`, the Topic Manager's shared secret |
-| `TURNSTILE_SECRET_KEY` | until launch, Cloudflare's always-pass test secret; at launch, the analyticshour.io widget's secret |
+| `TURNSTILE_SECRET_KEY` | keychain `aph-production-turnstile-secret`, the analyticshour.io widget's secret (since Dec 17) |
 
 ```bash
 # from site/. Each `secret put` deploys the secret by itself: no deploy follows.
@@ -34,8 +34,8 @@ v="$(security find-generic-password -s aph-production-emdash-encryption-key -w)"
   printf '%s' "$v" | npx wrangler secret put EMDASH_ENCRYPTION_KEY --env production; unset v
 v="$(security find-generic-password -s aph-form-webhook-secret -w)" && [ -n "$v" ] &&
   printf '%s' "$v" | npx wrangler secret put FORM_WEBHOOK_SECRET --env production; unset v
-# Cloudflare's public always-pass test secret, until launch
-printf '%s' 1x0000000000000000000000000000000AA | npx wrangler secret put TURNSTILE_SECRET_KEY --env production
+v="$(security find-generic-password -s aph-production-turnstile-secret -w)" && [ -n "$v" ] &&
+  printf '%s' "$v" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production; unset v
 ```
 
 The key goes into `security` on its input, not as an argument. Copy it from
@@ -98,10 +98,13 @@ for the database. The restore doesn't remove files added to R2 since.
    tokens (scopes as staging's, in `docs/credentials.md`) and put them in the
    keychain.
 6. A Turnstile widget for analyticshour.io, www.analyticshour.io and the
-   workers.dev host. Its secret goes in the keychain as
-   `aph-production-turnstile-secret`; its site key, `0x4AAAAAAGxJHFoys-FGbShy`
-   (public), goes in the launch PR. Both
-   are used at launch.
+   workers.dev host. Its secret is in the keychain as
+   `aph-production-turnstile-secret` and is the Worker secret
+   `TURNSTILE_SECRET_KEY`; its site key, `0x4AAAAAAGxJHFoys-FGbShy` (public), is
+   in `env.production.vars`. Production has used both since Dec 17, so the form
+   on the workers.dev address runs the real check; `FORM_WEBHOOK_TEST` "true"
+   keeps those submissions tests until launch. `TURNSTILE_HOSTNAME` lists the
+   workers.dev host until the launch PR removes it.
 7. The www Redirect Rule (zone analyticshour.io → Rules → Redirect Rules):
    when hostname equals `www.analyticshour.io`, redirect to
    `concat("https://analyticshour.io", http.request.uri.path)`, status 301,
@@ -418,8 +421,8 @@ In this order, right after an episode publishes (decisions README: after #313):
    another run of `transform.ts` would undo it.
 2. Attach analyticshour.io to `aph-site-production` as a custom domain,
    removing its WordPress A record as you do. Replace www's WordPress A record
-   with a proxied record (AAAA `100::`) so the www Redirect Rule (setup step 7) answers it. The site is public from here, still with the test
-   Turnstile keys and `FORM_WEBHOOK_TEST` "true": keep steps 2 to 4 short.
+   with a proxied record (AAAA `100::`) so the www Redirect Rule (setup step 7) answers it. The site is public from here, still with
+   `FORM_WEBHOOK_TEST` "true": keep steps 2 to 4 short.
 3. Move the admin to analyticshour.io before workers.dev goes away (Tim, the
    only admin until step 9):
    - Settings → General → "Change domain" to https://analyticshour.io. It checks
@@ -429,26 +432,24 @@ In this order, right after an episode publishes (decisions README: after #313):
    - Signed in at the workers.dev address, use "Continue on analyticshour.io"
      to add a passkey there (a passkey only works on the host it was made on),
      then sign in on analyticshour.io to confirm. Admins use analyticshour.io, not www.
-4. Merge the launch PR: `FORM_WEBHOOK_TEST` "false" and the real
-   `TURNSTILE_SITE_KEY` in `env.production.vars`, `workers_dev: false` in
+4. Merge the launch PR: in `env.production.vars`, `FORM_WEBHOOK_TEST` "false" and
+   `TURNSTILE_HOSTNAME` without the workers.dev host; `workers_dev: false` in
    `env.production`, and in `site/scripts/deploy-production.sh` `SITE_URL`
    https://analyticshour.io and `ACCESS_EXPECTED=0`. Also `$OUT/old-uploads.json` as
    `site/src/data/old-uploads.json`, if the final import said it differs.
 5. From `site/`, `npx wrangler secret list --env production` (names only): if it
-   fails, sign in with `npx wrangler login` first. Then `npm run deploy:production`,
-   and the real Turnstile secret straight after:
-   `v="$(security find-generic-password -s aph-production-turnstile-secret -w)" && [ -n "$v" ] && printf '%s' "$v" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production; unset v`.
-   In between, the form asks visitors to try again in a few minutes: it refuses
-   the test secret once submissions are real.
+   fails, sign in with `npx wrangler login` first. Then `npm run deploy:production`.
+   The Turnstile keys are already the real ones (setup step 6).
 6. Remove the Cloudflare Access application for the workers.dev address (the
    deploy turned that address off).
-7. Check again that Tim can sign in on analyticshour.io, and that
+7. The rate-limit rule (see "Rate limits" below), now that analyticshour.io
+   goes through Cloudflare. Then check again that Tim can sign in on analyticshour.io, and that
    https://www.analyticshour.io/about/?x=1 redirects (301) to
    https://analyticshour.io/about/?x=1. The addresses in `/sitemap-episodes.xml`
    start with https://analyticshour.io. Old addresses redirect: from `site/`,
    `EMDASH_HEADERS="X-Check: 1" node scripts/check-episode-routes.mjs --url https://analyticshour.io`
    ends with "all checks passed" (it insists on a header; any will do now that Access
-   is off).
+   is off). The rate-limit check in "Rate limits" below.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@. Run `npx wrangler tail --env production` (from `site/`) in another
    terminal first: if the form refuses it, a `[topic-form]` line says why (no
@@ -476,3 +477,45 @@ recovery links. A passkey only works on the host it was made on, and EmDash
 refuses a second invite for an address that already has a user (an accepted
 invite creates the user; an unaccepted one blocks nothing). An invite made on
 analyticshour.io after cutover avoids all three.
+
+## Rate limits
+
+One Cloudflare rate-limit rule on the analyticshour.io zone, for `/search/` (each
+search runs a query) and the Propose a Topic page. It only sees traffic through
+the zone, so it does nothing until launch step 2; the workers.dev address is never
+covered.
+
+The zone is on the Free plan (checked Dec 17), which allows one rate-limit rule,
+counted per IP, over 10 seconds, blocking for 10 seconds, matching on the path
+only: not on the request method. So both pages share one rule, and the form page
+counts views as well as submissions. 5 requests in 10 seconds is about 30 a
+minute. Turnstile already stops automated submissions; this rule stops one
+address hammering search or the form. Two rules with their own limits (30 a
+minute for search, 5 a minute for the form) need the Pro plan; counting only
+POSTs needs Business.
+
+Dashboard (Tim), zone analyticshour.io:
+
+1. Security → Security rules → Create rule → Rate limiting rules.
+2. Rule name: `Search and Propose a Topic`.
+3. If incoming requests match: Field "URI Path", Operator "is in", values
+   `/search/`, `/search`, `/propose-a-topic/`, `/propose-a-topic`. Then "And",
+   Field "Verified Bot", value off. "Edit expression" should then show
+   `(http.request.uri.path in {"/search/" "/search" "/propose-a-topic/" "/propose-a-topic"} and not cf.client.bot)`.
+   Verified bots are left out because the 196 old `/guests/<name>/` addresses
+   redirect to a search: Google recrawling them after cutover would otherwise be
+   blocked, and slow its crawl of the whole site.
+4. With the same characteristics: IP (the only choice).
+5. When rate exceeds: Requests `5`, Period `10 seconds`.
+6. Then take action: Block. Duration: `10 seconds`.
+7. Deploy. The rule is listed as active.
+
+To check it (launch step 7): about ten quick searches from one browser (Cloudflare
+counts approximately, per data center); one of them shows Cloudflare's block page
+(HTTP 429), and searching works again about 10 seconds later. Security → Analytics
+→ Events lists the block under the rule's name.
+
+Scripts that search the site count too: `scripts/check-search.ts` (run by the
+promote around every schema script, and by the imports) waits out a 429 before
+asking again. Anything new that searches the site in a loop has to space its
+requests out the same way; a header can't exempt it on this plan.
