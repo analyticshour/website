@@ -25,6 +25,8 @@ test("letters with accents are letters, and accented vowels are vowels", () => {
 	assert.equal(pigLatinWord("résumé"), "ésuméray");
 	assert.equal(pigLatinWord("élan"), "élanway");
 	assert.equal(pigLatin("Søren's café"), "Øren'ssay afécay");
+	assert.equal(pigLatin("cafe\u0301"), "afécay");
+	assert.equal(pigLatin("日本語"), "日本語ay");
 });
 
 test("only words change: numbers, punctuation and spacing stay", () => {

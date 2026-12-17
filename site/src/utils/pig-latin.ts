@@ -33,10 +33,10 @@ export function pigLatinWord(word: string): string {
 	}
 	// No vowel at all ("hmm", "TV"): just add "ay".
 	const result = split === 0 ? `${word}way` : split >= word.length ? `${word}ay` : `${word.slice(split)}${word.slice(0, split)}ay`;
-	if (letters.length > 1 && letters === letters.toUpperCase()) return result.toUpperCase();
+	if (letters.length > 1 && letters === letters.toUpperCase() && letters !== letters.toLowerCase()) return result.toUpperCase();
 	if (word[0] === word[0].toUpperCase()) return result[0].toUpperCase() + result.slice(1).toLowerCase();
 	return result;
 }
 
 /** Every word in a text in Pig Latin; everything else as it was. */
-export const pigLatin = (text: string): string => text.replace(WORD, pigLatinWord);
+export const pigLatin = (text: string): string => text.normalize("NFC").replace(WORD, pigLatinWord);
