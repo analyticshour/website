@@ -14,9 +14,14 @@
 #   id               UUID
 #   name, email      as typed
 #   address          the postal address, as it goes on the envelope (line breaks kept)
+#   podcast_stickers, analyst_stickers   how many of each kind, 0 to 5 (at
+#                    least one in all: the form checks that)
 #   submitted_at     ISO 8601, UTC
 #   test             1 when FORM_WEBHOOK_TEST isn't "false" (staging), else 0
 #   sent_at          when an admin marked the stickers sent; NULL until then
+#
+# The two quantity columns came a day later than the table; where the table
+# already exists without them (staging), the script adds them.
 #
 # Additive. Run it before deploying the code that uses it. Row type:
 # site/src/utils/sticker-requests.ts (StickerRequestRow).
@@ -46,6 +51,19 @@ fi
 export NODE_NO_WARNINGS=1
 
 d1() { npx --no-install wrangler d1 execute "$DB" "$WHERE" --yes --command "$1"; }
+command -v jq >/dev/null || die "jq is required"
+
+# Adds a column unless the table has it. $1 = name, $2 = its definition.
+ensure_column() {
+	local has
+	has="$(npx --no-install wrangler d1 execute "$DB" "$WHERE" --yes --json \
+		--command "SELECT count(*) AS n FROM pragma_table_info('sticker_requests') WHERE name = '$1'" | jq -r '.[0].results[0].n')"
+	case "$has" in
+		1) echo "== sticker_requests.$1 already there" ;;
+		0) echo "== adding sticker_requests.$1"; d1 "ALTER TABLE sticker_requests ADD COLUMN $1 $2" ;;
+		*) die "couldn't read sticker_requests' columns" ;;
+	esac
+}
 
 show() {
 	echo "== sticker_requests ($1)"
@@ -59,10 +77,15 @@ d1 "CREATE TABLE IF NOT EXISTS sticker_requests (
 	name TEXT NOT NULL,
 	email TEXT NOT NULL,
 	address TEXT NOT NULL,
+	podcast_stickers INTEGER NOT NULL DEFAULT 0 CHECK (podcast_stickers BETWEEN 0 AND 5),
+	analyst_stickers INTEGER NOT NULL DEFAULT 0 CHECK (analyst_stickers BETWEEN 0 AND 5),
 	submitted_at TEXT NOT NULL,
 	test INTEGER NOT NULL DEFAULT 0 CHECK (test IN (0, 1)),
 	sent_at TEXT
 );
 CREATE INDEX IF NOT EXISTS sticker_requests_submitted ON sticker_requests (submitted_at);"
+
+ensure_column podcast_stickers "INTEGER NOT NULL DEFAULT 0 CHECK (podcast_stickers BETWEEN 0 AND 5)"
+ensure_column analyst_stickers "INTEGER NOT NULL DEFAULT 0 CHECK (analyst_stickers BETWEEN 0 AND 5)"
 
 show after

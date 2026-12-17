@@ -16,6 +16,7 @@ import {
 	listStickerRequests,
 	markStickerRequestSent,
 	sameOrigin,
+	STICKER_KINDS,
 	STICKER_LIST_PATH,
 	type StickerEnv,
 } from "../../utils/sticker-requests";
@@ -73,6 +74,9 @@ const day = (iso: string | null) => (iso ? formatEpisodeDate(new Date(iso), "sho
 							<h2>{r.name}</h2>
 							<a href={`mailto:${r.email}`}>{r.email}</a>
 						</div>
+						<p class="stickers">
+							{STICKER_KINDS.map((k) => `${k.short}: ${r[k.column]}`).join(" · ")}
+						</p>
 						<pre class="address">{r.address}</pre>
 						<p class="meta">
 							Requested {day(r.submitted_at)}
@@ -151,6 +155,10 @@ const day = (iso: string | null) => (iso ? formatEpisodeDate(new Date(iso), "sho
 	.who h2 {
 		margin: 0;
 		font-size: 20px;
+	}
+	.stickers {
+		margin: 0;
+		font-weight: 600;
 	}
 	.address {
 		margin: 0;

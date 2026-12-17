@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
 	canSeeStickerRequests,
 	LIMITS,
+	quantities,
+	quantity,
 	readStickerFields,
 	sameOrigin,
 	slackMessage,
@@ -17,7 +19,13 @@ const form = (fields: Record<string, string>) => {
 	for (const [k, v] of Object.entries(fields)) f.append(k, v);
 	return f;
 };
-const ok = { name: "Ada Lovelace", email: "ada@example.com", address: "Ada Lovelace\n12 St James's Square\nLondon SW1Y 4JH\nUnited Kingdom" };
+const ok = {
+	name: "Ada Lovelace",
+	email: "ada@example.com",
+	address: "Ada Lovelace\n12 St James's Square\nLondon SW1Y 4JH\nUnited Kingdom",
+	podcastStickers: "2",
+	analystStickers: "0",
+};
 
 test("a complete request passes, with its line breaks kept", () => {
 	const fields = readStickerFields(form({ ...ok, address: "  Ada Lovelace  \r\n12 St James's Square \r\nLondon\r\n" }));
@@ -27,11 +35,25 @@ test("a complete request passes, with its line breaks kept", () => {
 });
 
 test("missing, too long or one-line fields are refused", () => {
-	const errors = validateSticker(readStickerFields(form({ name: "", email: "not an email", address: "" })));
-	assert.deepEqual(Object.keys(errors).sort(), ["address", "email", "name"]);
+	const errors = validateSticker(readStickerFields(form({ name: "", email: "not an email", address: "", podcastStickers: "0" })));
+	assert.deepEqual(Object.keys(errors).sort(), ["address", "email", "name", "stickers"]);
 	assert.ok(validateSticker({ ...ok, name: "x".repeat(LIMITS.name + 1) }).name);
 	assert.ok(validateSticker({ ...ok, address: `a\n${"x".repeat(LIMITS.address)}` }).address);
 	assert.ok(validateSticker({ ...ok, address: "Ada Lovelace, 12 St James's Square, London" }).address);
+});
+
+test("0 to 5 of each kind, at least one in all", () => {
+	assert.deepEqual(quantities(readStickerFields(form(ok))), { podcastStickers: 2, analystStickers: 0 });
+	assert.deepEqual(quantities(readStickerFields(form({ ...ok, podcastStickers: "", analystStickers: "5" }))), { podcastStickers: 0, analystStickers: 5 });
+	for (const fine of ["0", "1", "5", "05"]) assert.equal(quantity(fine) === null, false, fine);
+	for (const bad of ["6", "-1", "1.5", "1e1", "two", " ", "100"]) assert.equal(quantity(bad), null, bad);
+	assert.equal(validateSticker({ ...ok, podcastStickers: "0", analystStickers: "0" }).stickers, "Please choose at least one sticker.");
+	assert.ok(validateSticker({ ...ok, podcastStickers: "6" }).stickers);
+	assert.ok(validateSticker({ ...ok, analystStickers: "1.5" }).stickers);
+	assert.equal(validateSticker({ ...ok, podcastStickers: "0", analystStickers: "1" }).stickers, undefined);
+	// Missing from the post (an old page, a script): none of that kind.
+	const { analystStickers: _, ...noAnalyst } = ok;
+	assert.deepEqual(validateSticker(readStickerFields(form(noAnalyst))), {});
 });
 
 test("the Slack message carries nothing from the request", () => {

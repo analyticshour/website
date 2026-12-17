@@ -17,6 +17,24 @@ export const LIMITS = {
 	address: 1000,
 } as const;
 
+/** How many of one kind someone may ask for. At least one sticker in all. */
+export const MAX_PER_KIND = 5;
+
+/** The kinds of sticker, as the Google Form offered them. `column` is in sticker_requests. */
+export const STICKER_KINDS = [
+	{ field: "podcastStickers", column: "podcast_stickers", label: "Podcast stickers", short: "Podcast", size: '5 cm × 5 cm (2" × 2")', initial: "1" },
+	{
+		field: "analystStickers",
+		column: "analyst_stickers",
+		label: "Quintessential Analyst stickers",
+		short: "Quintessential Analyst",
+		size: '3.4 cm × 3.8 cm (1.34" × 1.5")',
+		help: "This is the single most persistent way to make Tim uncomfortable. To what extent would you like to be a part of that?",
+		initial: "0",
+	},
+] as const;
+type KindField = (typeof STICKER_KINDS)[number]["field"];
+
 /** The widget's data-action; Turnstile reports it back with the token. */
 export const STICKER_TURNSTILE_ACTION = "request-a-sticker";
 
@@ -36,6 +54,9 @@ export interface StickerFields {
 	name: string;
 	email: string;
 	address: string;
+	/** As typed: a whole number from 0 to MAX_PER_KIND once checked. */
+	podcastStickers: string;
+	analystStickers: string;
 }
 
 export interface StickerRequestRow {
@@ -43,12 +64,15 @@ export interface StickerRequestRow {
 	name: string;
 	email: string;
 	address: string;
+	podcast_stickers: number;
+	analyst_stickers: number;
 	submitted_at: string;
 	test: 0 | 1;
 	sent_at: string | null;
 }
 
-export type StickerErrors = Partial<Record<keyof StickerFields, string>>;
+/** `stickers`: a problem with the quantities, which are checked together. */
+export type StickerErrors = Partial<Record<keyof StickerFields | "stickers", string>>;
 
 // The topic form's email pattern, so both forms accept the same addresses.
 const EMAIL =
@@ -70,8 +94,22 @@ export function readStickerFields(form: FormData): StickerFields {
 			.split("\n")
 			.map((line) => line.trimEnd())
 			.join("\n"),
+		// An empty box counts as none.
+		podcastStickers: text(form, "podcastStickers") || "0",
+		analystStickers: text(form, "analystStickers") || "0",
 	};
 }
+
+/** A quantity as a number, or null unless it is a whole number from 0 to MAX_PER_KIND. */
+export function quantity(value: string): number | null {
+	if (!/^\d{1,2}$/.test(value)) return null;
+	const n = Number(value);
+	return n <= MAX_PER_KIND ? n : null;
+}
+
+/** The checked quantities of each kind. Only after validateSticker found no error. */
+export const quantities = (fields: StickerFields) =>
+	Object.fromEntries(STICKER_KINDS.map((k) => [k.field, quantity(fields[k.field]) ?? 0])) as Record<KindField, number>;
 
 export function validateSticker(fields: StickerFields): StickerErrors {
 	const errors: StickerErrors = {};
@@ -83,6 +121,9 @@ export function validateSticker(fields: StickerFields): StickerErrors {
 	else if (fields.address.length > LIMITS.address)
 		errors.address = `Please keep the address to ${LIMITS.address.toLocaleString("en-US")} characters or fewer.`;
 	else if (!fields.address.includes("\n")) errors.address = "Please put the address on separate lines, as it goes on an envelope.";
+	const counts = STICKER_KINDS.map((k) => quantity(fields[k.field]));
+	if (counts.some((n) => n === null)) errors.stickers = `Please choose from 0 to ${MAX_PER_KIND} of each kind.`;
+	else if (counts.every((n) => n === 0)) errors.stickers = "Please choose at least one sticker.";
 	return errors;
 }
 
@@ -92,8 +133,11 @@ const isTest = (env: StickerEnv) => env.FORM_WEBHOOK_TEST !== "false";
 /** Saves a new request. Returns its ID. */
 export async function saveStickerRequest(env: StickerEnv, fields: StickerFields, now = new Date()): Promise<string> {
 	const id = crypto.randomUUID();
-	await env.DB.prepare(`INSERT INTO sticker_requests (id, name, email, address, submitted_at, test) VALUES (?, ?, ?, ?, ?, ?)`)
-		.bind(id, fields.name, fields.email, fields.address, now.toISOString(), isTest(env) ? 1 : 0)
+	const n = quantities(fields);
+	await env.DB.prepare(
+		`INSERT INTO sticker_requests (id, name, email, address, podcast_stickers, analyst_stickers, submitted_at, test) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+	)
+		.bind(id, fields.name, fields.email, fields.address, n.podcastStickers, n.analystStickers, now.toISOString(), isTest(env) ? 1 : 0)
 		.run();
 	return id;
 }

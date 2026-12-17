@@ -2,7 +2,15 @@
 // The Request a Sticker form (#75), on /request-a-sticker/. That page handles
 // the POST and passes back the values and any errors. Built like the Propose a
 // Topic form (ProposeTopicForm.astro).
-import { LIMITS, STICKER_FORM_PATH, STICKER_TURNSTILE_ACTION, type StickerErrors, type StickerFields } from "../utils/sticker-requests";
+import {
+	LIMITS,
+	MAX_PER_KIND,
+	STICKER_FORM_PATH,
+	STICKER_KINDS,
+	STICKER_TURNSTILE_ACTION,
+	type StickerErrors,
+	type StickerFields,
+} from "../utils/sticker-requests";
 
 interface Props {
 	siteKey: string;
@@ -12,7 +20,7 @@ interface Props {
 	formError?: string;
 }
 const { siteKey, values = {}, errors = {}, formError } = Astro.props;
-const describedBy = (field: keyof StickerFields, help?: string) =>
+const describedBy = (field: keyof StickerFields | "stickers", help?: string) =>
 	[help, errors[field] ? `sf-${field}-error` : undefined].filter(Boolean).join(" ") || undefined;
 ---
 
@@ -24,6 +32,35 @@ const describedBy = (field: keyof StickerFields, help?: string) =>
 			</p>
 		)
 	}
+
+	<fieldset class="field stickers" aria-describedby={errors.stickers ? "sf-stickers-error" : undefined}>
+		<legend>Which stickers, and how many?</legend>
+		<p class="help">From 0 to {MAX_PER_KIND} of each, at least one in all.</p>
+		{
+			STICKER_KINDS.map((k) => (
+				<div class="kind">
+					<label for={`sf-${k.field}`}>
+						{k.label} <span class="size">{k.size}</span>
+					</label>
+					{"help" in k && <p class="help" id={`sf-${k.field}-help`}>{k.help}</p>}
+					<input
+						id={`sf-${k.field}`}
+						name={k.field}
+						type="number"
+						inputmode="numeric"
+						min="0"
+						max={MAX_PER_KIND}
+						step="1"
+						required
+						value={values[k.field] ?? k.initial}
+						aria-invalid={errors.stickers ? "true" : undefined}
+						aria-describedby={"help" in k ? `sf-${k.field}-help` : undefined}
+					/>
+				</div>
+			))
+		}
+		{errors.stickers && <p class="field-error" id="sf-stickers-error">{errors.stickers}</p>}
+	</fieldset>
 
 	<div class="field">
 		<label for="sf-name">Your name</label>
@@ -96,10 +133,37 @@ const describedBy = (field: keyof StickerFields, help?: string) =>
 		display: grid;
 		gap: 8px;
 	}
-	label {
+	label,
+	legend {
 		font-family: var(--heading);
 		font-weight: 600;
 		font-size: 16px;
+	}
+	fieldset {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+	legend {
+		padding: 0;
+		margin-bottom: 8px;
+	}
+	.kind {
+		display: grid;
+		gap: 6px;
+		margin-top: 8px;
+	}
+	.kind label {
+		font-family: var(--body);
+		font-weight: 600;
+	}
+	.size {
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.kind input {
+		width: 96px;
 	}
 	.help,
 	.privacy {
