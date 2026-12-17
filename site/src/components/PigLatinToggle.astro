@@ -17,7 +17,7 @@
 		button.className = "pig-latin-toggle";
 		// The label says what a click does, so no aria-pressed (it would contradict it).
 		button.textContent = OFF;
-		body.prepend(button);
+		body.insertBefore(button, body.firstChild); // not prepend(): the Workers types redefine it
 		let on = false;
 
 		// Each text node's own words, kept to turn it back exactly.
