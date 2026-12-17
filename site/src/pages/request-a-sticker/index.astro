@@ -52,7 +52,7 @@ if (Astro.request.method === "POST") {
 			try {
 				id = await saveStickerRequest(formEnv, values as StickerFields);
 			} catch (e) {
-				console.error(`[sticker-form] save failed: ${(e as Error).name}`);
+				console.error(`[request-a-sticker] save failed: ${(e as Error).name}`);
 				formError = "Sorry, something went wrong and your request wasn't saved. Please try again.";
 				Astro.response.status = 500;
 			}
@@ -70,10 +70,10 @@ if (Astro.request.method === "POST") {
 }
 ---
 
-<Base title="Request a sticker" description="Get a free Analytics Power Hour sticker in the mail.">
+<Base title="Request a sticker" description="Get free Analytics Power Hour stickers in the mail.">
 	<article class="page-body">
 		<h1>Request a sticker</h1>
-		<p>Thanks for your interest in a podcast sticker! Tell us where to send it, and we'll put one in the mail.</p>
+		<p>Thanks for your interest in podcast stickers! Tell us where to send them, and we'll put them in the mail.</p>
 		<StickerRequestForm siteKey={formEnv.TURNSTILE_SITE_KEY ?? ""} values={values} errors={errors} formError={formError} />
 	</article>
 </Base>

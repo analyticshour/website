@@ -460,7 +460,8 @@ In this order, right after an episode publishes (decisions README: after #313):
    Turnstile check accepts only tokens from `TURNSTILE_HOSTNAME` (wrangler.jsonc).
    Then one real sticker request at /request-a-sticker/: Slack says "New sticker
    request" with a link, the list at /sticker-requests/ shows it (signed in as an
-   admin), and Delete removes it. A refused request logs a `[request-a-sticker]` line.
+   admin), and Delete removes it. The form's log lines (a refused request, a
+   failed Slack message) are tagged `[request-a-sticker]`; the list's `[sticker-requests]`.
 9. Invite Michael in the admin on analyticshour.io and DM him the link (no
    email provider: the admin shows it). The link expires after 7 days.
 10. Put a link to an episode and one to the home page in a share checker (LinkedIn
@@ -482,8 +483,8 @@ no content: both are code pages.
   link to /request-a-sticker/ (`currentHref` in `site/src/utils/links.ts`).
   In the production admin, change its words "this Google Form" to "this form"
   and the link to `/request-a-sticker/`.
-- Once the site's form is live (launch step 8), close the Google Form and
-  delete its responses.
+- Once the site's form is live (launch step 8), close the Google Form. Delete
+  its responses only once every request in it has been mailed.
 - The list is at /sticker-requests/, for admins only. Delete a request when
   its sender asks. A deleted request is gone from the site at once; D1 Time
   Travel keeps the database's history for 30 days, and EmDash's own backups

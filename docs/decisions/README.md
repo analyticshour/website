@@ -41,12 +41,11 @@ A one-page summary of every agreed decision (the numbered files in this folder h
 - The Topic Manager stores the item and emails a copy to contact@; the site sends no email.
 - Submissions are kept in the site's D1 indefinitely; nothing deletes them (decided Dec 14).
 
-## Request a Sticker (agreed Dec 15 to 17, #75)
-- The site's own form at /request-a-sticker/ replaces the Google Form, before launch. Its text is in code, not the admin, because it states its own retention; the privacy policy defers to what a form says (Dec 16). Header "Stickers", footer "Request a sticker" and links to the old Google Form (the FAQ's) go to it.
-- It asks only what mailing needs: name, email (only for questions about delivery) and the postal address as one box, as it goes on the envelope. The Google Form's other questions (reviews, sticker counts, continent, notes) are dropped.
-- Cloudflare Turnstile, with its own action (a token solved for one form isn't accepted by the other). Each request is saved in D1 (sticker_requests, a table the Worker owns). No request contents in logs.
-- Requests are kept until the sender asks for deletion; never sold or shared. Admins delete one request from the list at /sticker-requests/. EmDash's backups don't copy the table; D1 Time Travel keeps 30 days of history.
-- Tim hears through Slack: "New sticker request" with a link to the list, nothing from the request. The webhook address is a Worker secret. The list (admins only) shows requests and marks them sent.
+## Request a Sticker (#75; Dec 15 to 17)
+- The site's own form replaces the Google Form, before launch (Dec 17). It asks only what mailing needs: name, email and postal address (Dec 17). Built like Propose a Topic: Cloudflare Turnstile, each request saved in D1 (sticker_requests, a table the Worker owns), no request contents in logs.
+- The form states its own retention; the privacy policy defers to what a form says (Dec 16). Requests are kept until the sender asks for deletion, never sold or shared; deleting one request is possible (Dec 17). EmDash's backups don't copy the table; D1 Time Travel keeps 30 days of history.
+- Tim hears through Slack: "New sticker request" with a link to the list, nothing from the request; the webhook address is a Worker secret. A list for reading requests and marking them sent (Dec 15).
+- Proposed in the PR that built it (Dec 17), agreed when it merges: the form at /request-a-sticker/ with its text in code (so the retention can't be edited off it); the address as one box, as it goes on the envelope, and the Google Form's other questions (reviews, sticker counts, continent, notes) dropped; its own Turnstile action; the list as a site page at /sticker-requests/, for admins only; links to the old Google Form (the FAQ's) sent to the new form.
 
 ## DNS and mail
 - analyticshour.io DNS is on Cloudflare (since Dec 14); all records DNS only until launch. At launch, www.analyticshour.io redirects (301) to analyticshour.io through a zone Redirect Rule (decided Dec 14; docs/production.md). Mail stays at DreamHost for now. The registration is at Squarespace (a co-host).

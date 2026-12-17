@@ -4,6 +4,9 @@
 // never cached and never shows in the sitemap (it isn't a content entry).
 // An admin marks a request sent, or deletes one when its sender asks.
 // Changes are POSTed back here, from this site's own pages only.
+// Base.astro gives every page a cache hint. Route caching is off (astro.config
+// has no cache); if it is ever turned on, this page must stay out of it, or a
+// cached copy could be served before the admin check below runs.
 import { env } from "cloudflare:workers";
 import Base from "../../layouts/Base.astro";
 import { formatEpisodeDate } from "../../utils/episodes";
@@ -72,7 +75,7 @@ const day = (iso: string | null) => (iso ? formatEpisodeDate(new Date(iso), "sho
 						</div>
 						<pre class="address">{r.address}</pre>
 						<p class="meta">
-							Sent in {day(r.submitted_at)}
+							Requested {day(r.submitted_at)}
 							{r.test === 1 && <span class="tag">test</span>}
 							{r.sent_at ? <span class="tag done">stickers sent {day(r.sent_at)}</span> : <span class="tag todo">not sent yet</span>}
 						</p>

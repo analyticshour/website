@@ -109,7 +109,7 @@ export function slackMessage(listUrl: string, test: boolean): string {
 /** Tells Slack a request came in. Never throws: the request is saved either way. */
 export async function notifySlack(env: StickerEnv, id: string, listUrl: string): Promise<void> {
 	if (!env.STICKER_SLACK_WEBHOOK_URL) {
-		console.error(`[sticker-form] ${id}: no Slack message, STICKER_SLACK_WEBHOOK_URL is not set`);
+		console.error(`[request-a-sticker] ${id}: no Slack message, STICKER_SLACK_WEBHOOK_URL is not set`);
 		return;
 	}
 	try {
@@ -120,9 +120,9 @@ export async function notifySlack(env: StickerEnv, id: string, listUrl: string):
 			signal: AbortSignal.timeout(SLACK_TIMEOUT_MS),
 		});
 		await res.body?.cancel();
-		if (!res.ok) console.error(`[sticker-form] ${id}: Slack answered HTTP ${res.status}`);
+		if (!res.ok) console.error(`[request-a-sticker] ${id}: Slack answered HTTP ${res.status}`);
 	} catch (error) {
-		console.error(`[sticker-form] ${id}: Slack message failed: ${(error as Error).name}`);
+		console.error(`[request-a-sticker] ${id}: Slack message failed: ${(error as Error).name}`);
 	}
 }
 
