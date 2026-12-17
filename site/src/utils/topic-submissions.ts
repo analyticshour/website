@@ -112,14 +112,19 @@ export function validate(fields: TopicFields): FieldErrors {
  * Cloudflare's test keys answer with a made-up hostname and say so
  * (result_with_testing_key); a real secret key never does. They are accepted only
  * while submissions are tests too, so launching without the real keys shows.
+ *
+ * `action` is the form's widget data-action: a token solved for one form isn't
+ * accepted by another. Also the tag its log lines carry.
  */
 export async function verifyTurnstile(
 	env: FormEnv,
 	token: string,
 	ip: string | null,
+	action: string = TURNSTILE_ACTION,
 ): Promise<"ok" | "failed" | "unavailable"> {
+	const tag = action === TURNSTILE_ACTION ? "[topic-form]" : `[${action}]`;
 	if (!env.TURNSTILE_SECRET_KEY) {
-		console.error("[topic-form] TURNSTILE_SECRET_KEY is not set");
+		console.error(`${tag} TURNSTILE_SECRET_KEY is not set`);
 		return "unavailable";
 	}
 	if (!token) return "failed";
@@ -134,7 +139,7 @@ export async function verifyTurnstile(
 			signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
 		});
 		if (!res.ok) {
-			console.error(`[topic-form] Turnstile siteverify answered HTTP ${res.status}`);
+			console.error(`${tag} Turnstile siteverify answered HTTP ${res.status}`);
 			return "unavailable";
 		}
 		const result = (await res.json()) as {
@@ -147,7 +152,7 @@ export async function verifyTurnstile(
 		if (result.success === true) {
 			if (result.metadata?.result_with_testing_key === true) {
 				if (isTest(env)) return "ok";
-				console.error("[topic-form] TURNSTILE_SECRET_KEY is a test key, but submissions are real");
+				console.error(`${tag} TURNSTILE_SECRET_KEY is a test key, but submissions are real`);
 				return "unavailable";
 			}
 			const hosts = (env.TURNSTILE_HOSTNAME ?? "")
@@ -155,24 +160,24 @@ export async function verifyTurnstile(
 				.map((h) => h.trim())
 				.filter(Boolean);
 			if (hosts.length === 0) {
-				console.error("[topic-form] TURNSTILE_HOSTNAME is not set");
+				console.error(`${tag} TURNSTILE_HOSTNAME is not set`);
 				return "unavailable";
 			}
 			const ourHost = result.hostname !== undefined && hosts.includes(result.hostname);
-			if (ourHost && result.action === TURNSTILE_ACTION) return "ok";
-			console.warn(`[topic-form] Turnstile token refused: wrong ${ourHost ? "action" : "hostname"}`);
+			if (ourHost && result.action === action) return "ok";
+			console.warn(`${tag} Turnstile token refused: wrong ${ourHost ? "action" : "hostname"}`);
 			return "failed";
 		}
 		const codes = result["error-codes"] ?? [];
 		// Our configuration or Cloudflare's side, not the visitor.
 		if (codes.some((c) => ["missing-input-secret", "invalid-input-secret", "internal-error"].includes(c))) {
-			console.error(`[topic-form] Turnstile siteverify: ${codes.join(",")}`);
+			console.error(`${tag} Turnstile siteverify: ${codes.join(",")}`);
 			return "unavailable";
 		}
-		console.warn(`[topic-form] Turnstile refused: ${codes.join(",")}`);
+		console.warn(`${tag} Turnstile refused: ${codes.join(",")}`);
 		return "failed";
 	} catch (error) {
-		console.error(`[topic-form] Turnstile siteverify failed: ${(error as Error).name}`);
+		console.error(`${tag} Turnstile siteverify failed: ${(error as Error).name}`);
 		return "unavailable";
 	}
 }

@@ -1,0 +1,214 @@
+---
+// The list of sticker requests (#75), for EmDash admins only: anyone else,
+// signed in or not, gets a 404. Requests hold home addresses, so the page is
+// never cached and never shows in the sitemap (it isn't a content entry).
+// An admin marks a request sent, or deletes one when its sender asks.
+// Changes are POSTed back here, from this site's own pages only.
+// Base.astro gives every page a cache hint. Route caching is off (astro.config
+// has no cache); if it is ever turned on, this page must stay out of it, or a
+// cached copy could be served before the admin check below runs.
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import { formatEpisodeDate } from "../../utils/episodes";
+import {
+	canSeeStickerRequests,
+	deleteStickerRequest,
+	listStickerRequests,
+	markStickerRequestSent,
+	sameOrigin,
+	STICKER_KINDS,
+	STICKER_LIST_PATH,
+	type StickerEnv,
+} from "../../utils/sticker-requests";
+
+const NO_STORE = { "Cache-Control": "private, no-store" };
+if (!canSeeStickerRequests(Astro.locals.user)) {
+	return new Response("Not found", { status: 404, headers: NO_STORE });
+}
+Astro.response.headers.set("Cache-Control", NO_STORE["Cache-Control"]);
+const db = env as unknown as StickerEnv;
+
+const DONE: Record<string, string> = {
+	deleted: "Request deleted.",
+	sent: "Marked sent.",
+	unsent: "Marked not sent.",
+	missing: "That request isn't there any more.",
+};
+
+if (Astro.request.method === "POST") {
+	if (!sameOrigin(Astro.request, Astro.url)) return new Response("Forbidden", { status: 403, headers: NO_STORE });
+	const data = await Astro.request.formData().catch(() => null);
+	const id = String(data?.get("id") ?? "");
+	const action = String(data?.get("action") ?? "");
+	if (!id || !["delete", "sent", "unsent"].includes(action)) return new Response("Bad request", { status: 400, headers: NO_STORE });
+	const found =
+		action === "delete" ? await deleteStickerRequest(db, id) : await markStickerRequestSent(db, id, action === "sent");
+	// Logs carry the ID and what was done, never the request.
+	console.log(`[sticker-requests] ${id} ${found ? action : "not found"}`);
+	const done = found ? (action === "delete" ? "deleted" : action) : "missing";
+	return Astro.redirect(`${STICKER_LIST_PATH}?done=${done}`, 303);
+} else if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
+	return new Response(null, { status: 405, headers: { Allow: "GET, POST", ...NO_STORE } });
+}
+
+const requests = await listStickerRequests(db);
+const notice = DONE[Astro.url.searchParams.get("done") ?? ""];
+const waiting = requests.filter((r) => !r.sent_at).length;
+const day = (iso: string | null) => (iso ? formatEpisodeDate(new Date(iso), "short") : null);
+---
+
+<Base title="Sticker requests">
+	<article class="requests">
+		<h1>Sticker requests</h1>
+		<p class="summary">
+			{requests.length === 0 ? "No requests." : `${requests.length} ${requests.length === 1 ? "request" : "requests"}, ${waiting} not sent yet. Newest first.`}
+			{" "}Only admins can see this page. Delete a request when the person who sent it asks.
+		</p>
+		{notice && <p class="notice" role="status">{notice}</p>}
+
+		<ul class="list">
+			{
+				requests.map((r) => (
+					<li class:list={["request", { sent: r.sent_at }]}>
+						<div class="who">
+							<h2>{r.name}</h2>
+							<a href={`mailto:${r.email}`}>{r.email}</a>
+						</div>
+						<p class="stickers">
+							{STICKER_KINDS.map((k) => `${k.short}: ${r[k.column]}`).join(" · ")}
+						</p>
+						<pre class="address">{r.address}</pre>
+						<p class="meta">
+							Requested {day(r.submitted_at)}
+							{r.test === 1 && <span class="tag">test</span>}
+							{r.sent_at ? <span class="tag done">stickers sent {day(r.sent_at)}</span> : <span class="tag todo">not sent yet</span>}
+						</p>
+						<div class="actions">
+							<form method="post" action={STICKER_LIST_PATH}>
+								<input type="hidden" name="id" value={r.id} />
+								<input type="hidden" name="action" value={r.sent_at ? "unsent" : "sent"} />
+								<button type="submit">{r.sent_at ? "Mark not sent" : "Mark sent"}</button>
+							</form>
+							<form method="post" action={STICKER_LIST_PATH} class="delete" data-name={r.name}>
+								<input type="hidden" name="id" value={r.id} />
+								<input type="hidden" name="action" value="delete" />
+								<button type="submit">Delete</button>
+							</form>
+						</div>
+					</li>
+				))
+			}
+		</ul>
+	</article>
+</Base>
+
+<script>
+	for (const form of document.querySelectorAll<HTMLFormElement>("form.delete")) {
+		form.addEventListener("submit", (event) => {
+			if (!confirm(`Delete ${form.dataset.name}'s request for good? This can't be undone.`)) event.preventDefault();
+		});
+	}
+</script>
+
+<style>
+	.requests h1 {
+		margin: 0 0 12px;
+		font-size: clamp(32px, 4.6vw, 48px);
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+	}
+	.summary {
+		margin: 0 0 20px;
+		color: var(--muted);
+	}
+	.notice {
+		margin: 0 0 20px;
+		padding: 12px 16px;
+		border-radius: 12px;
+		background: var(--aqua-panel);
+		color: var(--aqua-panel-text);
+	}
+	.list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 16px;
+	}
+	.request {
+		background: var(--card);
+		border: 1px solid var(--line-soft);
+		border-radius: var(--radius-card);
+		padding: 20px 24px;
+		display: grid;
+		gap: 12px;
+	}
+	.request.sent {
+		opacity: 0.75;
+	}
+	.who {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+		align-items: baseline;
+	}
+	.who h2 {
+		margin: 0;
+		font-size: 20px;
+	}
+	.stickers {
+		margin: 0;
+		font-weight: 600;
+	}
+	.address {
+		margin: 0;
+		font: 16px/1.5 var(--body);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.meta {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+		font-size: 14px;
+		color: var(--muted);
+	}
+	.tag {
+		padding: 2px 10px;
+		border-radius: var(--radius-pill);
+		border: 1px solid var(--line);
+		font-size: 13px;
+	}
+	.tag.todo {
+		border-color: var(--text-hover);
+		color: var(--text);
+	}
+	.actions {
+		display: flex;
+		gap: 12px;
+	}
+	.actions form {
+		margin: 0;
+	}
+	.actions button {
+		min-height: 40px;
+		padding: 0 18px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-pill);
+		background: #fff;
+		color: var(--text);
+		font: 600 14px var(--body);
+		cursor: pointer;
+	}
+	.actions button:hover {
+		border-color: var(--text-hover);
+	}
+	.actions .delete button {
+		color: #b3261e;
+	}
+	.actions .delete button:hover {
+		border-color: #b3261e;
+	}
+</style>

@@ -48,3 +48,13 @@ test("test keys pass only while submissions are tests", async () => {
 	assert.equal(await check(testKey, { FORM_WEBHOOK_TEST: "true" }), "ok");
 	assert.equal(await check(testKey), "unavailable");
 });
+
+test("a token solved for one form is refused by the other", async () => {
+	const forSticker = (result: object) => {
+		globalThis.fetch = (async () => Response.json(result)) as typeof fetch;
+		return verifyTurnstile({ TURNSTILE_SECRET_KEY: "s", TURNSTILE_HOSTNAME: "analyticshour.io", FORM_WEBHOOK_TEST: "false" } as FormEnv, "token", null, "request-a-sticker");
+	};
+	assert.equal(await forSticker({ ...good, action: "request-a-sticker" }), "ok");
+	assert.equal(await forSticker(good), "failed");
+	assert.equal(await check({ ...good, action: "request-a-sticker" }), "failed");
+});

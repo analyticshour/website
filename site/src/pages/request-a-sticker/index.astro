@@ -1,0 +1,88 @@
+---
+// Request a Sticker (#75; docs/decisions/README.md, section Request a Sticker).
+// The page's text is here, not in the admin, because the form must state how
+// long a request is kept (the privacy policy defers to it). Posted back here:
+// saved in D1, a Slack message with no personal data, then the thank-you page.
+import { env } from "cloudflare:workers";
+import StickerRequestForm from "../../components/StickerRequestForm.astro";
+import Base from "../../layouts/Base.astro";
+import {
+	notifySlack,
+	readStickerFields,
+	saveStickerRequest,
+	STICKER_LIST_PATH,
+	STICKER_THANKS_PATH,
+	STICKER_TURNSTILE_ACTION,
+	validateSticker,
+	type StickerEnv,
+	type StickerErrors,
+	type StickerFields,
+} from "../../utils/sticker-requests";
+import { verifyTurnstile } from "../../utils/topic-submissions";
+
+const formEnv = env as unknown as StickerEnv & { TURNSTILE_SITE_KEY?: string };
+let values: Partial<StickerFields> = {};
+let errors: StickerErrors = {};
+let formError: string | undefined;
+
+if (Astro.request.method === "POST") {
+	// The answer may hold what was typed: never into a shared cache.
+	Astro.response.headers.set("Cache-Control", "no-store");
+	const data = await Astro.request.formData().catch(() => null);
+	if (!data) {
+		formError = "Sorry, that didn't come through. Please try again.";
+		Astro.response.status = 400;
+	} else {
+		values = readStickerFields(data);
+		errors = validateSticker(values as StickerFields);
+		const check =
+			Object.keys(errors).length > 0
+				? null
+				: await verifyTurnstile(formEnv, String(data.get("cf-turnstile-response") ?? ""), Astro.request.headers.get("CF-Connecting-IP"), STICKER_TURNSTILE_ACTION);
+		if (check === null) {
+			Astro.response.status = 400;
+		} else if (check === "failed") {
+			formError = "We couldn't confirm you're not a robot. Please complete the check and send again.";
+			Astro.response.status = 400;
+		} else if (check === "unavailable") {
+			formError = "The spam check isn't responding right now. Please try again in a few minutes.";
+			Astro.response.status = 503;
+		} else {
+			let id: string | undefined;
+			try {
+				id = await saveStickerRequest(formEnv, values as StickerFields);
+			} catch (e) {
+				console.error(`[request-a-sticker] save failed: ${(e as Error).name}`);
+				formError = "Sorry, something went wrong and your request wasn't saved. Please try again.";
+				Astro.response.status = 500;
+			}
+			if (id) {
+				const ping = notifySlack(formEnv, id, new URL(STICKER_LIST_PATH, Astro.url.origin).href);
+				const ctx = Astro.locals.cfContext;
+				if (ctx) ctx.waitUntil(ping);
+				else await ping;
+				return Astro.redirect(STICKER_THANKS_PATH, 303);
+			}
+		}
+	}
+} else if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
+	return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
+}
+---
+
+<Base title="Request a sticker" description="Get free Analytics Power Hour stickers in the mail.">
+	<article class="page-body">
+		<h1>Request a sticker</h1>
+		<p>Thanks for your interest in podcast stickers! Tell us where to send them, and we'll put them in the mail.</p>
+		<StickerRequestForm siteKey={formEnv.TURNSTILE_SITE_KEY ?? ""} values={values} errors={errors} formError={formError} />
+	</article>
+</Base>
+
+<style>
+	.page-body h1 {
+		margin: 0 0 24px;
+		font-size: clamp(32px, 4.6vw, 48px);
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+	}
+</style>
