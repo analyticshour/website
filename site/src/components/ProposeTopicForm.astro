@@ -11,6 +11,9 @@ interface Props {
 	formError?: string;
 }
 const { siteKey, values = {}, errors = {}, formError } = Astro.props;
+// aria-describedby for a field: its help text (if any), then its error (if any).
+const describedBy = (field: keyof TopicFields, ids: { help?: string; error: string }) =>
+	[ids.help, errors[field] ? ids.error : undefined].filter(Boolean).join(" ") || undefined;
 ---
 
 <form class="topic-form" method="post" action="/propose-a-topic/">
@@ -23,26 +26,32 @@ const { siteKey, values = {}, errors = {}, formError } = Astro.props;
 	}
 
 	<div class="field">
-		<label for="tf-name">Name</label>
+		<label for="tf-name">Your Name</label>
 		<input id="tf-name" name="name" type="text" autocomplete="name" required maxlength={LIMITS.name} value={values.name} aria-invalid={errors.name ? "true" : undefined} aria-describedby={errors.name ? "tf-name-error" : undefined} />
 		{errors.name && <p class="field-error" id="tf-name-error">{errors.name}</p>}
 	</div>
 
 	<div class="field">
-		<label for="tf-email">Email</label>
+		<label for="tf-email">Your Email</label>
 		<input id="tf-email" name="email" type="email" autocomplete="email" required maxlength={LIMITS.email} value={values.email} aria-invalid={errors.email ? "true" : undefined} aria-describedby={errors.email ? "tf-email-error" : undefined} />
 		{errors.email && <p class="field-error" id="tf-email-error">{errors.email}</p>}
 	</div>
 
 	<div class="field">
 		<label for="tf-topic">Proposed Topic</label>
-		<input id="tf-topic" name="topic" type="text" required maxlength={LIMITS.topic} value={values.topic} aria-invalid={errors.topic ? "true" : undefined} aria-describedby={errors.topic ? "tf-topic-error" : undefined} />
+		<p class="help" id="tf-topic-help">
+			What could you see being the title for the show? We won't necessarily use that, but it's a good way to test if it might be a fit. (Tip: our <a href="/episodes/" target="_blank" rel="noopener">Episodes</a> list shows recent show titles!)
+		</p>
+		<input id="tf-topic" name="topic" type="text" required maxlength={LIMITS.topic} value={values.topic} aria-invalid={errors.topic ? "true" : undefined} aria-describedby={describedBy("topic", { help: "tf-topic-help", error: "tf-topic-error" })} />
 		{errors.topic && <p class="field-error" id="tf-topic-error">{errors.topic}</p>}
 	</div>
 
 	<div class="field">
 		<label for="tf-description">Topic Description</label>
-		<textarea id="tf-description" name="description" rows="7" required maxlength={LIMITS.description} aria-invalid={errors.description ? "true" : undefined} aria-describedby={errors.description ? "tf-description-error" : undefined}>{values.description}</textarea>
+		<p class="help" id="tf-description-help">
+			We're a show of, for, and by analysts. We don't do episodes about specific platforms or products, and pitched guests who can't stop pitching are a hard pass. AI-tips pitches: it's a crowded pool.
+		</p>
+		<textarea id="tf-description" name="description" rows="7" required maxlength={LIMITS.description} aria-invalid={errors.description ? "true" : undefined} aria-describedby={describedBy("description", { help: "tf-description-help", error: "tf-description-error" })}>{values.description}</textarea>
 		{errors.description && <p class="field-error" id="tf-description-error">{errors.description}</p>}
 	</div>
 
@@ -134,6 +143,17 @@ const { siteKey, values = {}, errors = {}, formError } = Astro.props;
 	}
 	[aria-invalid="true"] {
 		border-color: #b3261e;
+	}
+	.help {
+		margin: 0;
+		font-size: 15px;
+		line-height: 1.5;
+		color: var(--muted);
+	}
+	.help a {
+		color: var(--text);
+		text-decoration-color: var(--text-hover);
+		text-underline-offset: 3px;
 	}
 	.field-error,
 	.form-error {

@@ -18,7 +18,7 @@ Names only. Never put a value in the repo, a PR, a log or a chat.
 
 | Keychain item (macOS) | What it's for |
 |---|---|
-| `aph-cloudflare-production-token` | Cloudflare API token for production: `npm run deploy:production` (deploys, D1 schema scripts, restore points), `wrangler secret put --env production`, creating the production D1, R2 and KV. Passed as `CLOUDFLARE_API_TOKEN` |
+| `aph-cloudflare-production-token` | Cloudflare API token for production: `npm run deploy:production` (deploys, D1 schema scripts, restore points), `wrangler secret put --env production`, creating the production D1, R2 and KV. Passed as `CLOUDFLARE_API_TOKEN`. It is account-wide, so it is also used to set staging Worker secrets: `wrangler secret put <NAME>` for `aph-site-staging` (as for `STICKER_SLACK_WEBHOOK_URL` on Dec 17) |
 | `aph-production-emdash-encryption-key` | `EMDASH_ENCRYPTION_KEY`, a Worker secret on production only. Generated straight into the keychain; a copy in the Passwords note. Without it, encrypted settings in a production backup can't be read |
 | `aph-production-emdash-token` | Schema token on production (`schema:read`, `schema:write`): EmDash schema scripts run by `npm run deploy:production`. Passed as `EMDASH_TOKEN` |
 | `aph-production-emdash-media-token` | Content and media token on production (`content:read`, `content:write`, `schema:read`, `media:read`, `media:write`): the import scripts and the taxonomy script. Passed as `EMDASH_TOKEN` (or `EMDASH_CONTENT_TOKEN`) |
