@@ -39,8 +39,8 @@ const settings = await getSiteSettings();
 const [{ lastCalls, mentioned, tags: linkTags }, { sponsors, tags: sponsorTags }, { original, tags: originalTags }] = await Promise.all([
 	episodeLinks(data.id),
 	episodeSponsors(data, settings.timezone || "UTC"),
-	// A rebroadcast without a transcript of its own shows its original's (#5).
-	data.transcript?.length ? { original: null, tags: [] } : rebroadcastOriginal(data),
+	// A rebroadcast links to its original and, without a transcript of its own, shows the original's (#5).
+	rebroadcastOriginal(data),
 ]);
 if (Astro.cache?.enabled && cacheHint) {
 	const hint = cacheHint as { tags?: string[] };
@@ -84,6 +84,13 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 			<a href="/episodes/" class="back">← All episodes</a>
 			<div class="eyebrow band-eyebrow">Episode{date && ` · ${date}`}</div>
 			<h1>{title}</h1>
+			{
+				original && (
+					<p class="first-aired">
+						First aired as <a href={episodeUrl(original) ?? "/episodes/"}>{episodeTitle(original)}</a>
+					</p>
+				)
+			}
 			{
 				topics.length ? (
 					<ul class="topics" aria-label="Topics">
@@ -172,8 +179,7 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 						<div class="transcript-body">
 							{borrowed && (
 								<p class="transcript-source">
-									This is a rebroadcast. Transcript of the original episode,{" "}
-									<a href={episodeUrl(borrowed) ?? "/episodes/"}>{episodeTitle(borrowed)}</a>.
+									From the original episode: <a href={episodeUrl(borrowed) ?? "/episodes/"}>{episodeTitle(borrowed)}</a>
 								</p>
 							)}
 							<PortableText value={transcript} components={ptComponents} />
@@ -245,6 +251,20 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 		line-height: 1.08;
 		letter-spacing: -0.02em;
 		max-width: 900px;
+	}
+
+	.first-aired {
+		margin: -6px 0 0;
+		font-size: 16px;
+		color: var(--on-navy);
+	}
+	.first-aired a {
+		color: #fff;
+		text-decoration-color: var(--aqua);
+		text-underline-offset: 3px;
+	}
+	.first-aired a:hover {
+		color: var(--aqua);
 	}
 
 	.topics {
