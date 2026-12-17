@@ -8,6 +8,7 @@ import AudioPlayer from "../../../../components/AudioPlayer.astro";
 import EpisodeLink from "../../../../components/EpisodeLink.astro";
 import EpisodeImage from "../../../../components/EpisodeImage.astro";
 import EpisodeSponsors from "../../../../components/EpisodeSponsors.astro";
+import PigLatinToggle from "../../../../components/PigLatinToggle.astro";
 import { blocks } from "../../../../components/blocks";
 import LinkMark from "../../../../components/marks/Link.astro";
 import Base from "../../../../layouts/Base.astro";
@@ -189,6 +190,8 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 				<a href="/propose-a-topic/" class="topic-link">Propose a topic</a>
 			</div>
 		</aside>
+		{/* Easter egg (#99): adds its link to the transcript, in the browser only. */}
+		<PigLatinToggle />
 	</div>
 </Base>
 
