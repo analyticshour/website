@@ -20,6 +20,7 @@ import {
 	episodeUrl,
 	findEpisodeByPath,
 	formatEpisodeDate,
+	rebroadcastOriginal,
 	showNotesSnippet,
 	type EpisodeData,
 } from "../../../../utils/episodes";
@@ -35,14 +36,19 @@ const data = episode.data as unknown as EpisodeData & Record<string, any>;
 // Links and Last Calls live in their own collections, read through the
 // episode's reference fields. Either block is left out when it has no links.
 const settings = await getSiteSettings();
-const [{ lastCalls, mentioned, tags: linkTags }, { sponsors, tags: sponsorTags }] = await Promise.all([
+const [{ lastCalls, mentioned, tags: linkTags }, { sponsors, tags: sponsorTags }, { original, tags: originalTags }] = await Promise.all([
 	episodeLinks(data.id),
 	episodeSponsors(data, settings.timezone || "UTC"),
+	// A rebroadcast without a transcript of its own shows its original's (#5).
+	data.transcript?.length ? { original: null, tags: [] } : rebroadcastOriginal(data),
 ]);
 if (Astro.cache?.enabled && cacheHint) {
 	const hint = cacheHint as { tags?: string[] };
-	Astro.cache.set({ ...hint, tags: [...new Set([...(hint.tags ?? []), ...linkTags, ...sponsorTags])] } as never);
+	Astro.cache.set({ ...hint, tags: [...new Set([...(hint.tags ?? []), ...linkTags, ...sponsorTags, ...originalTags])] } as never);
 }
+const ownTranscript = data.transcript?.length ? data.transcript : null;
+const borrowed = !ownTranscript && original?.transcript?.length ? original : null;
+const transcript = ownTranscript ?? borrowed?.transcript ?? null;
 // Topic links go to the archive, which filters by ?topic=.
 const topics = episode.data.terms?.topics ?? [];
 const title = episodeTitle(data);
@@ -154,7 +160,7 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 			}
 
 			{
-				data.transcript?.length ? (
+				transcript ? (
 					<details class="card transcript">
 						<summary>
 							<span>Episode Transcript</span>
@@ -164,10 +170,21 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 							</span>
 						</summary>
 						<div class="transcript-body">
-							<PortableText value={data.transcript} components={ptComponents} />
+							{borrowed && (
+								<p class="transcript-source">
+									This is a rebroadcast. Transcript of the original episode,{" "}
+									<a href={episodeUrl(borrowed) ?? "/episodes/"}>{episodeTitle(borrowed)}</a>.
+								</p>
+							)}
+							<PortableText value={transcript} components={ptComponents} />
 						</div>
 					</details>
-				) : null
+				) : (
+					<section class="card transcript no-transcript" aria-labelledby="transcript-title">
+						<h2 id="transcript-title">Episode Transcript</h2>
+						<p>No transcript available.</p>
+					</section>
+				)
 			}
 		</div>
 
@@ -432,6 +449,35 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 	.transcript-body :global(p) {
 		margin: 0 0 12px;
 	}
+	.transcript-body .transcript-source {
+		margin-bottom: 20px;
+		padding-bottom: 16px;
+		border-bottom: 1px solid var(--line-soft);
+		font-size: 15px;
+		color: var(--muted);
+	}
+	.no-transcript {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+	}
+	.no-transcript h2 {
+		margin: 0;
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		font-family: var(--heading);
+		font-weight: 600;
+		font-size: 22px;
+	}
+	.no-transcript p {
+		margin: 0;
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--muted);
+	}
 
 	.side-card {
 		border-radius: var(--radius-card);
@@ -514,7 +560,8 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 		.notes {
 			font-size: 17px;
 		}
-		.transcript summary {
+		.transcript summary,
+		.no-transcript h2 {
 			font-size: 20px;
 		}
 	}

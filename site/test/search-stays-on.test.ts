@@ -21,6 +21,7 @@ const REVIEWED: Record<string, string> = {
 	"schema/2026-12-12-create-hosts.sh": "its one PUT sets titleField on hosts; supports only in the POST that creates it",
 	"schema/2026-12-12-create-links-and-last-calls.sh": "its one PUT sets titleField on links and last_calls; supports only in the POST that creates them",
 	"schema/2026-12-16-create-sponsors.sh": "its one PUT sets titleField on sponsors; supports only in the POST that creates it",
+	"schema/2026-12-17-remove-posts-legacy-path.sh": "removes posts.legacy_path only: posts are not searched, and the field is unused (#53)",
 };
 
 /** The code without its comments, which may well mention these calls. */

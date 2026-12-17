@@ -1,5 +1,6 @@
 import { extractPlainText, getEmDashCollection, getEmDashEntry, getEmDashReferences, type PortableTextBlock } from "emdash";
 import { isPublicYet, publicYetFilter } from "./public-yet";
+import { rebroadcastOf } from "./search";
 
 /** Fields the episode pages read. */
 export type EpisodeData = {
@@ -88,6 +89,25 @@ export async function getEpisode(idOrSlug: string): Promise<{ entry: Episode | n
 	if (error) throw error;
 	if (!entry || !(isPreview || isPublicYet(entry.data as unknown as EpisodeData))) return { entry: null };
 	return { entry, cacheHint };
+}
+
+/**
+ * The public episode a rebroadcast aired first, found by the number in its
+ * title ("#110 (Rebroadcast): …"), with the cache tags of what was read.
+ * Nothing for an episode that isn't a rebroadcast, or whose original isn't
+ * public (public-yet.ts).
+ */
+export async function rebroadcastOriginal(ep: EpisodeData): Promise<{ original: EpisodeData | null; tags: string[] }> {
+	if (typeof ep.episode_number === "number") return { original: null, tags: [] };
+	const number = rebroadcastOf(ep.title);
+	if (number === null) return { original: null, tags: [] };
+	const { status, where } = publicYetFilter();
+	// The filter takes strings; SQLite compares it with the number column as a number.
+	const { entries, error, cacheHint } = await getEmDashCollection("episodes", { status, where: { ...where, episode_number: String(number) }, limit: 1 });
+	if (error) throw error;
+	const found = entries[0]?.data as unknown as EpisodeData | undefined;
+	const original = found?.episode_number === number ? found : null;
+	return { original, tags: [...(cacheHint?.tags ?? [])] };
 }
 
 /**
