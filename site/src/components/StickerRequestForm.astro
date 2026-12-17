@@ -54,7 +54,7 @@ const describedBy = (field: keyof StickerFields | "stickers", help?: string) =>
 						required
 						value={values[k.field] ?? k.initial}
 						aria-invalid={errors.stickers ? "true" : undefined}
-						aria-describedby={"help" in k ? `sf-${k.field}-help` : undefined}
+						aria-describedby={describedBy("stickers", "help" in k ? `sf-${k.field}-help` : undefined)}
 					/>
 				</div>
 			))
