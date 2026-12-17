@@ -8,23 +8,25 @@
 //   counts as a vowel:                                "question" → "estionquay", "rhythm" → "ythmrhay"
 //   A capital first letter stays first, all capitals
 //   stay all capitals:                                "Tim" → "Imtay", "CEO" → "EOCAY"
-// Apostrophes inside a word go along with it ("don't" → "on'tday"). Anything
-// that isn't a letter (numbers, punctuation, spaces) is left as it is.
+// Apostrophes inside a word go along with it ("don't" → "on'tday"). Letters
+// with accents are letters, and é, ø and the like are vowels ("Søren" →
+// "Ørensay"). Anything that isn't a letter (numbers, punctuation, spaces) is
+// left as it is.
 
-const WORD = /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
-const VOWEL = /[aeiou]/i;
+const WORD = /\p{L}+(?:['’]\p{L}+)*/gu;
+const isVowel = (c: string) => /[aeiouæøœ]/i.test(c.normalize("NFD")[0]);
 
 export function pigLatinWord(word: string): string {
 	const letters = word.replace(/['’]/g, "");
 	let split = 0;
-	if (!VOWEL.test(word[0])) {
+	if (!isVowel(word[0])) {
 		while (split < word.length) {
 			const c = word[split];
 			if (c === "'" || c === "’") {
 				split++;
 				continue;
 			}
-			if (VOWEL.test(c) && !(c.toLowerCase() === "u" && split > 0 && word[split - 1].toLowerCase() === "q")) break;
+			if (isVowel(c) && !(c.toLowerCase() === "u" && split > 0 && word[split - 1].toLowerCase() === "q")) break;
 			if (c.toLowerCase() === "y" && split > 0) break;
 			split++;
 		}

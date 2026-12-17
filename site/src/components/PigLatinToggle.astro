@@ -15,10 +15,10 @@
 		const button = document.createElement("button");
 		button.type = "button";
 		button.className = "pig-latin-toggle";
+		// The label says what a click does, so no aria-pressed (it would contradict it).
 		button.textContent = OFF;
-		button.setAttribute("aria-pressed", "false");
-		button.title = "Read the transcript in Pig Latin";
 		body.prepend(button);
+		let on = false;
 
 		// Each text node's own words, kept to turn it back exactly.
 		const originals = new Map<Text, string>();
@@ -33,7 +33,7 @@
 		};
 
 		button.addEventListener("click", () => {
-			const on = button.getAttribute("aria-pressed") !== "true";
+			on = !on;
 			if (on) {
 				for (const node of textNodes()) {
 					const text = node.nodeValue ?? "";
@@ -46,7 +46,6 @@
 			}
 			if (on) body.lang = "en-x-piglatin";
 			else body.removeAttribute("lang");
-			button.setAttribute("aria-pressed", String(on));
 			button.textContent = on ? ON : OFF;
 		});
 	}

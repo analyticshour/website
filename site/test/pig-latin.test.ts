@@ -19,6 +19,14 @@ test("capitals and apostrophes are kept", () => {
 	assert.equal(pigLatinWord("Michael’s"), "Ichael’smay");
 });
 
+test("letters with accents are letters, and accented vowels are vowels", () => {
+	assert.equal(pigLatinWord("Søren"), "Ørensay");
+	assert.equal(pigLatinWord("café"), "afécay");
+	assert.equal(pigLatinWord("résumé"), "ésuméray");
+	assert.equal(pigLatinWord("élan"), "élanway");
+	assert.equal(pigLatin("Søren's café"), "Øren'ssay afécay");
+});
+
 test("only words change: numbers, punctuation and spacing stay", () => {
 	assert.equal(pigLatin("Tim: So, in 2024 the A/B test… worked!"), "Imtay: Osay, inway 2024 ethay Away/Bay esttay… orkedway!");
 	assert.equal(pigLatin("00:12:34\n\n— "), "00:12:34\n\n— ");
