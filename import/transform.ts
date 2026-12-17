@@ -51,7 +51,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve, basename } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/compare.ts";
+import { readSource, compareSources, textLength, ptText, SOURCE_QUERY } from "./lib/compare.ts";
 import { MEDIA_FILE_PREFIX, SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
 import { emptyStats, KINDS, type LinkRecord } from "./lib/links.ts";
 import { withoutKeys } from "./lib/pt-keys.ts";
@@ -59,7 +59,7 @@ import { sponsorLink } from "./lib/sponsor-text.ts";
 import { TOPICS, unusedEpisodePaths } from "./lib/topics.ts";
 import { checkSearch, checkSearchStillWorks } from "../site/scripts/check-search.ts";
 import { linkKey, parseCsv, readReview, type LastCallRecord, type ReviewedLink } from "./lib/reviewed-links.ts";
-import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
+import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, TIM_PHOTO_CREDIT, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
 const COLLECTION = "episodes";
 const LINKS = "links";
@@ -719,7 +719,8 @@ L(`| … imported as-is as the SEO description (≤${SEO_DESCRIPTION_MAX} charac
 L(`| … left out, SEO description empty (over ${SEO_DESCRIPTION_MAX}) | ${count((m) => m.info.seoDescriptionSource.length > SEO_DESCRIPTION_MAX)} |`);
 L(`| No Yoast description, SEO description empty | ${count((m) => !m.info.seoDescriptionSource)} |`);
 L(`| With photo credit | ${count((m) => Boolean(m.data.photo_credit))} |`);
-L(`| … "Tim Wilson" (published before ${TIM_PHOTO_CREDIT_BEFORE}) | ${count((m) => m.data.photo_credit === "Tim Wilson" && (m.publishedAt ?? "") < TIM_PHOTO_CREDIT_BEFORE)} |`);
+L(`| … "${TIM_PHOTO_CREDIT}" (published before ${TIM_PHOTO_CREDIT_BEFORE}) | ${count((m) => ptText(m.data.photo_credit) === TIM_PHOTO_CREDIT && (m.publishedAt ?? "") < TIM_PHOTO_CREDIT_BEFORE)} |`);
+L(`| … with links (kept as WordPress has them) | ${count((m) => (m.data.photo_credit ?? []).some((b) => ((b.markDefs as { _type?: string }[] | undefined) ?? []).some((d) => d._type === "link")))} |`);
 L(`| With audio URL | ${count((m) => Boolean(m.data.audio_url))} |`);
 L(`| With show notes | ${count((m) => Boolean(m.data.show_notes))} |`);
 L(`| Links-list items | ${episodes.reduce((n, m) => n + m.info.linksCount, 0)} (in ${count((m) => m.info.linksCount > 0)} episodes) |`);

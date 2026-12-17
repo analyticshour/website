@@ -14,7 +14,7 @@ export type EpisodeData = {
 	audio_url?: string | null;
 	show_notes?: PortableTextBlock[] | null;
 	featured_image?: { id?: string; src?: string; alt?: string } | null;
-	photo_credit?: string | null;
+	photo_credit?: PortableTextBlock[] | null;
 	transcript?: PortableTextBlock[] | null;
 	seo?: { description?: string | null } | null;
 };

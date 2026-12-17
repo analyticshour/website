@@ -26,7 +26,7 @@ export function readSource(path: string, legacyPaths: Record<string, string>, no
 }
 
 /** Plain text of Portable Text, including the text inside raw HTML blocks. */
-const ptText = (blocks: unknown): string =>
+export const ptText = (blocks: unknown): string =>
 	Array.isArray(blocks)
 		? blocks
 				.map((b: any) =>
@@ -93,7 +93,6 @@ function diffEpisode(a: Mapped, b: Mapped, fa: string | null, fb: string | null,
 	scalar("episode_number", a.data.episode_number, b.data.episode_number);
 	scalar("legacy_path", a.data.legacy_path, b.data.legacy_path);
 	scalar("audio_url", a.data.audio_url, b.data.audio_url);
-	scalar("photo_credit", a.data.photo_credit, b.data.photo_credit);
 	scalar("transcript_source", a.data.transcript_source, b.data.transcript_source);
 	scalar("SEO description", a.seoDescription, b.seoDescription);
 	scalar("topics", a.topics.join(", "), b.topics.join(", "));
@@ -102,6 +101,7 @@ function diffEpisode(a: Mapped, b: Mapped, fa: string | null, fb: string | null,
 	for (const [name, x, y] of [
 		["show notes", a.data.show_notes, b.data.show_notes],
 		["transcript", a.data.transcript, b.data.transcript],
+		["photo credit", a.data.photo_credit, b.data.photo_credit],
 	] as const) {
 		const tx = ptText(x);
 		const ty = ptText(y);

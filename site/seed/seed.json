@@ -118,7 +118,7 @@
 				{
 					"slug": "photo_credit",
 					"label": "Photo credit",
-					"type": "string"
+					"type": "portableText"
 				},
 				{
 					"slug": "transcript_source",

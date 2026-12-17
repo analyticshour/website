@@ -2,7 +2,7 @@
 // An episode at /YYYY/MM/DD/slug/: found by its old WordPress path
 // (legacy_path) first, else, for episodes without one, by its urlPattern
 // date. Every other dated path is a 404.
-import { getSeoMeta, getSiteSettings } from "emdash";
+import { extractPlainText, getSeoMeta, getSiteSettings } from "emdash";
 import { PortableText } from "emdash/ui";
 import AudioPlayer from "../../../../components/AudioPlayer.astro";
 import EpisodeLink from "../../../../components/EpisodeLink.astro";
@@ -67,8 +67,13 @@ const seo = getSeoMeta(episode, {
 	defaultDescription: showNotesSnippet(data) ?? title,
 });
 
-// External links in show notes and transcripts open in a new tab.
+// External links in show notes, transcripts and the photo credit open in a new tab.
 const ptComponents = { mark: { link: LinkMark }, type: blocks };
+
+// The photo credit is rich text, so its links ("Photo by X on Unsplash") work.
+// Shown only when it has some text: an emptied field in the admin can leave
+// an empty paragraph behind.
+const photoCredit = Array.isArray(data.photo_credit) && extractPlainText(data.photo_credit).trim() ? data.photo_credit : null;
 ---
 
 <Base
@@ -110,7 +115,11 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 		<div class="primary">
 			<figure class="figure">
 				<EpisodeImage image={data.featured_image} ratio="16/9" tone="panel" radius="lg" shadow eager sizes="(min-width: 1200px) 832px, (min-width: 960px) calc(100vw - 368px), calc(100vw - 48px)" />
-				{data.photo_credit && <figcaption class="photo-credit">{data.photo_credit}</figcaption>}
+				{photoCredit && (
+					<figcaption class="photo-credit">
+						<PortableText value={photoCredit} components={ptComponents} />
+					</figcaption>
+				)}
 			</figure>
 
 			{data.audio_url && <AudioPlayer src={data.audio_url} title={title} />}
@@ -322,6 +331,14 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 	.photo-credit {
 		font-size: 13px;
 		color: var(--muted);
+	}
+	.photo-credit :global(p) {
+		margin: 0;
+	}
+	.photo-credit :global(a) {
+		color: inherit;
+		text-decoration-color: var(--text-hover);
+		text-underline-offset: 3px;
 	}
 	.card {
 		background: var(--card);
