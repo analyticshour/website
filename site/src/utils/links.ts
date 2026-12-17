@@ -15,6 +15,9 @@ export function isExternal(href: string | null | undefined, here: URL): boolean 
 	return u.host !== here.host && !OWN_HOSTS.has(u.hostname);
 }
 
+/** Request a sticker: a Google Form until the form on the site is built (#75). The FAQ links to it too. */
+export const STICKER_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSfL5KVqtT_qhTeePqIgDhaDSf-8ovzf6a2v6usblF8xgAnmpw/viewform";
+
 /** Spread onto an <a>: target and rel for external links, nothing otherwise. */
 export function linkAttrs(href: string | null | undefined, here: URL) {
 	return isExternal(href, here) ? { target: "_blank", rel: "noopener" } : {};

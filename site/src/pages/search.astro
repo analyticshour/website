@@ -2,6 +2,7 @@
 // Search results: /search/?q=…&page=… (#55; docs/decisions/0003-site-search.md).
 // The search box itself is in the site header. The ranking is in utils/search.ts.
 import { env } from "cloudflare:workers";
+import EpisodeResult from "../components/EpisodeResult.astro";
 import SearchPages from "../components/SearchPages.astro";
 import SearchSnippet from "../components/SearchSnippet.astro";
 import Base from "../layouts/Base.astro";
@@ -85,18 +86,14 @@ const href = (page: number) => `/search/?${new URLSearchParams({ q, ...(page > 1
 			hits.length > 0 && (
 				<ol class="episodes">
 					{hits.map((hit) => (
-						<li class="card">
-							{hit.date && <div class="meta">{hit.date}</div>}
-							<h2>
-								<a href={hit.url}>{hit.title}</a>
-							</h2>
+						<EpisodeResult title={hit.title} url={hit.url} date={hit.date}>
 							{hit.snippet.length > 0 && <SearchSnippet parts={hit.snippet} from={hit.from} />}
 							{hit.rebroadcasts.map((r) => (
 								<p class="rebroadcast">
 									Also aired as a <a href={r.url}>rebroadcast{r.date && ` on ${r.date}`}</a>
 								</p>
 							))}
-						</li>
+						</EpisodeResult>
 					))}
 				</ol>
 			)
@@ -166,34 +163,6 @@ const href = (page: number) => `/search/?${new URLSearchParams({ q, ...(page > 1
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
-	}
-	.card {
-		background: var(--card);
-		border-radius: var(--radius-card);
-		padding: 24px;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		overflow-wrap: anywhere;
-	}
-	.meta {
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--muted);
-	}
-	h2 {
-		margin: 0;
-		font-size: 22px;
-		line-height: 1.25;
-	}
-	h2 a {
-		text-decoration: none;
-	}
-	h2 a:hover {
-		color: var(--text);
-		text-decoration: underline;
-		text-decoration-color: var(--aqua);
-		text-decoration-thickness: 3px;
 	}
 	.rebroadcast {
 		margin: 0;

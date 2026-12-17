@@ -374,6 +374,8 @@
 	"/2026/07/21/302-it-was-a-dark-and-stormy-insight/ep302-featured/": "/2026/07/21/302-it-was-a-dark-and-stormy-insight/",
 	"/2026/08/18/304-i-can-haz-ai/attachment/304/": "/2026/08/18/304-i-can-haz-ai/",
 	"/all-podcast-episodes/": "/episodes/",
+	"/author/any-name/": "/hosts/",
+	"/author/any-name/page/2/": "/hosts/",
 	"/category/general/": "/episodes/",
 	"/category/podcast-episodes/": "/episodes/",
 	"/digital-analytics-power-hour-x-superweek-livestream/": "/",
@@ -387,6 +389,8 @@
 	"/episode_type/bonus-episode/": "/episodes/",
 	"/episode_type/full-show/": "/episodes/",
 	"/episode_type/rebroadcast/": "/episodes/",
+	"/feed/": "https://analyticshour.libsyn.com/rss",
+	"/feed/podcast/": "https://analyticshour.libsyn.com/rss",
 	"/guests/aaron-dignan/": "/search/?q=Aaron+Dignan",
 	"/guests/adam-greco/": "/search/?q=Adam+Greco",
 	"/guests/adam-ribaudo/": "/search/?q=Adam+Ribaudo",
@@ -644,5 +648,6 @@
 	"/welcome/tim_cartoonize/": "/episodes/",
 	"/welcome/val_cartoonize-2/": "/episodes/",
 	"/welcome/val_cartoonize/": "/episodes/",
-	"/welcome/valkroll/": "/episodes/"
+	"/welcome/valkroll/": "/episodes/",
+	"/wp-content/uploads/2025/01/Analytics-Power-Hour-2024-Listener-Survey-Data-anonymized-.xlsx": "/survey/listener-survey-2024-data.xlsx"
 }

@@ -2,11 +2,14 @@
 // Navy site header, with the site's one search box (/search/). At <=860px the
 // nav collapses to a menu button that opens a full-width panel over the page,
 // under the header: nothing below moves. The search box gets its own row there.
+import { linkAttrs, STICKER_FORM } from "../utils/links";
+
 const nav = [
 	{ label: "Episodes", href: "/episodes/" },
 	{ label: "Hosts", href: "/hosts/" },
 	{ label: "About", href: "/about/" },
 	{ label: "FAQ", href: "/faq/" },
+	{ label: "Stickers", href: STICKER_FORM },
 ];
 const subscribe = { label: "Subscribe", href: "/subscribe/" };
 const current = Astro.url.pathname;
@@ -39,7 +42,7 @@ const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get
 		</form>
 		<nav class="links" aria-label="Main">
 			{nav.map((item) => (
-				<a href={item.href} aria-current={item.href === current ? "page" : undefined}>{item.label}</a>
+				<a href={item.href} {...linkAttrs(item.href, Astro.url)} aria-current={item.href === current ? "page" : undefined}>{item.label}</a>
 			))}
 			<a href={subscribe.href} class="pill">{subscribe.label}</a>
 		</nav>
@@ -47,7 +50,7 @@ const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get
 	<nav id="mobile-menu" class="mobile" aria-label="Main" hidden>
 		<div class="container mobile-inner">
 			{nav.map((item) => (
-				<a href={item.href} aria-current={item.href === current ? "page" : undefined}>{item.label}</a>
+				<a href={item.href} {...linkAttrs(item.href, Astro.url)} aria-current={item.href === current ? "page" : undefined}>{item.label}</a>
 			))}
 			<a href={subscribe.href} class="pill">{subscribe.label}</a>
 		</div>
@@ -102,9 +105,10 @@ const q = current.replace(/\/$/, "") === "/search" ? (Astro.url.searchParams.get
 		height: 44px;
 		width: auto;
 	}
+	/* Always one row: in a narrow window the search box gives way. */
 	.links {
 		display: flex;
-		flex-wrap: wrap;
+		flex: none;
 		align-items: center;
 		gap: 28px;
 		font-weight: 500;

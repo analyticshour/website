@@ -192,3 +192,11 @@ node import/sponsors.ts --url http://localhost:4321
 - Rerun stage and transform from a fresh WordPress import if posts changed since the last one. How to make one: `docs/production.md`, "The import".
 - Use a token with `content:read`, `content:write`, `schema:read`, `media:read` and `media:write` (staging: `aph-staging-emdash-media-token`), and run with `--dry-run` first.
 - Route check against the site: `EMDASH_HEADERS=... node scripts/check-episode-routes.mjs --url <site>` (from `site/`).
+
+## Old file addresses
+
+`old-uploads.ts` lists WordPress's address for every uploaded file that is in the site's media library, in `site/src/data/old-uploads.json`; the site redirects those addresses to the file. It only reads the site. It asks WordPress for its list of files, so it works only until the domain moves.
+
+```bash
+EMDASH_TOKEN=... EMDASH_HEADERS=... node import/old-uploads.ts --url <site>
+```

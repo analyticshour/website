@@ -8,6 +8,7 @@ import ProposeTopicForm from "../components/ProposeTopicForm.astro";
 import Base from "../layouts/Base.astro";
 import { snippet } from "../utils/episodes";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
+import { isDateArchive } from "../utils/to-episodes";
 import {
 	deliver,
 	readFields,
@@ -32,6 +33,8 @@ const isPost = Astro.request.method === "POST";
 if (Astro.cache?.enabled && !isPost) Astro.cache.set(cacheHint);
 
 if (!page) {
+	// WordPress's archive of a year, /2016/. Here because this route gets every one-folder address.
+	if (isDateArchive(Astro.url.pathname)) return Astro.redirect(`/episodes/${Astro.url.search}`, 301);
 	return Astro.rewrite("/404");
 }
 
