@@ -1,0 +1,173 @@
+---
+// The Request a Sticker form (#75), on /request-a-sticker/. That page handles
+// the POST and passes back the values and any errors. Built like the Propose a
+// Topic form (ProposeTopicForm.astro).
+import { LIMITS, STICKER_FORM_PATH, STICKER_TURNSTILE_ACTION, type StickerErrors, type StickerFields } from "../utils/sticker-requests";
+
+interface Props {
+	siteKey: string;
+	values?: Partial<StickerFields>;
+	errors?: StickerErrors;
+	/** A problem with the whole form rather than one field. */
+	formError?: string;
+}
+const { siteKey, values = {}, errors = {}, formError } = Astro.props;
+const describedBy = (field: keyof StickerFields, help?: string) =>
+	[help, errors[field] ? `sf-${field}-error` : undefined].filter(Boolean).join(" ") || undefined;
+---
+
+<form class="sticker-form" method="post" action={STICKER_FORM_PATH}>
+	{
+		formError && (
+			<p class="form-error" role="alert">
+				{formError}
+			</p>
+		)
+	}
+
+	<div class="field">
+		<label for="sf-name">Your name</label>
+		<input id="sf-name" name="name" type="text" autocomplete="name" required maxlength={LIMITS.name} value={values.name} aria-invalid={errors.name ? "true" : undefined} aria-describedby={describedBy("name")} />
+		{errors.name && <p class="field-error" id="sf-name-error">{errors.name}</p>}
+	</div>
+
+	<div class="field">
+		<label for="sf-email">Your email address</label>
+		<p class="help" id="sf-email-help">Only for questions about getting your stickers to you.</p>
+		<input id="sf-email" name="email" type="email" autocomplete="email" required maxlength={LIMITS.email} value={values.email} aria-invalid={errors.email ? "true" : undefined} aria-describedby={describedBy("email", "sf-email-help")} />
+		{errors.email && <p class="field-error" id="sf-email-error">{errors.email}</p>}
+	</div>
+
+	<div class="field">
+		<label for="sf-address">Mailing address</label>
+		<p class="help" id="sf-address-help">
+			Type it exactly as it should appear on the envelope, on separate lines, with your name and country. Mail between countries goes astray when the layout is off, so if in doubt, look up your country's address format.
+		</p>
+		<textarea id="sf-address" name="address" rows="6" required maxlength={LIMITS.address} autocomplete="off" aria-invalid={errors.address ? "true" : undefined} aria-describedby={describedBy("address", "sf-address-help")}>{values.address}</textarea>
+		{errors.address && <p class="field-error" id="sf-address-error">{errors.address}</p>}
+	</div>
+
+	<p class="privacy">
+		We use your name and address only to mail your stickers, and your email address only to ask about delivery if we need to. We never sell or share them. We keep your request until you ask us to delete it: write to <a href="mailto:contact@analyticshour.io">contact@analyticshour.io</a>. More in our <a href="/privacy-policy/">privacy policy</a>.
+	</p>
+
+	<div class="cf-turnstile" data-sitekey={siteKey} data-action={STICKER_TURNSTILE_ACTION}></div>
+
+	<button type="submit">Send my request</button>
+</form>
+
+<script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+
+<script>
+	// One request per click: a second POST would reuse the single-use Turnstile
+	// token and show an error although the first was saved.
+	for (const form of document.querySelectorAll<HTMLFormElement>(".sticker-form")) {
+		form.addEventListener("submit", () => {
+			const button = form.querySelector("button[type=submit]");
+			if (button instanceof HTMLButtonElement) {
+				button.disabled = true;
+				button.textContent = "Sending…";
+			}
+		});
+	}
+	// Back from the thank-you page: make the button usable again and get a
+	// fresh Turnstile token (the restored one was already used).
+	window.addEventListener("pageshow", (event) => {
+		if (!event.persisted) return;
+		for (const button of document.querySelectorAll<HTMLButtonElement>(".sticker-form button[type=submit]")) {
+			button.disabled = false;
+			button.textContent = "Send my request";
+		}
+		const turnstile = (window as Window & { turnstile?: { reset(container?: HTMLElement): void } }).turnstile;
+		for (const widget of document.querySelectorAll<HTMLElement>(".sticker-form .cf-turnstile")) {
+			turnstile?.reset(widget);
+		}
+	});
+</script>
+
+<style>
+	.sticker-form {
+		max-width: 640px;
+		margin-top: 32px;
+		display: grid;
+		gap: 20px;
+	}
+	.field {
+		display: grid;
+		gap: 8px;
+	}
+	label {
+		font-family: var(--heading);
+		font-weight: 600;
+		font-size: 16px;
+	}
+	.help,
+	.privacy {
+		margin: 0;
+		font-size: 15px;
+		line-height: 1.5;
+		color: var(--muted);
+	}
+	.privacy a {
+		color: var(--text);
+		text-decoration-color: var(--text-hover);
+		text-underline-offset: 3px;
+	}
+	input,
+	textarea {
+		width: 100%;
+		box-sizing: border-box;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		padding: 12px 16px;
+		font: 16px var(--body);
+		color: var(--text);
+		background: #fff;
+	}
+	input {
+		height: 48px;
+	}
+	textarea {
+		resize: vertical;
+		min-height: 160px;
+		line-height: 1.5;
+	}
+	input:focus-visible,
+	textarea:focus-visible {
+		outline: 2px solid var(--text-hover);
+		outline-offset: 1px;
+	}
+	[aria-invalid="true"] {
+		border-color: #b3261e;
+	}
+	.field-error,
+	.form-error {
+		margin: 0;
+		color: #b3261e;
+		font-size: 15px;
+	}
+	.form-error {
+		padding: 12px 16px;
+		border: 1px solid #b3261e;
+		border-radius: 12px;
+		background: #fdf2f1;
+	}
+	button {
+		justify-self: start;
+		height: 48px;
+		padding: 0 28px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: var(--navy);
+		color: #fff;
+		font: 600 16px var(--body);
+		cursor: pointer;
+	}
+	button:hover {
+		color: var(--aqua);
+	}
+	button:disabled {
+		opacity: 0.7;
+		cursor: default;
+	}
+</style>

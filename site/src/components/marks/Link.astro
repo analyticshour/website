@@ -2,8 +2,9 @@
 // Portable Text link mark: external links open in a new tab, links within
 // the site in the same tab (src/utils/links.ts), whatever the stored mark's
 // `blank` flag says. Only http(s), mailto:, tel:, relative and #anchor hrefs
-// are rendered as links.
-import { linkAttrs } from "../../utils/links";
+// are rendered as links. Links to the old sticker Google Form go to the site's
+// own form (links.ts, currentHref).
+import { currentHref, linkAttrs } from "../../utils/links";
 
 interface Props {
 	node: { markDef: { href?: string; title?: unknown } };
@@ -11,7 +12,7 @@ interface Props {
 
 const { node } = Astro.props;
 const raw = typeof node?.markDef?.href === "string" ? node.markDef.href.trim() : "";
-const safe = /^(https?:|mailto:|tel:|\/|#|\.{0,2}\/|[^:]*$)/i.test(raw) ? raw : "#";
+const safe = /^(https?:|mailto:|tel:|\/|#|\.{0,2}\/|[^:]*$)/i.test(raw) ? currentHref(raw) : "#";
 const rawTitle = node?.markDef?.title;
 const title = typeof rawTitle === "string" && rawTitle.trim() ? rawTitle : undefined;
 ---

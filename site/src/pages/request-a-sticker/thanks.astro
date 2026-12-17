@@ -1,0 +1,25 @@
+---
+// Where the Request a Sticker form goes once a request is saved (#75).
+import Base from "../../layouts/Base.astro";
+---
+
+<Base title="Thanks for your sticker request">
+	<article class="page-body">
+		<h1>Thanks!</h1>
+		<p>Your sticker request is in. We'll put your stickers in the mail, and write to you only if we have a question about getting them to you.</p>
+		<p><a href="/episodes/">Back to the episodes</a></p>
+	</article>
+</Base>
+
+<style>
+	.page-body h1 {
+		margin: 0 0 24px;
+		font-size: clamp(32px, 4.6vw, 48px);
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+	}
+	.page-body a {
+		text-decoration-color: var(--text-hover);
+		text-underline-offset: 3px;
+	}
+</style>

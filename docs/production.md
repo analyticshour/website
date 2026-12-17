@@ -22,6 +22,7 @@ the keychain, never typed or printed; see `docs/credentials.md`):
 | `EMDASH_ENCRYPTION_KEY` | keychain `aph-production-emdash-encryption-key` (production's own; a copy in the Passwords note) |
 | `FORM_WEBHOOK_SECRET` | keychain `aph-form-webhook-secret`, the Topic Manager's shared secret |
 | `TURNSTILE_SECRET_KEY` | keychain `aph-production-turnstile-secret`, the analyticshour.io widget's secret (since Dec 17) |
+| `STICKER_SLACK_WEBHOOK_URL` | keychain `aph-sticker-slack-webhook`, the Slack incoming webhook for "New sticker request" (#75) |
 
 ```bash
 # from site/. Each `secret put` deploys the secret by itself: no deploy follows.
@@ -36,6 +37,8 @@ v="$(security find-generic-password -s aph-form-webhook-secret -w)" && [ -n "$v"
   printf '%s' "$v" | npx wrangler secret put FORM_WEBHOOK_SECRET --env production; unset v
 v="$(security find-generic-password -s aph-production-turnstile-secret -w)" && [ -n "$v" ] &&
   printf '%s' "$v" | npx wrangler secret put TURNSTILE_SECRET_KEY --env production; unset v
+v="$(security find-generic-password -s aph-sticker-slack-webhook -w)" && [ -n "$v" ] &&
+  printf '%s' "$v" | npx wrangler secret put STICKER_SLACK_WEBHOOK_URL --env production; unset v
 ```
 
 The key goes into `security` on its input, not as an argument. Copy it from
@@ -455,6 +458,9 @@ In this order, right after an episode publishes (decisions README: after #313):
    terminal first: if the form refuses it, a `[topic-form]` line says why (no
    line: the widget gave no token, so check its site key and hostnames). The
    Turnstile check accepts only tokens from `TURNSTILE_HOSTNAME` (wrangler.jsonc).
+   Then one real sticker request at /request-a-sticker/: Slack says "New sticker
+   request" with a link, the list at /sticker-requests/ shows it (signed in as an
+   admin), and Delete removes it. A refused request logs a `[request-a-sticker]` line.
 9. Invite Michael in the admin on analyticshour.io and DM him the link (no
    email provider: the admin shows it). The link expires after 7 days.
 10. Put a link to an episode and one to the home page in a share checker (LinkedIn
@@ -464,6 +470,24 @@ In this order, right after an episode publishes (decisions README: after #313):
     "Enable with JS Snippet installation", and the token from the snippet shown
     there as `WEB_ANALYTICS_TOKEN` in `env.production.vars` (a PR, then the promote).
 
+
+### Request a Sticker, once (#75)
+
+Before the promote that ships it: the Worker secret `STICKER_SLACK_WEBHOOK_URL`
+(above). The promote creates the table (`schema/2026-12-17-create-sticker-requests.sh`).
+After it, while production is still behind Access, the form and the list need
+no content: both are code pages.
+
+- The FAQ's sticker answer links to the old Google Form; the site sends that
+  link to /request-a-sticker/ (`currentHref` in `site/src/utils/links.ts`).
+  In the production admin, change its words "this Google Form" to "this form"
+  and the link to `/request-a-sticker/`.
+- Once the site's form is live (launch step 8), close the Google Form and
+  delete its responses.
+- The list is at /sticker-requests/, for admins only. Delete a request when
+  its sender asks. A deleted request is gone from the site at once; D1 Time
+  Travel keeps the database's history for 30 days, and EmDash's own backups
+  don't copy this table.
 
 ### Michael's sign-in (decided Dec 14)
 
