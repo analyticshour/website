@@ -449,8 +449,7 @@ In this order, right after an episode publishes (decisions README: after #313):
    start with https://analyticshour.io. Old addresses redirect: from `site/`,
    `EMDASH_HEADERS="X-Check: 1" node scripts/check-episode-routes.mjs --url https://analyticshour.io`
    ends with "all checks passed" (it insists on a header; any will do now that Access
-   is off). Six searches in a row, quickly: the sixth gets Cloudflare's block page,
-   and 10 seconds later search works again.
+   is off). The rate-limit check in "Rate limits" below.
 8. One real Propose a Topic submission; confirm it reaches the Topic Manager and
    contact@. Run `npx wrangler tail --env production` (from `site/`) in another
    terminal first: if the form refuses it, a `[topic-form]` line says why (no
@@ -500,14 +499,23 @@ Dashboard (Tim), zone analyticshour.io:
 1. Security → Security rules → Create rule → Rate limiting rules.
 2. Rule name: `Search and Propose a Topic`.
 3. If incoming requests match: Field "URI Path", Operator "is in", values
-   `/search/`, `/search`, `/propose-a-topic/`, `/propose-a-topic`. "Edit
-   expression" should then show
-   `(http.request.uri.path in {"/search/" "/search" "/propose-a-topic/" "/propose-a-topic"})`.
+   `/search/`, `/search`, `/propose-a-topic/`, `/propose-a-topic`. Then "And",
+   Field "Verified Bot", value off. "Edit expression" should then show
+   `(http.request.uri.path in {"/search/" "/search" "/propose-a-topic/" "/propose-a-topic"} and not cf.client.bot)`.
+   Verified bots are left out because the 196 old `/guests/<name>/` addresses
+   redirect to a search: Google recrawling them after cutover would otherwise be
+   blocked, and slow its crawl of the whole site.
 4. With the same characteristics: IP (the only choice).
 5. When rate exceeds: Requests `5`, Period `10 seconds`.
 6. Then take action: Block. Duration: `10 seconds`.
 7. Deploy. The rule is listed as active.
 
-To check it (launch step 7): six searches within 10 seconds from one browser; the
-sixth shows Cloudflare's block page (HTTP 429), and searching works again a few
-seconds later. Security → Analytics → Events lists the block under the rule's name.
+To check it (launch step 7): about ten quick searches from one browser (Cloudflare
+counts approximately, per data center); one of them shows Cloudflare's block page
+(HTTP 429), and searching works again about 10 seconds later. Security → Analytics
+→ Events lists the block under the rule's name.
+
+Scripts that search the site count too: `scripts/check-search.ts` (run by the
+promote around every schema script, and by the imports) waits out a 429 before
+asking again. Anything new that searches the site in a loop has to space its
+requests out the same way; a header can't exempt it on this plan.
