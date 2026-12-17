@@ -105,7 +105,8 @@ function diffEpisode(a: Mapped, b: Mapped, fa: string | null, fb: string | null,
 	] as const) {
 		const tx = ptText(x);
 		const ty = ptText(y);
-		if (tx !== ty) out.push(`${name} text: ${n(tx.length)} → ${n(ty.length)} chars`);
+		if (tx !== ty && name === "photo credit") out.push(`${name}: ${JSON.stringify(tx || null)} → ${JSON.stringify(ty || null)}`);
+		else if (tx !== ty) out.push(`${name} text: ${n(tx.length)} → ${n(ty.length)} chars`);
 		else if (normalizePT(x, ma) !== normalizePT(y, mb)) {
 			const hx = hrefs(x);
 			const hy = hrefs(y);

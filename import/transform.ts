@@ -62,6 +62,12 @@ import { linkKey, parseCsv, readReview, type LastCallRecord, type ReviewedLink }
 import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, TIM_PHOTO_CREDIT, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
 const COLLECTION = "episodes";
+/** Fields the import writes as Portable Text, with the schema script that made each one so. */
+const RICH_TEXT_FIELDS: Record<string, string> = {
+	show_notes: "schema/2026-12-11-create-episodes.sh",
+	transcript: "schema/2026-12-11-create-episodes.sh",
+	photo_credit: "schema/2026-12-17-photo-credit-rich-text.sh",
+};
 const LINKS = "links";
 const TAXONOMY = "topics";
 const LAST_CALLS = "last_calls";
@@ -255,6 +261,11 @@ async function preflight() {
 	const needed = [...new Set(episodes.flatMap((m) => Object.keys(m.data)))].sort();
 	const missing = needed.filter((f) => !have.has(f));
 	if (missing.length) die(`${url}: the ${COLLECTION} collection has no field(s) ${missing.join(", ")}; nothing was written. Run the schema scripts first (episodes.title: schema/2026-12-11-add-episode-title.sh).`);
+	// The rich-text fields must be rich text: EmDash refuses an array for a
+	// string field, but only episode by episode, after others were written.
+	const types = new Map<string, string>((col?.fields ?? []).map((f: { slug: string; type: string }) => [f.slug, f.type]));
+	const wrongType = Object.entries(RICH_TEXT_FIELDS).filter(([f]) => types.has(f) && types.get(f) !== "portableText");
+	if (wrongType.length) die(`${url}: ${wrongType.map(([f, script]) => `${COLLECTION}.${f} is ${types.get(f)}, not portableText (run ${script} first)`).join("; ")}; nothing was written.`);
 	// hasSeo is what the content API checks before storing or returning SEO;
 	// the admin's `supports` list can disagree with it (on staging it lacks "seo").
 	if (col?.hasSeo !== true) die(`${url}: the ${COLLECTION} collection has SEO turned off (hasSeo is not true); nothing was written.`);

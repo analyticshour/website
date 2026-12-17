@@ -72,8 +72,11 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 
 // The photo credit is rich text, so its links ("Photo by X on Unsplash") work.
 // Shown only when it has some text: an emptied field in the admin can leave
-// an empty paragraph behind.
-const photoCredit = Array.isArray(data.photo_credit) && extractPlainText(data.photo_credit).trim() ? data.photo_credit : null;
+// an empty paragraph behind. A credit stored as plain text (from before it was
+// rich text, e.g. an old revision restored) is shown as text.
+const rawCredit: unknown = data.photo_credit;
+const photoCredit = Array.isArray(rawCredit) && extractPlainText(rawCredit).trim() ? rawCredit : null;
+const photoCreditText = typeof rawCredit === "string" && rawCredit.trim() ? rawCredit : null;
 ---
 
 <Base
@@ -120,6 +123,7 @@ const photoCredit = Array.isArray(data.photo_credit) && extractPlainText(data.ph
 						<PortableText value={photoCredit} components={ptComponents} />
 					</figcaption>
 				)}
+				{photoCreditText && <figcaption class="photo-credit">{photoCreditText}</figcaption>}
 			</figure>
 
 			{data.audio_url && <AudioPlayer src={data.audio_url} title={title} />}
