@@ -27,6 +27,9 @@ export default defineConfig({
 		"/survey/analytics-power-hour-2024-listener-survey-data-anonymized": { status: 301, destination: "/survey/" },
 		"/feed": { status: 301, destination: PODCAST_FEED },
 		"/feed/podcast": { status: 301, destination: PODCAST_FEED },
+		"/feed/atom": { status: 301, destination: PODCAST_FEED },
+		// WordPress's comments feed; comments were dropped.
+		"/comments/feed": { status: 301, destination: "/" },
 		"/sample-size-calculator-shiny-test": { status: 301, destination: "/" },
 		"/digital-analytics-power-hour-x-superweek-livestream": { status: 301, destination: "/" },
 		// The survey dataset's old file URL, to its stable route.

@@ -24,6 +24,6 @@ Names only. Never put a value in the repo, a PR, a log or a chat.
 | `aph-production-access-id` | Production's own Cloudflare Access service token ID, until cutover. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Id` |
 | `aph-production-access-secret` | Its secret. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Secret` |
 | `aph-form-webhook-secret` | As on staging: also a Worker secret on production (same Topic Manager, same secret) |
-| `aph-production-turnstile-secret` | At launch: the analyticshour.io Turnstile widget's secret key, set as the Worker secret `TURNSTILE_SECRET_KEY` |
+| `aph-production-turnstile-secret` | The analyticshour.io Turnstile widget's secret key: the Worker secret `TURNSTILE_SECRET_KEY` on production (since Dec 17) |
 
 Read them with `security find-generic-password -s <name> -w`, straight into the environment variable.

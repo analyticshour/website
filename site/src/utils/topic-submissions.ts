@@ -31,7 +31,10 @@ export interface FormEnv {
 	/** "false" sends real submissions. Anything else, or unset, sends test: true. */
 	FORM_WEBHOOK_TEST?: string;
 	TURNSTILE_SECRET_KEY?: string;
-	/** The host our real Turnstile widget runs on. Needed with a real secret key; unused with a test key. */
+	/**
+	 * The hosts our real Turnstile widget runs on, separated by commas. Needed with
+	 * a real secret key; unused with a test key.
+	 */
 	TURNSTILE_HOSTNAME?: string;
 }
 
@@ -147,12 +150,17 @@ export async function verifyTurnstile(
 				console.error("[topic-form] TURNSTILE_SECRET_KEY is a test key, but submissions are real");
 				return "unavailable";
 			}
-			if (!env.TURNSTILE_HOSTNAME) {
+			const hosts = (env.TURNSTILE_HOSTNAME ?? "")
+				.split(",")
+				.map((h) => h.trim())
+				.filter(Boolean);
+			if (hosts.length === 0) {
 				console.error("[topic-form] TURNSTILE_HOSTNAME is not set");
 				return "unavailable";
 			}
-			if (result.hostname === env.TURNSTILE_HOSTNAME && result.action === TURNSTILE_ACTION) return "ok";
-			console.warn(`[topic-form] Turnstile token refused: wrong ${result.hostname === env.TURNSTILE_HOSTNAME ? "action" : "hostname"}`);
+			const ourHost = result.hostname !== undefined && hosts.includes(result.hostname);
+			if (ourHost && result.action === TURNSTILE_ACTION) return "ok";
+			console.warn(`[topic-form] Turnstile token refused: wrong ${ourHost ? "action" : "hostname"}`);
 			return "failed";
 		}
 		const codes = result["error-codes"] ?? [];

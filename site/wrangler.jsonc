@@ -9,8 +9,8 @@
 	// Propose a Topic form (#51). FORM_WEBHOOK_SECRET is a Worker secret, not here.
 	// Staging only: FORM_WEBHOOK_TEST "true" makes every submission go with
 	// test: true, and the Turnstile keys are Cloudflare's public always-pass test
-	// keys. Production needs its own site key, the secret key as a Worker
-	// secret, and FORM_WEBHOOK_TEST "false".
+	// keys. Production has its own widget's keys (env.production below) and, from
+	// launch, FORM_WEBHOOK_TEST "false".
 	"vars": {
 		"TOPIC_MANAGER_URL": "https://aph-guests-app.vercel.app",
 		"FORM_WEBHOOK_TEST": "true",
@@ -97,19 +97,19 @@
 			// Not staging's previews block (staging's D1, R2 and KV): production
 			// has no previews.
 			"previews": {},
-			// Until cutover: FORM_WEBHOOK_TEST "true" (every submission goes with
-			// test: true) and Cloudflare's always-pass Turnstile site key; the
-			// matching test secret is TURNSTILE_SECRET_KEY, a Worker secret. The
-			// launch checklist in docs/production.md swaps in "false" and the real
-			// analyticshour.io widget's keys. Wrangler warns that
+			// The real analyticshour.io Turnstile widget (its secret is the Worker
+			// secret TURNSTILE_SECRET_KEY). Until cutover, FORM_WEBHOOK_TEST stays
+			// "true": every submission goes with test: true; the launch PR in
+			// docs/production.md makes it "false". Wrangler warns that
 			// TURNSTILE_SECRET_KEY is a top-level var missing here: that is on
 			// purpose (a var and a secret can't share a name).
 			"vars": {
 				"TOPIC_MANAGER_URL": "https://aph-guests-app.vercel.app",
 				"FORM_WEBHOOK_TEST": "true",
-				"TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
-				// Real keys only: a token solved anywhere else is refused (#67).
-				"TURNSTILE_HOSTNAME": "analyticshour.io",
+				"TURNSTILE_SITE_KEY": "0x4AAAAAAGxJHFoys-FGbShy",
+				// A token solved anywhere else is refused (#67). Comma-separated.
+				// The workers.dev host is here until cutover; the launch PR removes it.
+				"TURNSTILE_HOSTNAME": "analyticshour.io,aph-site-production.analytics-power-hour.workers.dev",
 			},
 			"d1_databases": [
 				{

@@ -28,6 +28,16 @@ test("a token from another site or another form is refused", async () => {
 
 test("with a real key and no hostname set, nothing passes", async () => {
 	assert.equal(await check(good, { TURNSTILE_HOSTNAME: undefined }), "unavailable");
+	assert.equal(await check(good, { TURNSTILE_HOSTNAME: " , " }), "unavailable");
+});
+
+test("each host in the list is accepted, and only those", async () => {
+	const env = { TURNSTILE_HOSTNAME: "analyticshour.io, aph-site-production.analytics-power-hour.workers.dev" };
+	assert.equal(await check(good, env), "ok");
+	assert.equal(await check({ ...good, hostname: "aph-site-production.analytics-power-hour.workers.dev" }, env), "ok");
+	assert.equal(await check({ ...good, hostname: "aph-site-staging.analytics-power-hour.workers.dev" }, env), "failed");
+	assert.equal(await check({ ...good, hostname: "analyticshour.io, aph-site-production.analytics-power-hour.workers.dev" }, env), "failed");
+	assert.equal(await check({ ...good, hostname: "" }, env), "failed");
 });
 
 // What siteverify answers for Cloudflare's always-pass secret.
