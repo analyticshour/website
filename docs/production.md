@@ -179,7 +179,11 @@ cp import/.work/raw.db "$OUT/raw.db"
 
 **5. Production: check.** In the same terminal as step 4: the restore point and
 schema scripts (prints the bookmark), then a dry run compared with the
-rehearsal's data:
+rehearsal's data. Before this step, every merged PR must already be on
+production through a full `npm run deploy:production`: `--schema-only` runs a
+pending schema script without the code that reads it (for
+`schema/2026-12-17-photo-credit-rich-text.sh`, the old episode page would show
+"[object Object]" as the photo credit). `--dry-run` lists any pending script.
 
 ```bash
 git pull --ff-only

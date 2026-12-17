@@ -54,7 +54,7 @@ const textBlock = (key: string, style: string, text: string): PTBlock => ({
 });
 
 /** Trim a text block's ends, drop empty spans and unused link definitions. */
-function tidy(b: PTBlock): PTBlock {
+export function tidy(b: PTBlock): PTBlock {
 	if (b._type !== "block") return b;
 	const kids = spans(b).map((c) => ({ ...c, marks: c.marks ?? [] }));
 	while (kids.length && !(kids[0].text ?? "").trim()) kids.shift();

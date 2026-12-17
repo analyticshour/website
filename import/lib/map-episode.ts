@@ -4,6 +4,7 @@
 
 import { parseEpisode, blockText, audioUrl, isPhotoCredit, type PTBlock } from "./wp-episode.ts";
 import { expandHtmlBlocks } from "./html-blocks.ts";
+import { tidy } from "./map-page.ts";
 import { linkRecords, type LinkRecord, type LinkStats } from "./links.ts";
 import { likeSponsorParagraph, sponsorParagraph } from "./sponsor-text.ts";
 import { dropReason, episodeTopics } from "./topics.ts";
@@ -28,7 +29,8 @@ export type EpisodeData = {
 	audio_url?: string;
 	featured_image?: Record<string, unknown>;
 	show_notes?: PTBlock[];
-	photo_credit?: string;
+	/** Rich text: the credit line(s) with their links, as WordPress has them. */
+	photo_credit?: PTBlock[];
 	transcript?: PTBlock[];
 	transcript_source: "legacy_machine" | "none";
 };
@@ -65,6 +67,16 @@ export type Skip = { slug: string; title: string; status: string; reason: string
 export const MIN_DRAFT_BODY_CHARS = 1000;
 /** Before #151 (published 2020-10-06) photos were Tim's (decision of Dec 11: by date). */
 export const TIM_PHOTO_CREDIT_BEFORE = "2020-10-06";
+export const TIM_PHOTO_CREDIT = "Tim Wilson";
+
+/** A paragraph of plain text, keyed after `key`. */
+const plainBlock = (key: string, text: string): PTBlock => ({
+	_type: "block",
+	_key: key,
+	style: "normal",
+	markDefs: [],
+	children: [{ _type: "span", _key: `${key}-s`, text, marks: [] }],
+});
 /** Yoast values longer than this are episode blurbs, not meta descriptions: left out (decision of Dec 11). */
 export const SEO_DESCRIPTION_MAX = 200;
 
@@ -223,14 +235,15 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 		);
 	}
 
-	// Photo credit.
-	let photoCredit: string | undefined;
+	// Photo credit: the credit line(s) as Portable Text, links (and their
+	// utm parameters) kept as WordPress has them.
+	let photoCredit: PTBlock[] = [];
 	const published = publishedAt ?? scheduledAt ?? "";
 	if (published && published.slice(0, 10) < TIM_PHOTO_CREDIT_BEFORE) {
-		photoCredit = "Tim Wilson";
+		photoCredit = [plainBlock("tim-wilson-credit", TIM_PHOTO_CREDIT)];
 	} else if (creditBlocks.length) {
-		photoCredit = creditBlocks.map((b) => blockText(b).trim()).filter(Boolean).join(" ");
-		if (creditBlocks.length > 1) issues.push(`${creditBlocks.length} photo-credit lines joined`);
+		photoCredit = creditBlocks.map((b) => tidy({ ...b, style: "normal" })).filter((b) => blockText(b).trim());
+		if (photoCredit.length > 1) issues.push(`${photoCredit.length} photo-credit lines`);
 	}
 
 	// Transcript.
@@ -271,7 +284,7 @@ export function mapPost(p: RawPost, legacyPaths: Record<string, string>, now: nu
 		...(episodeNumber !== undefined ? { episode_number: episodeNumber } : {}),
 		...(audio ? { audio_url: audio } : {}),
 		...(notesOut.length ? { show_notes: withUniqueKeys(notesOut) } : {}),
-		...(photoCredit ? { photo_credit: photoCredit } : {}),
+		...(photoCredit.length ? { photo_credit: withUniqueKeys(photoCredit) } : {}),
 		...(transcript.length ? { transcript: withUniqueKeys(transcript) } : {}),
 		transcript_source: transcript.length ? "legacy_machine" : "none",
 	};

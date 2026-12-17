@@ -51,7 +51,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve, basename } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { readSource, compareSources, textLength, SOURCE_QUERY } from "./lib/compare.ts";
+import { readSource, compareSources, textLength, ptText, SOURCE_QUERY } from "./lib/compare.ts";
 import { MEDIA_FILE_PREFIX, SourceLibrary, TargetLibrary, isUnresolved, imageFieldValue, imageBlock, mediaIdentity, type Unresolved } from "./lib/media.ts";
 import { emptyStats, KINDS, type LinkRecord } from "./lib/links.ts";
 import { withoutKeys } from "./lib/pt-keys.ts";
@@ -59,9 +59,15 @@ import { sponsorLink } from "./lib/sponsor-text.ts";
 import { TOPICS, unusedEpisodePaths } from "./lib/topics.ts";
 import { checkSearch, checkSearchStillWorks } from "../site/scripts/check-search.ts";
 import { linkKey, parseCsv, readReview, type LastCallRecord, type ReviewedLink } from "./lib/reviewed-links.ts";
-import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
+import { mapPost, isSkip, SEO_DESCRIPTION_MAX, MIN_DRAFT_BODY_CHARS, TIM_PHOTO_CREDIT_BEFORE, TIM_PHOTO_CREDIT, type Mapped, type Skip, type RawPost } from "./lib/map-episode.ts";
 
 const COLLECTION = "episodes";
+/** Fields the import writes as Portable Text, with the schema script that made each one so. */
+const RICH_TEXT_FIELDS: Record<string, string> = {
+	show_notes: "schema/2026-12-11-create-episodes.sh",
+	transcript: "schema/2026-12-11-create-episodes.sh",
+	photo_credit: "schema/2026-12-17-photo-credit-rich-text.sh",
+};
 const LINKS = "links";
 const TAXONOMY = "topics";
 const LAST_CALLS = "last_calls";
@@ -255,6 +261,11 @@ async function preflight() {
 	const needed = [...new Set(episodes.flatMap((m) => Object.keys(m.data)))].sort();
 	const missing = needed.filter((f) => !have.has(f));
 	if (missing.length) die(`${url}: the ${COLLECTION} collection has no field(s) ${missing.join(", ")}; nothing was written. Run the schema scripts first (episodes.title: schema/2026-12-11-add-episode-title.sh).`);
+	// The rich-text fields must be rich text: EmDash refuses an array for a
+	// string field, but only episode by episode, after others were written.
+	const types = new Map<string, string>((col?.fields ?? []).map((f: { slug: string; type: string }) => [f.slug, f.type]));
+	const wrongType = Object.entries(RICH_TEXT_FIELDS).filter(([f]) => types.has(f) && types.get(f) !== "portableText");
+	if (wrongType.length) die(`${url}: ${wrongType.map(([f, script]) => `${COLLECTION}.${f} is ${types.get(f)}, not portableText (run ${script} first)`).join("; ")}; nothing was written.`);
 	// hasSeo is what the content API checks before storing or returning SEO;
 	// the admin's `supports` list can disagree with it (on staging it lacks "seo").
 	if (col?.hasSeo !== true) die(`${url}: the ${COLLECTION} collection has SEO turned off (hasSeo is not true); nothing was written.`);
@@ -719,7 +730,8 @@ L(`| … imported as-is as the SEO description (≤${SEO_DESCRIPTION_MAX} charac
 L(`| … left out, SEO description empty (over ${SEO_DESCRIPTION_MAX}) | ${count((m) => m.info.seoDescriptionSource.length > SEO_DESCRIPTION_MAX)} |`);
 L(`| No Yoast description, SEO description empty | ${count((m) => !m.info.seoDescriptionSource)} |`);
 L(`| With photo credit | ${count((m) => Boolean(m.data.photo_credit))} |`);
-L(`| … "Tim Wilson" (published before ${TIM_PHOTO_CREDIT_BEFORE}) | ${count((m) => m.data.photo_credit === "Tim Wilson" && (m.publishedAt ?? "") < TIM_PHOTO_CREDIT_BEFORE)} |`);
+L(`| … "${TIM_PHOTO_CREDIT}" (published before ${TIM_PHOTO_CREDIT_BEFORE}) | ${count((m) => ptText(m.data.photo_credit) === TIM_PHOTO_CREDIT && (m.publishedAt ?? "") < TIM_PHOTO_CREDIT_BEFORE)} |`);
+L(`| … with links (kept as WordPress has them) | ${count((m) => (m.data.photo_credit ?? []).some((b) => ((b.markDefs as { _type?: string }[] | undefined) ?? []).some((d) => d._type === "link")))} |`);
 L(`| With audio URL | ${count((m) => Boolean(m.data.audio_url))} |`);
 L(`| With show notes | ${count((m) => Boolean(m.data.show_notes))} |`);
 L(`| Links-list items | ${episodes.reduce((n, m) => n + m.info.linksCount, 0)} (in ${count((m) => m.info.linksCount > 0)} episodes) |`);
