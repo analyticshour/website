@@ -22,7 +22,7 @@ Names only. Never put a value in the repo, a PR, a log or a chat.
 | `aph-production-emdash-encryption-key` | `EMDASH_ENCRYPTION_KEY`, a Worker secret on production only. Generated straight into the keychain; a copy in the Passwords note. Without it, encrypted settings in a production backup can't be read |
 | `aph-production-emdash-token` | Schema token on production (`schema:read`, `schema:write`): EmDash schema scripts run by `npm run deploy:production`. Passed as `EMDASH_TOKEN` |
 | `aph-production-emdash-media-token` | Content and media token on production (`content:read`, `content:write`, `schema:read`, `media:read`, `media:write`): the import scripts and the taxonomy script. Passed as `EMDASH_TOKEN` (or `EMDASH_CONTENT_TOKEN`) |
-| `aph-production-access-id` | Production's own Cloudflare Access service token ID, until cutover. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Id` |
+| `aph-production-access-id` | Production's own Cloudflare Access service token ID, until cutover (Dec 18). Retired once launch step 6 removes the Access application: revoke the token and delete both items |
 | `aph-production-access-secret` | Its secret. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Secret` |
 | `aph-form-webhook-secret` | As on staging: also a Worker secret on production (same Topic Manager, same secret) |
 | `aph-production-turnstile-secret` | The analyticshour.io Turnstile widget's secret key: the Worker secret `TURNSTILE_SECRET_KEY` on production (since Dec 17) |

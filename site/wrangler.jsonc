@@ -88,28 +88,25 @@
 	"env": {
 		"production": {
 			"name": "aph-site-production",
-			// The workers.dev address is behind Cloudflare Access until cutover.
-			// Only the first deploy runs with it off (deploy-production.sh
-			// --first-deploy); after that, every deploy keeps it on.
-			"workers_dev": true,
-			// No per-version preview URLs: Access covers the workers.dev address only.
+			// Since cutover (Dec 18) the site is analyticshour.io only: the
+			// workers.dev address is off, and its Access application removed.
+			"workers_dev": false,
+			// No per-version preview URLs: they would be public, unprotected copies of production.
 			"preview_urls": false,
 			// Not staging's previews block (staging's D1, R2 and KV): production
 			// has no previews.
 			"previews": {},
 			// The real analyticshour.io Turnstile widget (its secret is the Worker
-			// secret TURNSTILE_SECRET_KEY). Until cutover, FORM_WEBHOOK_TEST stays
-			// "true": every submission goes with test: true; the launch PR in
-			// docs/production.md makes it "false". Wrangler warns that
+			// secret TURNSTILE_SECRET_KEY). FORM_WEBHOOK_TEST is "false" since
+			// cutover: submissions reach the Topic Manager for real. Wrangler warns that
 			// TURNSTILE_SECRET_KEY is a top-level var missing here: that is on
 			// purpose (a var and a secret can't share a name).
 			"vars": {
 				"TOPIC_MANAGER_URL": "https://aph-guests-app.vercel.app",
-				"FORM_WEBHOOK_TEST": "true",
+				"FORM_WEBHOOK_TEST": "false",
 				"TURNSTILE_SITE_KEY": "0x4AAAAAAGxJHFoys-FGbShy",
 				// A token solved anywhere else is refused (#67). Comma-separated.
-				// The workers.dev host is here until cutover; the launch PR removes it.
-				"TURNSTILE_HOSTNAME": "analyticshour.io,aph-site-production.analytics-power-hour.workers.dev",
+				"TURNSTILE_HOSTNAME": "analyticshour.io",
 			},
 			"d1_databases": [
 				{

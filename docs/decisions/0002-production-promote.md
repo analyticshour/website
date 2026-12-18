@@ -46,8 +46,9 @@ deploy must never carry content.
   (`docs/production.md`).
 - **Until cutover**, production's workers.dev address is behind Cloudflare
   Access (issue #47 said Access off; changed Dec 14 so nobody sees or claims
-  the site before launch). No noindex tag anywhere: Access keeps crawlers out,
-  and a forgotten noindex would hide the real site. `FORM_WEBHOOK_TEST` stays
+  the site before launch). No noindex tag anywhere (editor previews excepted,
+  decided Dec 18): Access keeps crawlers out, and a forgotten noindex would
+  hide the real site. `FORM_WEBHOOK_TEST` stays
   "true". Removing Access and setting it to "false" are launch-checklist items.
 - **The first deploy creates the Worker with workers.dev off**
   (`--first-deploy`), so the site is never reachable before Access protects
