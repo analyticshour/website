@@ -8,7 +8,7 @@ The reasoning is in `docs/decisions/0002-production-promote.md`.
 | What | Name | Notes |
 |---|---|---|
 | Worker | `aph-site-production` | `env.production` in `site/wrangler.jsonc`. Not connected to Workers Builds |
-| Address until cutover | https://aph-site-production.analytics-power-hour.workers.dev | Behind Cloudflare Access |
+| Address | https://analyticshour.io | Custom domain since Dec 18. The workers.dev address is off (until cutover it was behind Cloudflare Access) |
 | D1 | `aph-production` | `7cca3f28-1ec9-46ad-97aa-41505703eb91`. Time Travel: 30 days |
 | R2 | `aph-media-production` | Media, and EmDash's backups under `backups/` |
 | KV | `aph-production-session` | Astro sessions |
@@ -56,8 +56,9 @@ npm run deploy:production -- --dry-run   # what would run; builds; changes nothi
 npm run deploy:production                # restore point, pending schema scripts, deploy
 ```
 
-It stops unless the checkout is a clean main equal to origin/main and, until
-cutover, the workers.dev address answers with a Cloudflare Access sign-in. It
+It stops unless the checkout is a clean main equal to origin/main. (Until
+cutover it also required the workers.dev address to answer with a Cloudflare
+Access sign-in; `ACCESS_EXPECTED=0` since Dec 18.) It
 installs the lockfile's dependencies (`npm ci`), prints the D1 restore point,
 runs every `schema/` script not yet recorded in production's `aph_schema_runs`
 table, in file-name (date) order, then builds with `CLOUDFLARE_ENV=production`
@@ -75,8 +76,7 @@ real (plus the topics terms and the `topic_submissions` table).
 - A new schema script needs a `# deploy-production: <how>` line (values in the
   header of `site/scripts/deploy-production.sh`); `seed` is refused after Dec 14.
 - Credentials: `aph-cloudflare-production-token`; for EmDash scripts also
-  `aph-production-emdash-token`, `aph-production-emdash-media-token`,
-  `aph-production-access-id` and `aph-production-access-secret`.
+  `aph-production-emdash-token` and `aph-production-emdash-media-token`.
 
 To undo: `npx wrangler rollback --env production` for code;
 `npx wrangler d1 time-travel restore aph-production --bookmark=<printed bookmark>`
@@ -119,6 +119,11 @@ for the database. The restore doesn't remove files added to R2 since.
    count twice.
 
 ## The import (rehearsal and cutover)
+
+Done Dec 18; kept as the record of what ran. Don't run it again on production:
+it would reset episodes edited in the admin since (#313 among them, decisions
+README). The commands below use the workers.dev address and Access headers of
+the time.
 
 Each step is rerunnable. The cutover import runs on top of the rehearsal's data:
 no wipe (decided Dec 14). What a rerun does to what is already there
@@ -419,7 +424,7 @@ paragraph, so the import can't separate them. In the admin:
 
 ## Launch checklist
 
-In this order, right after an episode publishes (decisions README: after #313):
+In this order (done Dec 18, ahead of #313; decisions README):
 
 1. Final import (above) against production; the old-URL check passes, and
    `/search/?q=attribution` shows #28 first (see "Episode search, once").

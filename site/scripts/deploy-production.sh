@@ -27,9 +27,9 @@
 # seed.json, and --schema-only runs the rest afterwards). It refuses if the
 # Worker already exists.
 #
-# Until cutover (ACCESS_EXPECTED=1 below), a deploy refuses unless the
-# workers.dev address answers without credentials with a redirect to a
-# Cloudflare Access sign-in; a page, or a 404 (workers.dev off), is refused.
+# With ACCESS_EXPECTED=1 (until cutover, Dec 18), a deploy refused unless the
+# workers.dev address answered without credentials with a redirect to a
+# Cloudflare Access sign-in. Since cutover ACCESS_EXPECTED=0: no such check.
 #
 # Each schema script carries a "# deploy-production: <how>" line:
 #   skip                 never run (superseded)
@@ -50,10 +50,10 @@
 
 set -euo pipefail
 
-# At cutover (docs/production.md, launch checklist): SITE_URL https://analyticshour.io
-# and ACCESS_EXPECTED=0, in the launch PR, after the domains are attached.
-SITE_URL="https://aph-site-production.analytics-power-hour.workers.dev"
-ACCESS_EXPECTED=1
+# Since cutover (Dec 18, docs/production.md, launch checklist): the site is
+# analyticshour.io, with no Access in front of it.
+SITE_URL="https://analyticshour.io"
+ACCESS_EXPECTED=0
 # The day production was created from seed.json. A "seed" script after it
 # would never reach production, so it stops the run.
 SEED_BASELINE="2026-12-14"
@@ -145,7 +145,7 @@ worker_exists() {
 if worker_exists; then
 	[[ $MODE != first-deploy ]] || die "$WORKER already exists: --first-deploy is only for creating it"
 else
-	# A plain deploy would create it with workers.dev on and no Access in front.
+	# Production is created once, with --first-deploy (Dec 14).
 	[[ $MODE == first-deploy ]] || die "$WORKER doesn't exist yet: run --first-deploy, then the setup in docs/production.md"
 fi
 if [[ $MODE == deploy && $ACCESS_EXPECTED -eq 1 ]]; then
@@ -297,8 +297,8 @@ generated=dist/server/wrangler.json
 [[ "$(jq -r .name "$generated")" == "$WORKER" ]] || die "the build's config isn't for $WORKER"
 [[ "$(jq -r '.d1_databases[0].database_name' "$generated")" == "$DB" ]] || die "the build's config isn't bound to $DB"
 if [[ $MODE == first-deploy ]]; then
-	# Only the first deploy: workers.dev stays off until Access protects it.
-	# wrangler.jsonc says true, so every later deploy keeps it on.
+	# Only the first deploy: workers.dev stayed off until Access protected it.
+	# Redundant since cutover: wrangler.jsonc says false too.
 	jq '.workers_dev = false' "$generated" >"$generated.tmp" && mv "$generated.tmp" "$generated"
 fi
 stage_end
