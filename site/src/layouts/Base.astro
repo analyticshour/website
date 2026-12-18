@@ -22,12 +22,15 @@ interface Props {
 	/** The page lays itself out edge to edge (home, episode). Otherwise the
 	 * slot sits in a plain readable column. */
 	designed?: boolean;
+	/** An editor's preview of something that may not be public yet: a robots
+	 * noindex tag, and not cached here (EmDash also sends it as private, no-store). */
+	preview?: boolean;
 }
 
-const { title, pageTitle, description, image, canonical, content, designed = false } =
+const { title, pageTitle, description, image, canonical, content, designed = false, preview = false } =
 	Astro.props;
 const settingsResult = await getSiteSettingsWithCacheHint();
-if (Astro.cache?.enabled) Astro.cache.set(settingsResult.cacheHint);
+if (Astro.cache?.enabled && !preview) Astro.cache.set(settingsResult.cacheHint);
 
 const { siteTitle, siteTagline } = resolveStarterSiteIdentity(
 	settingsResult.data,
@@ -58,6 +61,8 @@ const pageCtx = createPublicPageContext({
 	image: shareImage,
 	content,
 	siteName: siteTitle,
+	// EmDashHead keeps this unless the entry's own SEO panel says noindex too.
+	seo: preview ? { robots: "noindex, nofollow" } : undefined,
 });
 ---
 
