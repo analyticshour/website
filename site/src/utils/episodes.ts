@@ -1,6 +1,9 @@
 import { extractPlainText, getEmDashCollection, getEmDashEntry, getEmDashReferences, type PortableTextBlock } from "emdash";
+import { parseEpisodePath, showsAtPath } from "./episode-path";
 import { isPublicYet, publicYetFilter } from "./public-yet";
 import { rebroadcastOf } from "./search";
+
+export { episodeUrl } from "./episode-path";
 
 /** Fields the episode pages read. */
 export type EpisodeData = {
@@ -11,6 +14,8 @@ export type EpisodeData = {
 	episode_number?: number | null;
 	legacy_path?: string | null;
 	publishedAt?: Date | null;
+	/** Set while an episode is scheduled in the admin; it has no publishedAt until the cron publishes it. */
+	scheduledAt?: Date | null;
 	audio_url?: string | null;
 	show_notes?: PortableTextBlock[] | null;
 	featured_image?: { id?: string; src?: string; alt?: string } | null;
@@ -20,26 +25,6 @@ export type EpisodeData = {
 };
 
 type Episode = NonNullable<Awaited<ReturnType<typeof getEmDashEntry<"episodes">>>["entry"]>;
-
-const DATED_PATH_RE = /^\/(\d{4})\/(\d{2})\/(\d{2})\/([^/]+)\/?$/;
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
-/** "/2026/12/08/slug/" from the published date, in UTC, as the collection's urlPattern does. */
-function datedPath(slug: string, publishedAt: Date): string {
-	const d = publishedAt;
-	return `/${d.getUTCFullYear()}/${pad2(d.getUTCMonth() + 1)}/${pad2(d.getUTCDate())}/${slug}/`;
-}
-
-/**
- * The episode's URL. Episodes moved from WordPress keep their old path
- * (legacy_path, from the old sitemap); only episodes without one get a path
- * from their published date. Old URLs are never derived from the date.
- */
-export function episodeUrl(ep: EpisodeData): string | null {
-	if (ep.legacy_path) return ep.legacy_path;
-	if (ep.slug && ep.publishedAt) return datedPath(ep.slug, ep.publishedAt);
-	return null;
-}
 
 /** "#308: Title" for numbered episodes; bonus and rebroadcast titles as they are. */
 export function episodeTitle(ep: EpisodeData): string {
@@ -84,11 +69,11 @@ export async function publicEpisodes({ topic, ...options }: { limit: number; cur
  * One episode by id or slug, with what collection queries leave out (SEO).
  * Nothing unless it is public, except to an editor previewing it.
  */
-export async function getEpisode(idOrSlug: string): Promise<{ entry: Episode | null; cacheHint?: unknown }> {
+export async function getEpisode(idOrSlug: string): Promise<{ entry: Episode | null; cacheHint?: unknown; isPreview?: boolean }> {
 	const { entry, error, isPreview, cacheHint } = await getEmDashEntry("episodes", idOrSlug);
 	if (error) throw error;
 	if (!entry || !(isPreview || isPublicYet(entry.data as unknown as EpisodeData))) return { entry: null };
-	return { entry, cacheHint };
+	return { entry, cacheHint, isPreview };
 }
 
 /**
@@ -111,28 +96,31 @@ export async function rebroadcastOriginal(ep: EpisodeData): Promise<{ original: 
 }
 
 /**
- * Find the public episode for a request path like "/2021/03/08/slug/".
+ * Find the episode for a request path like "/2021/03/08/slug/"
+ * (episode-path.ts):
  * 1. An episode whose legacy_path is this path (trailing slash optional).
- * 2. Otherwise an episode with no legacy_path whose slug and published date
- *    (UTC) give this path, as the urlPattern "/{year}/{month}/{day}/{slug}/".
- * Anything else is not an episode URL.
+ * 2. Otherwise the episode with this slug, if it belongs at this address: a
+ *    public one without a legacy_path whose published date (UTC) gives this
+ *    path, as the urlPattern "/{year}/{month}/{day}/{slug}/"; or, to an editor
+ *    previewing it, any episode with this slug, whatever the date segments.
+ * Anything else is not an episode URL. `isPreview`: what is found may not be
+ * public (getEpisode), so the page is not to be cached or indexed.
  */
-export async function findEpisodeByPath(pathname: string): Promise<{ entry: Episode | null; cacheHint?: unknown }> {
-	const m = DATED_PATH_RE.exec(pathname);
-	if (!m) return { entry: null };
-	const legacyPath = `/${m[1]}/${m[2]}/${m[3]}/${m[4]}/`;
+export async function findEpisodeByPath(pathname: string): Promise<{ entry: Episode | null; cacheHint?: unknown; isPreview?: boolean }> {
+	const path = parseEpisodePath(pathname);
+	if (!path) return { entry: null };
 
-	const byLegacy = await getEmDashCollection("episodes", { where: { legacy_path: legacyPath }, limit: 2 });
-	if (byLegacy.error) throw byLegacy.error;
-	if (byLegacy.entries.length > 1) throw new Error(`more than one episode has legacy_path ${legacyPath}`);
-	const match = byLegacy.entries[0];
-	if (match) return getEpisode(match.id);
+	if (path.dated) {
+		const byLegacy = await getEmDashCollection("episodes", { where: { legacy_path: path.dated }, limit: 2 });
+		if (byLegacy.error) throw byLegacy.error;
+		if (byLegacy.entries.length > 1) throw new Error(`more than one episode has legacy_path ${path.dated}`);
+		const match = byLegacy.entries[0];
+		if (match) return getEpisode(match.id);
+	}
 
-	const { entry, cacheHint } = await getEpisode(decodeURIComponent(m[4]));
-	if (!entry || entry.data.legacy_path) return { entry: null };
-	const data = entry.data as unknown as EpisodeData;
-	if (!data.publishedAt || episodeUrl(data) !== legacyPath) return { entry: null };
-	return { entry, cacheHint };
+	const found = await getEpisode(path.slug);
+	if (!found.entry || !showsAtPath(path, found.entry.data as unknown as EpisodeData, !!found.isPreview)) return { entry: null };
+	return found;
 }
 
 export type LinkData = {
