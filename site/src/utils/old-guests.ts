@@ -1,47 +1,46 @@
-// The old WordPress guest pages, /guests/<slug>/ (196 of them), go to a search for
-// the guest's name. No imports: the tests load this file without Astro.
+// The old WordPress guest pages, /guests/<slug>/ (196 of them), go to that guest's
+// episodes on /episodes/ (Tim, Dec 20; until then, a search). A slug WordPress had
+// that is no guest here goes to /episodes/ itself (the filter drops a guest it
+// doesn't know). No imports: the tests load this file without Astro.
 
-/** Names that aren't just their slug with capitals. */
-const NAMES: Record<string, string> = {
-	"aurelie-pols": "Aurélie Pols",
-	"capt-paul-lanzilotta": "Capt. Paul Lanzilotta",
-	"chelsea-parlett-pelleriti": "Chelsea Parlett-Pelleriti",
-	"dan-mccarthy": "Dan McCarthy",
-	"david-mcbride": "David McBride",
-	"dj-rich": "DJ Rich",
-	"dr-brandeis-marshall": "Dr. Brandeis Marshall",
-	"dr-janet-bastiman": "Dr. Janet Bastiman",
-	"dr-lewis-carpenter": "Dr. Lewis Carpenter",
-	"dr-nicholas-cifuentes-goodbody": "Dr. Nicholas Cifuentes-Goodbody",
-	"dr-rebecca-goldin": "Dr. Rebecca Goldin",
-	"dr-tiffany-perkins-munn": "Dr. Tiffany Perkins-Munn",
-	"dumky-de-wilde": "Dumky de Wilde",
-	"evan-lapointe": "Evan LaPointe",
-	"g-elliott-morris": "G. Elliott Morris",
-	"jack-ohagan": "Jack O'Hagan",
-	"jason-derise": "Jason DeRise",
-	"jd-long": "JD Long",
-	"julie-hoyer-and-val-kroll": "Julie Hoyer and Val Kroll",
-	"lizzie-allen-klein": "Lizzie Allen-Klein",
-	"mai-alowaish": "Mai AlOwaish",
-	"marten-schultzberg": "Mårten Schultzberg",
-	"marybeth-maskovas": "MaryBeth Maskovas",
-	"marybeth-moskovas": "MaryBeth Moskovas",
-	"renee-cummings": "Renée Cummings",
-	// Misspelled on WordPress; the episode says Stacey, and a search for Stacy finds nothing.
-	"stacy-goers": "Stacey Goers",
+/** WordPress slugs whose guest is under another slug here (import/data/guests.json "rename"). */
+const RENAMED: Record<string, string> = {
+	// Misspelled on WordPress; the episode says Stacey.
+	"stacy-goers": "stacey-goers",
 };
+
+/**
+ * WordPress slugs that name hosts, who are hosts on every appearance (Tim, Dec 20;
+ * import/data/guests.json "hosts"): to /hosts/. Jim Cain isn't on /hosts/ (a former
+ * host): his goes to #200, his return visit and the only episode WordPress filed him under
+ * (written out here: if #200's slug ever changes in the admin, change it here too).
+ */
+const HOSTS: Record<string, string> = {
+	"moe-kiss": "/hosts/",
+	"val-kroll": "/hosts/",
+	"julie-hoyer": "/hosts/",
+	"julie-hoyer-and-val-kroll": "/hosts/",
+	"tim-wilson": "/hosts/",
+	"michael-helbling": "/hosts/",
+	"jim-cain": "/2022/08/23/200-hey-jim-you-dont-look-a-day-over-200-episodes-with-jim-cain/",
+};
+
+/** WordPress slugs that were never guests (topics filed as guests). */
+const NOT_GUESTS = new Set(["career-development", "industry-trends"]);
 
 /**
  * Where an old guest page goes, or null if the path names no guest. Only the first
  * part counts (WordPress had /guests/<slug>/page/2/ too). Other query parameters
  * are kept (campaign tags).
  */
-export function guestSearch(path: string, params: URLSearchParams = new URLSearchParams()): string | null {
+export function guestFilter(path: string, params: URLSearchParams = new URLSearchParams()): string | null {
 	const slug = path.split("/")[0].toLowerCase();
 	if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return null;
-	const name = Object.hasOwn(NAMES, slug) ? NAMES[slug] : slug.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
-	const q = new URLSearchParams({ q: name });
-	for (const [k, v] of params) if (k !== "q" && k !== "page") q.append(k, v);
-	return `/search/?${q}`;
+	const q = new URLSearchParams();
+	let to = "/episodes/";
+	if (Object.hasOwn(HOSTS, slug)) to = HOSTS[slug];
+	else if (!NOT_GUESTS.has(slug)) q.append("guest", Object.hasOwn(RENAMED, slug) ? RENAMED[slug] : slug);
+	for (const [k, v] of params) if (k !== "guest" && k !== "topic" && k !== "page" && k !== "cursor") q.append(k, v);
+	const qs = q.toString();
+	return qs ? `${to}?${qs}` : to;
 }

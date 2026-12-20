@@ -1,0 +1,22 @@
+{
+	"_comment": "Corrections applied to the WordPress guests taxonomy by import/guests.ts (#50). Keys are WordPress guest slugs. skip: never a guest term. rename: the guest under a corrected slug and name. split: one WordPress term that names several people. hosts: people who are hosts on every appearance, pre-host episodes included (Tim, Dec 20): never guests, and their Last Calls are a host's; names lists every way their Last Calls spell them.",
+	"skip": {
+		"career-development": "a topic, not a guest (no episodes)",
+		"industry-trends": "a topic, not a guest (no episodes)"
+	},
+	"rename": {
+		"stacy-goers": { "slug": "stacey-goers", "label": "Stacey Goers", "why": "misspelled on WordPress; the episode says Stacey" }
+	},
+	"split": {
+		"julie-hoyer-and-val-kroll": [
+			{ "slug": "julie-hoyer", "label": "Julie Hoyer" },
+			{ "slug": "val-kroll", "label": "Val Kroll" }
+		]
+	},
+	"hosts": [
+		{ "slug": "moe-kiss", "names": ["Moe Kiss"] },
+		{ "slug": "val-kroll", "names": ["Val Kroll", "Valerie Kroll"] },
+		{ "slug": "julie-hoyer", "names": ["Julie Hoyer"] },
+		{ "slug": "jim-cain", "names": ["Jim Cain"], "why": "a co-founding host; #200 was his return visit" }
+	]
+}
