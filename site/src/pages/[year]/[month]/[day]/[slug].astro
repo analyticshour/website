@@ -30,7 +30,7 @@ import {
 import { shareImageUrl } from "../../../../utils/images";
 import { shownDate } from "../../../../utils/episode-path";
 import { episodeSponsors } from "../../../../utils/sponsors";
-import { guestsInTitle, sortGuests, type GuestTerm } from "../../../../utils/guests";
+import { sortGuests, type GuestTerm } from "../../../../utils/guests";
 
 const { entry: episode, cacheHint, isPreview = false } = await findEpisodeByPath(Astro.url.pathname);
 if (!episode) {
@@ -110,8 +110,8 @@ const photoCreditText = typeof rawCredit === "string" && rawCredit.trim() ? rawC
 				)
 			}
 			{
-				// Left out when the title already names every guest ("… with Jane Doe").
-				guests.length && !guestsInTitle(title, guests.map((g) => g.label)) ? (
+				// Always shown, even when the title names the guests: it is the link to their other episodes (Tim, Dec 20).
+				guests.length ? (
 					<p class="guests">
 						With{" "}
 						{guests.map((g, i) => (

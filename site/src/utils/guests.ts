@@ -33,23 +33,3 @@ export function namesOr(labels: string[]): string {
 	if (labels.length <= 1) return labels[0] ?? "";
 	return `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`;
 }
-
-/** For comparing names: no accents or periods ("J.D." is "JD"), one kind of apostrophe, single spaces, lowercase. */
-const plain = (s: string): string =>
-	s
-		.normalize("NFD")
-		.replace(/[\u0300-\u036f]/g, "")
-		.replace(/\./g, "")
-		.replace(/[\u2018\u2019]/g, "'")
-		.replace(/\s+/g, " ")
-		.trim()
-		.toLocaleLowerCase("en");
-
-/**
- * Whether every guest's full name is already in the episode's title (titles stay
- * as they are, Tim, Dec 20): then the page leaves out its "With …" line.
- */
-export function guestsInTitle(title: string, labels: string[]): boolean {
-	const t = plain(title);
-	return labels.length > 0 && labels.every((l) => t.includes(plain(l)));
-}
