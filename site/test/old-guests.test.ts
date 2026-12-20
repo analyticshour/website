@@ -1,21 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { guestSearch } from "../src/utils/old-guests.ts";
+import { guestFilter } from "../src/utils/old-guests.ts";
 
-test("old guest pages go to a search for the guest's name", () => {
-	assert.equal(guestSearch("aaron-dignan/"), "/search/?q=Aaron+Dignan");
-	assert.equal(guestSearch("aaron-dignan"), "/search/?q=Aaron+Dignan");
-	assert.equal(guestSearch("jd-long/page/2/"), "/search/?q=JD+Long");
-	assert.equal(guestSearch("renee-cummings/"), "/search/?q=Ren%C3%A9e+Cummings");
-	// Not in the list of names: someone added later.
-	assert.equal(guestSearch("new-guest/"), "/search/?q=New+Guest");
+test("old guest pages go to the guest's episodes on /episodes/", () => {
+	assert.equal(guestFilter("aaron-dignan/"), "/episodes/?guest=aaron-dignan");
+	assert.equal(guestFilter("aaron-dignan"), "/episodes/?guest=aaron-dignan");
+	assert.equal(guestFilter("JD-Long/page/2/"), "/episodes/?guest=jd-long");
+	assert.equal(guestFilter("stacy-goers/"), "/episodes/?guest=stacey-goers");
+	// Someone added later, or unknown: the filter drops a guest it doesn't know.
+	assert.equal(guestFilter("new-guest/"), "/episodes/?guest=new-guest");
 });
 
-test("campaign tags are kept, a q or page of their own is not", () => {
-	assert.equal(guestSearch("jd-long/", new URLSearchParams("utm_source=x&q=other&page=3")), "/search/?q=JD+Long&utm_source=x");
+test("hosts go to /hosts/, and topics filed as guests to /episodes/", () => {
+	for (const p of ["moe-kiss/", "val-kroll", "julie-hoyer/", "jim-cain/", "julie-hoyer-and-val-kroll/"]) assert.equal(guestFilter(p), "/hosts/", p);
+	assert.equal(guestFilter("career-development/"), "/episodes/");
+});
+
+test("campaign tags are kept; a guest, topic or page of their own is not", () => {
+	assert.equal(guestFilter("jd-long/", new URLSearchParams("utm_source=x&guest=other&topic=ai&page=3")), "/episodes/?guest=jd-long&utm_source=x");
+	assert.equal(guestFilter("moe-kiss/", new URLSearchParams("utm_source=x")), "/hosts/?utm_source=x");
 });
 
 test("paths that name no guest go nowhere", () => {
-	for (const p of ["", "/", "a%20b/", "constructor--x", "<script>", "-"]) assert.equal(guestSearch(p), null, p);
-	assert.equal(guestSearch("constructor"), "/search/?q=Constructor");
+	for (const p of ["", "/", "a%20b/", "constructor--x", "<script>", "-"]) assert.equal(guestFilter(p), null, p);
+	assert.equal(guestFilter("constructor"), "/episodes/?guest=constructor");
 });

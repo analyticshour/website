@@ -346,12 +346,16 @@ After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
    node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests (all already have some)
    unset EMDASH_TOKEN
    ```
-   Expect 196 guest terms and about 231 episodes given guests (staging, Dec 19:
-   196 and 231, in 3 min 18 s). It is a one-time run: it skips any episode that
-   already has a guest, so a rerun leaves guests edited in the admin alone. No
-   other field changes, and nothing is republished.
-4. Check `/episodes/?guest=josh-crowhurst` (the seven year-in-review episodes) and an
-   episode page's "With …" line.
+   Expect 192 guest terms and about 227 episodes given guests (staging, Dec 19:
+   196 and 231 in 3 min 18 s, before hosts were left out), "hosts taken off as
+   guests: 0" and 3 Last Calls made a host's (Moe on #51, Val on #136 and #214).
+   The rerun: 0 created, 0 given guests, 0 and 0. It is a one-time run: it skips any
+   episode that already has a guest, so a rerun leaves guests edited in the admin
+   alone. No other field changes; only the 3 Last Calls are republished.
+4. Check `/episodes/?guest=josh-crowhurst` (the seven year-in-review episodes), an
+   episode page's "With …" line (left out when the title names every guest),
+   `/guests/josh-crowhurst/` (to the filter), `/guests/moe-kiss/` (to /hosts/), and #51's
+   Last Calls (Moe as Host).
 
 New guests after this are added in the admin (Episodes → the episode → Guests), or by
 the publish script (#11) from the bundle.
@@ -570,7 +574,7 @@ Dashboard (Tim), zone analyticshour.io:
    Field "Verified Bot", value off. "Edit expression" should then show
    `(http.request.uri.path in {"/search/" "/search" "/propose-a-topic/" "/propose-a-topic"} and not cf.client.bot)`.
    Verified bots are left out because the 196 old `/guests/<name>/` addresses
-   redirect to a search: Google recrawling them after cutover would otherwise be
+   redirected to a search until Dec 20 (now to /episodes/, which the rule doesn't cover): Google recrawling them after cutover would otherwise be
    blocked, and slow its crawl of the whole site.
 4. With the same characteristics: IP (the only choice).
 5. When rate exceeds: Requests `5`, Period `10 seconds`.
