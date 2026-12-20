@@ -1,7 +1,7 @@
 // node --test import/lib/*.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { byName, guestsByPost, loadCorrections } from "./guests.ts";
+import { byName, guestsByPost, isHostName, loadCorrections } from "./guests.ts";
 
 const c = loadCorrections();
 
@@ -30,11 +30,28 @@ test("corrections: skip, rename and split", () => {
 		c,
 	);
 	assert.deepEqual(byPost.get("109-rad"), [{ slug: "stacey-goers", label: "Stacey Goers" }]);
-	assert.deepEqual(byPost.get("214-imp")?.map((g) => g.slug), ["julie-hoyer", "val-kroll"]);
 	assert.ok(!byPost.has("301-z"));
 	assert.equal(skipped.length, 1);
 	assert.ok(!guests.has("stacy-goers") && !guests.has("julie-hoyer-and-val-kroll"));
-	assert.equal(guests.get("val-kroll")?.label, "Val Kroll");
+});
+
+test("hosts are never guests, pre-host episodes included (Tim, Dec 20)", () => {
+	const { byPost, guests, hostsLeftOut } = guestsByPost(
+		[
+			{ post: "051-moe", slug: "moe-kiss", label: "Moe Kiss" },
+			{ post: "136-cro", slug: "michele-kiss", label: "Michele Kiss" },
+			{ post: "136-cro", slug: "val-kroll", label: "Val Kroll" },
+			{ post: "200-jim", slug: "jim-cain", label: "Jim Cain" },
+			{ post: "214-imp", slug: "julie-hoyer-and-val-kroll", label: "Julie Hoyer and Val Kroll" },
+		],
+		c,
+	);
+	assert.deepEqual(byPost.get("136-cro"), [{ slug: "michele-kiss", label: "Michele Kiss" }]);
+	assert.ok(!byPost.has("051-moe") && !byPost.has("200-jim") && !byPost.has("214-imp"));
+	assert.deepEqual([...guests.keys()], ["michele-kiss"]);
+	assert.equal(hostsLeftOut, 5);
+	assert.ok(isHostName("Valerie  Kroll", c.hosts) && isHostName("moe kiss", c.hosts));
+	assert.ok(!isHostName("Michele Kiss", c.hosts));
 });
 
 test("one slug with two names stops the run", () => {

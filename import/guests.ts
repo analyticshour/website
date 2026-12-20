@@ -13,7 +13,11 @@
 //   2. creates the guest terms those episodes need that the site lacks. A term
 //      that exists is left as it is, even if its name differs (corrected in the
 //      admin): listed, not changed;
-//   3. gives each of those episodes its guests, in one write per episode.
+//   3. gives each of those episodes its guests, in one write per episode;
+//   4. hosts are never guests (Tim, Dec 20; data/guests.json "hosts"): takes them
+//      off as guests where WordPress listed them, and makes a Last Call given by
+//      one of them under "guest" a host's. Only that field; a Last Call with admin
+//      changes not yet published is listed, not changed.
 //
 // It is a one-time run: an episode that has a guest is never touched again, so a
 // rerun can't put back a guest removed in the admin, or add one twice under an
@@ -31,7 +35,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { GUESTS_QUERY, guestsByPost, loadCorrections, type Guest, type RawGuestRow } from "./lib/guests.ts";
+import { GUESTS_QUERY, guestsByPost, isHostName, loadCorrections, type Guest, type RawGuestRow } from "./lib/guests.ts";
 
 const COLLECTION = "episodes";
 const TAXONOMY = "guests";
@@ -67,8 +71,9 @@ try {
 	die(`can't read the guests from ${args.db}: ${e.message}`);
 }
 if (!rows.length) die(`${args.db} has no WordPress guests; is it the staged raw import?`);
-const { byPost, guests, skipped } = guestsByPost(rows, loadCorrections());
-console.log(`source: ${rows.length} guest assignments on ${byPost.size} posts, ${guests.size} guests${skipped.length ? `; ${skipped.length} skipped (data/guests.json)` : ""}`);
+const corrections = loadCorrections();
+const { byPost, guests, skipped, hostsLeftOut } = guestsByPost(rows, corrections);
+console.log(`source: ${rows.length} guest assignments on ${byPost.size} posts, ${guests.size} guests${skipped.length ? `; ${skipped.length} skipped` : ""}${hostsLeftOut ? `; ${hostsLeftOut} were hosts, left out` : ""} (data/guests.json)`);
 
 // ---------------------------------------------------------------------------
 // Target
@@ -149,4 +154,44 @@ console.log(`episodes: ${todo.length} ${dry ? "would get guests" : "given guests
 if (added.length && added.length <= 20) console.log(`  ${added.join("\n  ")}`);
 if (noEpisode.length) console.log(`posts with guests but no episode on the site, skipped (${noEpisode.length}): ${noEpisode.join(", ")}`);
 if (fromScript.length) console.log(`episodes the publish script made, left alone (${fromScript.length}): ${fromScript.join(", ")}`);
+// ---------------------------------------------------------------------------
+// Hosts are never guests (Tim, Dec 20)
+
+const hostSlugs = new Set(corrections.hosts.map((h) => h.slug));
+// Where WordPress listed a host as a guest (after splits), the episode may have them as one.
+const hostPosts = new Set(
+	rows.filter((r) => hostSlugs.has(r.slug) || (corrections.split[r.slug] ?? []).some((g) => hostSlugs.has(g.slug))).map((r) => r.post),
+);
+const offAsGuest: string[] = [];
+for (const post of [...hostPosts].sort()) {
+	const ep = episodes.get(post);
+	if (!ep || ep.data?.transcript_source === "runbook") continue;
+	const path = `/content/${COLLECTION}/${encodeURIComponent(ep.id)}/terms/${TAXONOMY}`;
+	const have: { id: string; slug: string }[] = (await client.request("GET", path)).terms;
+	const keep = have.filter((t) => !hostSlugs.has(t.slug));
+	if (keep.length === have.length) continue;
+	offAsGuest.push(`${post}: ${have.filter((t) => hostSlugs.has(t.slug)).map((t) => t.slug).join(", ")}`);
+	if (!dry) await client.request("POST", path, { termIds: keep.map((t) => t.id), expected: have.map((t) => t.id) });
+}
+console.log(`hosts taken off as guests: ${offAsGuest.length} episode(s)${dry ? " would be" : ""}${offAsGuest.length ? `\n  ${offAsGuest.join("\n  ")}` : ""}`);
+
+type LastCall = { id: string; slug: string; status: string; draftRevisionId?: string | null; liveRevisionId?: string | null; data?: { giver_name?: string; giver_role?: string } };
+const madeHost: string[] = [];
+const pendingCalls: string[] = [];
+for await (const it of client.listAll("last_calls", { limit: 100 })) {
+	const lc = it as LastCall;
+	if (lc.data?.giver_role !== "guest" || !isHostName(lc.data.giver_name ?? "", corrections.hosts)) continue;
+	// A live Last Call with admin changes not yet published: changing it would publish them too.
+	if (lc.status === "published" && lc.draftRevisionId && lc.draftRevisionId !== lc.liveRevisionId) {
+		pendingCalls.push(lc.slug);
+		continue;
+	}
+	madeHost.push(`${lc.slug} (${lc.data.giver_name})`);
+	if (dry) continue;
+	const updated = await client.request("PUT", `/content/last_calls/${encodeURIComponent(lc.id)}`, { data: { giver_role: "host" } });
+	if (lc.status === "published") await client.request("POST", `/content/last_calls/${encodeURIComponent(updated.item.id)}/publish`, {});
+}
+console.log(`Last Calls made a host's: ${madeHost.length}${dry ? " would be" : ""}${madeHost.length ? `\n  ${madeHost.join("\n  ")}` : ""}`);
+if (pendingCalls.length) console.log(`Last Calls by a host under "guest", left alone (admin changes not yet published; fix in the admin): ${pendingCalls.join(", ")}`);
+
 console.log(dry ? "dry run: nothing written" : "done");

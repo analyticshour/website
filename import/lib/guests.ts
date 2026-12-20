@@ -5,10 +5,13 @@
 import { readFileSync } from "node:fs";
 
 export type Guest = { slug: string; label: string };
+export type Host = { slug: string; names: string[]; why?: string };
 type Corrections = {
 	skip: Record<string, string>;
 	rename: Record<string, Guest & { why?: string }>;
 	split: Record<string, Guest[]>;
+	/** Hosts on every appearance (Tim, Dec 20): never guests. */
+	hosts: Host[];
 };
 
 /** One WordPress guest assignment: the post's slug and the term. */
@@ -27,14 +30,24 @@ export function loadCorrections(path = new URL("../data/guests.json", import.met
 	for (const g of [...Object.values(c.rename), ...Object.values(c.split).flat()]) {
 		if (!SLUG_RE.test(g.slug) || !g.label?.trim()) throw new Error(`data/guests.json: bad guest ${JSON.stringify(g)}`);
 	}
+	for (const h of c.hosts ?? []) if (!SLUG_RE.test(h.slug) || !h.names?.length) throw new Error(`data/guests.json: bad host ${JSON.stringify(h)}`);
+	c.hosts ??= [];
 	return c;
+}
+
+/** Whether a Last Call giver's name is one of these hosts' (case and spacing don't matter). */
+export function isHostName(name: string, hosts: Host[]): boolean {
+	const n = name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
+	return hosts.some((h) => h.names.some((x) => x.toLocaleLowerCase("en") === n));
 }
 
 /**
  * Each post's guests, corrected, in name order; and every guest used, by slug.
  * A WordPress term with no post is never returned, so it makes no term here.
  */
-export function guestsByPost(rows: RawGuestRow[], c: Corrections): { byPost: Map<string, Guest[]>; guests: Map<string, Guest>; skipped: RawGuestRow[] } {
+export function guestsByPost(rows: RawGuestRow[], c: Corrections): { byPost: Map<string, Guest[]>; guests: Map<string, Guest>; skipped: RawGuestRow[]; hostsLeftOut: number } {
+	const hostSlugs = new Set(c.hosts.map((h) => h.slug));
+	let hostsLeftOut = 0;
 	const byPost = new Map<string, Guest[]>();
 	const guests = new Map<string, Guest>();
 	const skipped: RawGuestRow[] = [];
@@ -49,6 +62,10 @@ export function guestsByPost(rows: RawGuestRow[], c: Corrections): { byPost: Map
 				? [{ slug: c.rename[r.slug].slug, label: c.rename[r.slug].label }]
 				: [{ slug: r.slug, label: r.label.trim() }];
 		for (const g of out) {
+			if (hostSlugs.has(g.slug)) {
+				hostsLeftOut++;
+				continue;
+			}
 			if (!SLUG_RE.test(g.slug)) throw new Error(`guest slug "${g.slug}" (post ${r.post}) is not a plain slug`);
 			const seen = guests.get(g.slug);
 			if (seen && seen.label !== g.label) throw new Error(`guest ${g.slug} is called both "${seen.label}" and "${g.label}"`);
@@ -59,7 +76,7 @@ export function guestsByPost(rows: RawGuestRow[], c: Corrections): { byPost: Map
 		}
 	}
 	for (const list of byPost.values()) list.sort(byName);
-	return { byPost, guests, skipped };
+	return { byPost, guests, skipped, hostsLeftOut };
 }
 
 /** The part of a name to sort on: its last word ("Dr. Rebecca Goldin" → "Goldin"). */
