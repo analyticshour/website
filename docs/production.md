@@ -343,18 +343,19 @@ After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
    export EMDASH_TOKEN="$(security find-generic-password -s aph-production-emdash-media-token -w)"
    node import/guests.ts --url https://analyticshour.io --dry-run
    node import/guests.ts --url https://analyticshour.io
-   node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests, 0 and 0
+   node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests, "hosts taken off as guests: 0", "Last Calls made a host's: 0"
    unset EMDASH_TOKEN
    ```
    Expect 192 guest terms and about 227 episodes given guests (staging, Dec 19:
    196 and 231 in 3 min 18 s, before hosts were left out), "hosts taken off as
    guests: 0" and 3 Last Calls made a host's (Moe on #51, Val on #136 and #214).
-   The rerun: 0 created, 0 given guests, 0 and 0. It is a one-time run: it skips any
+   The rerun: all four numbers 0. It is a one-time run: it skips any
    episode that already has a guest, so a rerun leaves guests edited in the admin
    alone. No other field changes; only the 3 Last Calls are republished.
 4. Check `/episodes/?guest=josh-crowhurst` (the seven year-in-review episodes), an
    episode page's "With …" line (left out when the title names every guest),
-   `/guests/josh-crowhurst/` (to the filter), `/guests/moe-kiss/` (to /hosts/), and #51's
+   `/guests/josh-crowhurst/` (to the filter), `/guests/moe-kiss/` (to /hosts/),
+   `/guests/jim-cain/` (to #200), and #51's
    Last Calls (Moe as Host).
 
 New guests after this are added in the admin (Episodes → the episode → Guests), or by
