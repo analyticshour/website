@@ -33,9 +33,3 @@ export function namesOr(labels: string[]): string {
 	if (labels.length <= 1) return labels[0] ?? "";
 	return `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`;
 }
-
-/** "Jane Doe", "Jane Doe and John Roe", "A, B and C". */
-export function namesAnd(labels: string[]): string {
-	if (labels.length <= 1) return labels[0] ?? "";
-	return `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
-}

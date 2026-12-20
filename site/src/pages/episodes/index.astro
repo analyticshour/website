@@ -5,7 +5,8 @@
 // topic (#8); episode pages link to it. ?guest=<slug>, once or more, keeps to
 // episodes with any of those guests (#50); episode pages link to it too. A topic
 // link drops the guests and the guest picker drops the topic, so the two filters
-// are used one at a time (a hand-made address with both gets both).
+// are used one at a time (a hand-made address with both gets both, and removing
+// one guest keeps the topic).
 import { getTaxonomyTermsWithCacheHint } from "emdash";
 import EpisodeResult from "../../components/EpisodeResult.astro";
 import Base from "../../layouts/Base.astro";
@@ -17,9 +18,11 @@ const cursor = Astro.url.searchParams.get("cursor") || undefined;
 const trail = (Astro.url.searchParams.get("prev") || "").split(",").filter(Boolean);
 const [{ data: topics, cacheHint: topicsHint }, { data: guestTerms, cacheHint: guestsHint }] = await Promise.all([
 	getTaxonomyTermsWithCacheHint("topics", { includeCounts: false }),
-	getTaxonomyTermsWithCacheHint("guests", { includeCounts: false }),
+	// With counts: EmDash counts published entries, so a guest whose only episode
+	// is still a draft or scheduled isn't offered before it is out.
+	getTaxonomyTermsWithCacheHint("guests", { includeCounts: true }),
 ]);
-const allGuests = sortGuests(guestTerms);
+const allGuests = sortGuests(guestTerms.filter((g) => (g.count ?? 0) > 0));
 const asked = Astro.url.searchParams.get("topic");
 const topic = asked ? topics.find((t) => t.slug === asked) : undefined;
 const { guests, unknown } = askedGuests(Astro.url.searchParams, allGuests);
@@ -27,7 +30,7 @@ const { guests, unknown } = askedGuests(Astro.url.searchParams, allGuests);
 const href = (c: string | undefined, prev: string[], only: { guests?: typeof guests } = {}) => {
 	const q = new URLSearchParams();
 	const g = only.guests ?? guests;
-	if (topic && !only.guests) q.set("topic", topic.slug);
+	if (topic) q.set("topic", topic.slug);
 	for (const x of g) q.append("guest", x.slug);
 	if (c) q.set("cursor", c);
 	if (prev.length) q.set("prev", prev.join(","));
@@ -119,7 +122,7 @@ const chosen = new Set(guests.map((g) => g.slug));
 	<div class="container list">
 		{
 			episodes.length === 0 ? (
-				<p>No episodes yet.</p>
+				<p>{withGuests ? `No episodes with ${withGuests} yet.` : "No episodes yet."}</p>
 			) : (
 				<ol class="episodes">
 					{episodes.map((ep, i) => {
@@ -259,7 +262,9 @@ const chosen = new Set(guests.map((g) => g.slug));
 		margin: 0;
 		padding: 0;
 		border: 0;
-		columns: 220px;
+		/* A grid, not columns: columns with a capped height grow sideways. */
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 		column-gap: 24px;
 		max-height: 360px;
 		overflow-y: auto;
@@ -269,7 +274,6 @@ const chosen = new Set(guests.map((g) => g.slug));
 		align-items: center;
 		gap: 10px;
 		min-height: 36px;
-		break-inside: avoid;
 		color: var(--on-navy);
 		font-size: 15px;
 		cursor: pointer;

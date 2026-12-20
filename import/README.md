@@ -191,10 +191,10 @@ node import/sponsors.ts --url http://localhost:4321
 `guests.ts` gives the imported episodes the guests WordPress had (#50). It reads the
 staged raw import (`--db`, default `import/.work/raw.db`), corrected by
 `data/guests.json` (terms that aren't guests, a misspelled name, one term that named
-two people), creates each guest term the site lacks in the `guests` taxonomy, and
-adds the guests to the episode with the post's slug. It only adds: it never removes a
-guest, never touches another field, and leaves alone a term renamed in the admin and
-any episode the publish script made. Run `schema/2026-12-19-create-guests-taxonomy.sh`
+two people), and gives each episode that has no guest yet the post's guests, creating
+the terms it needs. It is a one-time run: an episode that already has a guest is never
+touched, so a rerun can't undo admin edits. It never touches another field, and leaves
+alone a term renamed in the admin and any episode the publish script made. Run `schema/2026-12-19-create-guests-taxonomy.sh`
 first. Production: `docs/production.md`, "Guests, once".
 
 ```bash

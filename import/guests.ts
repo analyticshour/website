@@ -7,18 +7,18 @@
 // Reads the staged raw import (--db, default import/.work/raw.db: the copy the
 // cutover import used) for each WordPress post's guests, applies
 // data/guests.json (lib/guests.ts), then, through EmDash's content API:
-//   1. creates each guest term the target lacks in the `guests` taxonomy. A term
+//   1. picks the episodes still without any guest: the episode with the post's
+//      slug, unless it already has a guest (set in the admin, or by an earlier
+//      run) or the publish script made it (transcript_source "runbook");
+//   2. creates the guest terms those episodes need that the site lacks. A term
 //      that exists is left as it is, even if its name differs (corrected in the
 //      admin): listed, not changed;
-//   2. adds the guests to the episode with the post's slug, unless the publish
-//      script made it (transcript_source "runbook"; none has a WordPress post,
-//      so this is a guard, not a filter). Add only: a guest already on the
-//      episode stays, and one the admin added that WordPress didn't have stays.
-//      Nothing is ever removed, and no other field is touched.
+//   3. gives each of those episodes its guests, in one write per episode.
 //
-// Episodes edited in the admin since cutover keep those edits: terms are written
-// apart from the episode's fields (no new revision, nothing republished). A rerun
-// changes nothing. Posts with guests but no imported episode are listed.
+// It is a one-time run: an episode that has a guest is never touched again, so a
+// rerun can't put back a guest removed in the admin, or add one twice under an
+// old slug. Terms are written apart from the episode's fields (no new revision,
+// nothing republished). Posts with guests but no episode are listed.
 //
 // Auth, as in the other imports: a localhost URL uses the dev bypass; any other
 // needs EMDASH_TOKEN (content:read, content:write), from the environment only,
@@ -94,9 +94,38 @@ for (const t of (await client.terms(TAXONOMY, { includeCounts: false })).items a
 	termLabels.set(t.slug, t.label);
 }
 
+type Episode = { id: string; slug: string; data?: { transcript_source?: string | null } };
+const episodes = new Map<string, Episode>();
+for await (const it of client.listAll(COLLECTION, { limit: 100 })) episodes.set((it as Episode).slug, it as Episode);
+
+const noEpisode: string[] = [];
+const fromScript: string[] = [];
+let haveGuests = 0;
+const todo: { post: string; path: string; want: Guest[] }[] = [];
+for (const [post, want] of [...byPost].sort(([a], [b]) => a.localeCompare(b))) {
+	const ep = episodes.get(post);
+	if (!ep) {
+		noEpisode.push(post);
+		continue;
+	}
+	if (ep.data?.transcript_source === "runbook") {
+		fromScript.push(post);
+		continue;
+	}
+	const path = `/content/${COLLECTION}/${encodeURIComponent(ep.id)}/terms/${TAXONOMY}`;
+	const have: unknown[] = (await client.request("GET", path)).terms;
+	if (have.length) {
+		haveGuests++;
+		continue;
+	}
+	todo.push({ post, path, want });
+}
+
+const needed = new Map<string, Guest>();
+for (const t of todo) for (const g of t.want) needed.set(g.slug, g);
 let created = 0;
 const renamed: string[] = [];
-for (const g of [...guests.values()].sort((a, b) => a.slug.localeCompare(b.slug))) {
+for (const g of [...needed.values()].sort((a, b) => a.slug.localeCompare(b.slug))) {
 	if (termIds.has(g.slug)) {
 		if (termLabels.get(g.slug) !== g.label) renamed.push(`${g.slug}: "${termLabels.get(g.slug)}" (WordPress: "${g.label}")`);
 		continue;
@@ -106,44 +135,18 @@ for (const g of [...guests.values()].sort((a, b) => a.slug.localeCompare(b.slug)
 	const out = await client.request("POST", `/taxonomies/${TAXONOMY}/terms`, { slug: g.slug, label: g.label });
 	termIds.set(g.slug, (out.term ?? out).id);
 }
-console.log(`guest terms: ${created} ${dry ? "would be created" : "created"}, ${guests.size - created} already there`);
+console.log(`guest terms: ${created} ${dry ? "would be created" : "created"}, ${needed.size - created} already there`);
 if (renamed.length) console.log(`  named differently on the site, left alone (${renamed.length}):\n    ${renamed.join("\n    ")}`);
 
-type Episode = { id: string; slug: string; data?: { transcript_source?: string | null } };
-const episodes = new Map<string, Episode>();
-for await (const it of client.listAll(COLLECTION, { limit: 100 })) episodes.set((it as Episode).slug, it as Episode);
-
-const noEpisode: string[] = [];
-const notImported: string[] = [];
-const outcomes = { unchanged: 0, updated: 0 };
 const added: string[] = [];
-for (const [post, want] of [...byPost].sort(([a], [b]) => a.localeCompare(b))) {
-	const ep = episodes.get(post);
-	if (!ep) {
-		noEpisode.push(post);
-		continue;
-	}
-	if (ep.data?.transcript_source === "runbook") {
-		notImported.push(post);
-		continue;
-	}
-	const path = `/content/${COLLECTION}/${encodeURIComponent(ep.id)}/terms/${TAXONOMY}`;
-	const have: { id: string; slug: string }[] = (await client.request("GET", path)).terms;
-	const add: Guest[] = want.filter((g) => !have.some((t) => t.slug === g.slug));
-	if (!add.length) {
-		outcomes.unchanged++;
-		continue;
-	}
-	outcomes.updated++;
-	added.push(`${post}: +${add.map((g) => g.slug).join(" +")}`);
+for (const t of todo) {
+	added.push(`${t.post}: ${t.want.map((g) => g.slug).join(", ")}`);
 	if (dry) continue;
-	// Every guest the episode has now, plus the new ones. `expected`: refuse if
-	// someone changed them since the read.
-	const ids = [...have.map((t) => t.id), ...add.map((g) => termIds.get(g.slug)!)];
-	await client.request("POST", path, { termIds: ids, expected: have.map((t) => t.id) });
+	// `expected: []`: refuse if a guest was added since the read.
+	await client.request("POST", t.path, { termIds: t.want.map((g) => termIds.get(g.slug)!), expected: [] });
 }
-console.log(`episodes: ${outcomes.updated} ${dry ? "would get guests" : "given guests"}, ${outcomes.unchanged} unchanged`);
+console.log(`episodes: ${todo.length} ${dry ? "would get guests" : "given guests"}, ${haveGuests} already have guests (left alone)`);
 if (added.length && added.length <= 20) console.log(`  ${added.join("\n  ")}`);
 if (noEpisode.length) console.log(`posts with guests but no episode on the site, skipped (${noEpisode.length}): ${noEpisode.join(", ")}`);
-if (notImported.length) console.log(`episodes the publish script made, left alone (${notImported.length}): ${notImported.join(", ")}`);
+if (fromScript.length) console.log(`episodes the publish script made, left alone (${fromScript.length}): ${fromScript.join(", ")}`);
 console.log(dry ? "dry run: nothing written" : "done");

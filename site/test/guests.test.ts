@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askedGuests, namesAnd, namesOr, sortGuests } from "../src/utils/guests.ts";
+import { askedGuests, namesOr, sortGuests } from "../src/utils/guests.ts";
 
 const known = [
 	{ slug: "simo-ahava", label: "Simo Ahava" },
@@ -25,10 +25,9 @@ test("guests sort by last name", () => {
 	assert.deepEqual(sortGuests(known).map((g) => g.label), ["Simo Ahava", "Dr. Rebecca Goldin", "Barr Moses"]);
 });
 
-test("names join with or / and", () => {
+test("names join with or", () => {
 	assert.equal(namesOr(["A"]), "A");
 	assert.equal(namesOr(["A", "B"]), "A or B");
 	assert.equal(namesOr(["A", "B", "C"]), "A, B or C");
-	assert.equal(namesAnd(["A", "B", "C"]), "A, B and C");
 	assert.equal(namesOr([]), "");
 });

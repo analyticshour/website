@@ -4,8 +4,8 @@
 #
 #   guests (Guests / Guest): flat, on the episodes collection; an episode can
 #   have several. No terms here: import/guests.ts creates them from the
-#   WordPress guests already imported, and the admin (or publish/episode.ts)
-#   adds new ones. /episodes/?guest=<slug> lists a guest's episodes.
+#   WordPress guests already imported, and new ones are added in the admin
+#   (or by the publish script, #11). /episodes/?guest=<slug> lists a guest's episodes.
 #
 # Kept in step with site/seed/seed.json. The emdash 1.7.1 CLI can't create a
 # taxonomy, so this script calls EmDash's API through the emdash package's own

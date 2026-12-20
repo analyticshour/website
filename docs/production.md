@@ -343,17 +343,18 @@ After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
    export EMDASH_TOKEN="$(security find-generic-password -s aph-production-emdash-media-token -w)"
    node import/guests.ts --url https://analyticshour.io --dry-run
    node import/guests.ts --url https://analyticshour.io
-   node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests
+   node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests (all already have some)
    unset EMDASH_TOKEN
    ```
    Expect 196 guest terms and about 231 episodes given guests (staging, Dec 19:
-   196 and 231, in 3 min 18 s). It only adds: guests already on an episode stay,
-   no other field changes, and nothing is republished.
+   196 and 231, in 3 min 18 s). It is a one-time run: it skips any episode that
+   already has a guest, so a rerun leaves guests edited in the admin alone. No
+   other field changes, and nothing is republished.
 4. Check `/episodes/?guest=josh-crowhurst` (the seven year-in-review episodes) and an
    episode page's "With …" line.
 
 New guests after this are added in the admin (Episodes → the episode → Guests), or by
-`publish/episode.ts` from the bundle.
+the publish script (#11) from the bundle.
 
 ## Sponsors, once
 
