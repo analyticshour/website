@@ -1,12 +1,10 @@
 // The write record: what publish/episode.ts last wrote for one episode on one
-// site, kept outside the bundle (import/.work/published/<host>/<key>.json,
-// gitignored) so that regenerating a bundle can't lose it. It is how the script
-// knows an episode is its own (it only ever updates an entry its record names),
-// and how it tells its own writes from admin edits. Pure apart from the file.
+// site, kept in that site's D1 database (lib/store.ts; Tim, Dec 20), outside the
+// bundle, so that regenerating a bundle can't lose it. It is how the script knows
+// an episode is its own (it only ever updates an entry its record names), and how
+// it tells its own writes from admin edits. Pure.
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 
 export type Child = { id: string; hash: string };
 export type WriteRecord = {
@@ -62,23 +60,4 @@ export function decide(written: string | undefined, wanted: string, site: string
 
 export function recordKey(episodeNumber: number | null, slug: string): string {
 	return episodeNumber === null ? `bonus-${slug}` : `episode-${episodeNumber}`;
-}
-
-export function recordPath(root: string, host: string, key: string): string {
-	return join(root, host, `${key}.json`);
-}
-
-export function readRecord(path: string): WriteRecord | null {
-	if (!existsSync(path)) return null;
-	const r = JSON.parse(readFileSync(path, "utf8")) as WriteRecord;
-	if (r.format !== 1 || !r.entryId) throw new Error(`${path} is not a write record`);
-	return r;
-}
-
-/** Written whole and then renamed, so an interrupted run never leaves half a record. */
-export function saveRecord(path: string, r: WriteRecord) {
-	mkdirSync(dirname(path), { recursive: true });
-	const tmp = `${path}.tmp`;
-	writeFileSync(tmp, `${JSON.stringify(r, null, "\t")}\n`);
-	renameSync(tmp, path);
 }

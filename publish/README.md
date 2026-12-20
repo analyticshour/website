@@ -31,7 +31,7 @@ so an early run can create a shell and a later one fill in the rest (below).
 | `slug` | yes | Lowercase letters, digits, hyphens; starts with `<number>-`. Becomes the URL `/YYYY/MM/DD/<slug>/`. Can change until the episode is live, not after (keep the folder's name when it does: a bonus episode is found by its folder). A slug changed in the admin is kept, like any field |
 | `title` | yes | Without "#314:" (the site adds it). A working title is fine early on |
 | `release_date` | yes | `YYYY-MM-DD`. It goes live at 1:05 AM Eastern that day |
-| `guests` | | Names, e.g. `["Jane Doe"]`. Matched to the site's guests by name or slug; a new name becomes a new guest |
+| `guests` | | Names, e.g. `["Jane Doe"]`. Matched to the site's guests by name or slug; a new name becomes a new guest. Never a host (refused): hosts are hosts on every appearance |
 | `sponsors` | | `[{"sponsor": "stape", "url": "https://…"}]`. `sponsor` is the sponsor's slug in the admin; `url`, optional, is this episode's own link (Stape's per-episode link). `[]` means no sponsors, on purpose. Leaving the key out fails the check |
 | `audio_url` | | https on libsyn.com |
 | `seo_description` | | Under 160 characters (159 at most); not the start of the show notes |
@@ -121,10 +121,10 @@ For #314 it runs once, at the end.
    this run, whatever else. `--at <time>` schedules it for another time, kept for later
    runs until `--at default`. A live episode is never unpublished.
 
-**Admin edits.** The script keeps a record of what it wrote, outside the bundle:
-`import/.work/published/<site host>/episode-314.json` on the Mini (a bonus episode's is
-`bonus-<slug>.json`, found by its bundle folder if the slug changes; keep it: without it
-the script won't touch the episode again). On a rerun, for each field and record:
+**Admin edits.** The script keeps a record of what it wrote, outside the bundle, in the
+site's own D1 database: table `publish_records`, row `episode-314` (a bonus episode's is
+`bonus-<slug>`, found by its bundle folder if the slug changes). Without it the script
+won't touch the episode again; a D1 restore point takes it back along with the content. On a rerun, for each field and record:
 
 | Since the last run | The script |
 |---|---|
@@ -140,9 +140,9 @@ script added and the bundle dropped is taken off. A record removed in the admin 
 made again unless `--force <links|last_calls|sponsor_links>`; it then comes back from
 the trash. If Tim changes the status in the admin (unschedules it to hold it, or
 schedules it for another time), the script leaves the status alone, run after run,
-until `--reschedule` (or `--draft`). If such an episode is scheduled and a check fails,
-it goes back to a draft all the same; the next run where all pass puts the admin's time
-back.
+until `--reschedule` (or `--draft`). An episode Tim scheduled himself stays scheduled
+even when a check fails (Tim, Dec 20): the run ends with the failures in a banner and
+exit code 1.
 
 **It never deletes.** A link, Last Call or sponsor link the bundle no longer has is
 listed ("no leftovers" fails, so the episode stays a draft); remove it in the admin.

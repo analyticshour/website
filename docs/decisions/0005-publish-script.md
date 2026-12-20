@@ -18,7 +18,7 @@ through EmDash's content API, from the runbook's bundle (`publish/README.md`).
 Limits:
 
 - It only **creates** episodes, or **updates** one it created, found through its
-  own write record (`import/.work/published/<host>/`). An episode it has no
+  own write record (the site's D1 table `publish_records`; Tim, Dec 20). An episode it has no
   record of, or an imported one, it refuses.
 - It **never deletes** anything. What the bundle no longer has is listed for
   removal in the admin.
@@ -46,7 +46,9 @@ never overwritten without `--force`.
 
 - `import/transform.ts` is not rerun on production (already so since cutover);
   it would not know these episodes.
-- Losing the write record means the script won't update that episode again;
-  it lives on the Mini next to the main checkout and is worth backing up.
+- Losing the write record means the script won't update that episode again.
+  It lives in the site's D1 database with the content it describes, so a restore
+  point takes both back together, and D1 Time Travel covers it (EmDash's own
+  backups don't).
 - The bundle is untrusted input: fixed file names, no links out of the folder,
   an HTML allowlist, checked image types.

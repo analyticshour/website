@@ -1,10 +1,7 @@
 // node --test publish/lib/*.test.ts
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { decide, hash, readRecord, recordKey, recordPath, saveRecord, type WriteRecord } from "./record.ts";
+import { decide, hash, recordKey } from "./record.ts";
 
 test("hash ignores key order", () => {
 	assert.equal(hash({ a: 1, b: [1, { c: 2, d: 3 }] }), hash({ b: [1, { d: 3, c: 2 }], a: 1 }));
@@ -21,12 +18,7 @@ test("decide: the admin's edits win unless the bundle changed too", () => {
 	assert.equal(decide(w, x, y, false), "conflict"); // both changed
 });
 
-test("records: keys, and a round trip", () => {
+test("record keys", () => {
 	assert.equal(recordKey(314, "314-x"), "episode-314");
 	assert.equal(recordKey(null, "bonus-x"), "bonus-bonus-x");
-	const p = recordPath(mkdtempSync(join(tmpdir(), "rec-")), "analyticshour.io", "episode-314");
-	assert.equal(readRecord(p), null);
-	const r: WriteRecord = { format: 1, site: "https://analyticshour.io", entryId: "01X", slug: "314-x", episodeNumber: 314, createdAt: "", status: "draft", scheduledAt: null, fields: {}, terms: {}, links: {}, lastCalls: {}, sponsorLinks: {}, runs: [] };
-	saveRecord(p, r);
-	assert.deepEqual(readRecord(p), r);
 });

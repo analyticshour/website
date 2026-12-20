@@ -34,14 +34,16 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, readdirSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { BundleError, htmlBlocks, readBundle, releaseInstant, slugify, transcriptBlocks, type Bundle, type BundleLink } from "./lib/bundle.ts";
 import { completeness, type Facts } from "./lib/check.ts";
-import { decide, hash, readRecord, recordKey, recordPath, saveRecord, type Child, type WriteRecord } from "./lib/record.ts";
+import { decide, hash, recordKey, type Child, type WriteRecord } from "./lib/record.ts";
+import { d1Store, localStore, type RecordStore } from "./lib/store.ts";
+import { isHostName, loadCorrections } from "../import/lib/guests.ts";
 import { contentHash, imageFieldValue, mediaIdentity, TargetLibrary } from "../import/lib/media.ts";
 import { withoutKeys } from "../import/lib/pt-keys.ts";
 import { covers } from "../site/src/utils/sponsor-rules.ts";
@@ -78,7 +80,6 @@ const { values: args, positionals } = parseArgs({
 		at: { type: "string" },
 		force: { type: "string", multiple: true, default: [] },
 		reschedule: { type: "boolean", default: false },
-		"record-dir": { type: "string", default: resolve(repo, "import", ".work", "published") },
 	},
 });
 const die = (msg: string): never => {
@@ -121,24 +122,49 @@ try {
 }
 const m = bundle!.manifest;
 
-// The write record: what this script last wrote for the episode on this site.
-// A numbered episode's is found by its number. A bonus episode's is keyed by its
-// slug, which may change until it goes live, so it is also looked for by its
-// bundle folder (and then moved to the new slug's name).
-const host = new URL(url).host;
-const recPath = recordPath(args["record-dir"]!, host, recordKey(m.episode_number, m.slug));
-let oldRecPath: string | null = null;
-let before = readRecord(recPath);
-if (!before && m.episode_number === null && existsSync(join(args["record-dir"]!, host))) {
-	for (const f of readdirSync(join(args["record-dir"]!, host))) {
-		if (!f.startsWith("bonus-") || !f.endsWith(".json")) continue;
-		const other = readRecord(join(args["record-dir"]!, host, f));
-		if (other?.bundleDir !== bundle!.dir) continue;
-		before = other;
-		oldRecPath = join(args["record-dir"]!, host, f);
-		console.log(`write record: ${oldRecPath} (made from this folder; its slug was ${other.slug})`);
-		break;
+const keychain = (service: string): string => {
+	try {
+		const v = execFileSync("security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+		if (!v) throw new Error();
+		return v;
+	} catch {
+		return die(`the keychain has no ${service} (docs/credentials.md)`);
 	}
+};
+// The write record: what this script last wrote for the episode on this site, in
+// the site's D1 database (lib/store.ts, table publish_records; Tim, Dec 20). A
+// numbered episode's is found by its number. A bonus episode's is keyed by its
+// slug, which may change until it goes live, so it is also looked for by its
+// bundle folder (and then moved to the new slug's key).
+function d1Ids(name: string): { accountId: string; databaseId: string } {
+	const cfg = readFileSync(resolve(repo, "site", "wrangler.jsonc"), "utf8");
+	const accountId = /"account_id":\s*"([0-9a-f]{32})"/.exec(cfg)?.[1];
+	const databaseId = new RegExp(`"database_name":\\s*"${name}",\\s*"database_id":\\s*"([0-9a-f-]{36})"`).exec(cfg)?.[1];
+	if (!accountId || !databaseId) die(`site/wrangler.jsonc has no account id or D1 database ${name}`);
+	return { accountId: accountId!, databaseId: databaseId! };
+}
+const store: RecordStore = site.d1
+	? (() => {
+			const { accountId, databaseId } = d1Ids(site.d1);
+			return d1Store(accountId, databaseId, site.d1, keychain(site.cloudflare!));
+		})()
+	: localStore(resolve(repo, "site"), "aph-site-staging");
+const recKey = recordKey(m.episode_number, m.slug);
+let oldRecKey: string | null = null;
+let before: WriteRecord | null = null;
+try {
+	before = await store.get(recKey);
+	if (!before && m.episode_number === null) {
+		for (const other of await store.list("bonus-")) {
+			if (other.record.bundleDir !== bundle!.dir) continue;
+			before = other.record;
+			oldRecKey = other.key;
+			console.log(`write record: ${other.key} (made from this folder; its slug was ${other.record.slug})`);
+			break;
+		}
+	}
+} catch (e: any) {
+	die(`can't read the write records (${store.where}): ${e.message}. Run schema/2026-12-20-create-publish-records.sh on it first? Nothing was written`);
 }
 
 // A time set with --at is kept for later runs, until --at default.
@@ -151,15 +177,6 @@ console.log(`bundle: ${bundle!.dir}\n  ${label} "${m.title}", release ${m.releas
 // ---------------------------------------------------------------------------
 // The site
 
-const keychain = (service: string): string => {
-	try {
-		const v = execFileSync("security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-		if (!v) throw new Error();
-		return v;
-	} catch {
-		return die(`the keychain has no ${service} (docs/credentials.md)`);
-	}
-};
 const siteRequire = createRequire(resolve(repo, "site", "package.json"));
 const { EmDashClient } = await import(pathToFileURL(siteRequire.resolve("emdash/client")).href);
 const { customHeadersInterceptor } = await import(pathToFileURL(siteRequire.resolve("emdash/client/cf-access")).href);
@@ -275,6 +292,13 @@ if (m.topics?.length) {
 	const unknown = m.topics.filter((s) => !topicTerms.some((t) => t.slug === s));
 	if (unknown.length) die(`topics ${unknown.join(", ")} are not among the site's topics (${topicTerms.map((t) => t.slug).join(", ")})`);
 }
+// Hosts are never guests, pre-host episodes included (Tim, Dec 20): the site's hosts and import/data/guests.json's.
+if (m.guests?.length) {
+	const hosts = loadCorrections().hosts;
+	for await (const h of client.listAll("hosts", { limit: 100 })) hosts.push({ slug: (h as Item).slug, names: [String((h as Item).data?.name ?? "")].filter(Boolean) });
+	const asGuests = m.guests.filter((g) => isHostName(g, hosts));
+	if (asGuests.length) die(`${asGuests.join(", ")}: a host, never a guest (Tim, Dec 20); take them out of "guests". Nothing was written`);
+}
 if (m.guests?.length && !guestTerms) die(`${url}: there is no guests taxonomy (schema/2026-12-19-create-guests-taxonomy.sh); nothing was written`);
 const sponsors = new Map<string, Item>();
 for await (const it of client.listAll(SPONSORS, { limit: 100 })) sponsors.set((it as Item).slug, it as Item);
@@ -288,7 +312,7 @@ let entry: Item | null = null;
 let entrySlug: string | null = null;
 if (before) {
 	entry = await getItem(EPISODES, before.entryId);
-	if (!entry || entry.deletedAt) die(`the write record ${recPath} names episode ${before.entryId}, which is gone from ${url} (moved to the trash?). Nothing was written; the script doesn't make it again`);
+	if (!entry || entry.deletedAt) die(`the write record ${recKey} (${store.where}) names episode ${before.entryId}, which is gone from ${url} (moved to the trash?). Nothing was written; the script doesn't make it again`);
 	if (entry.data.legacy_path || (entry.data.transcript_source && entry.data.transcript_source !== "runbook")) die(`${entry.slug} is an imported episode, not one this script made; nothing was written`);
 	if (entry.status === "published" && pending(entry)) die(`${entry.slug} is live and has admin changes that are saved but not published; publish or discard them in the admin first. Nothing was written`);
 	entrySlug = await slugOf(entry);
@@ -296,16 +320,14 @@ if (before) {
 	for await (const it of client.listAll(EPISODES, { limit: 100 })) {
 		const x = it as Item;
 		if (x.slug === m.slug || (m.episode_number !== null && x.data?.episode_number === m.episode_number))
-			die(`${url} already has ${x.slug}${x.data?.episode_number ? ` (#${x.data.episode_number})` : ""}, and ${recPath} has no record of making it: the script only updates episodes it created. Nothing was written`);
+			die(`${url} already has ${x.slug}${x.data?.episode_number ? ` (#${x.data.episode_number})` : ""}, and ${store.where} has no record (${recKey}) of making it: the script only updates episodes it created. Nothing was written`);
 		if (m.episode_number === null && String(x.data?.title ?? "").trim().toLowerCase() === m.title.trim().toLowerCase())
 			die(`${url} already has an episode titled "${m.title}" (${x.slug}). If this bundle is that bonus episode under a renamed folder, rename the folder back; nothing was written`);
 	}
 	if (await trashed(EPISODES, m.slug)) die(`an episode with the slug ${m.slug} is in the trash on ${url}; restore it or empty it from the trash in the admin first. Nothing was written`);
 	// A bonus episode is found by its folder: one renamed along with its slug would be made twice.
-	if (m.episode_number === null && existsSync(join(args["record-dir"]!, host))) {
-		for (const f of readdirSync(join(args["record-dir"]!, host))) {
-			if (!f.startsWith("bonus-") || !f.endsWith(".json")) continue;
-			const other = readRecord(join(args["record-dir"]!, host, f))!;
+	if (m.episode_number === null) {
+		for (const { key: f, record: other } of await store.list("bonus-")) {
 			// Its folder is still there: a different bonus episode, not this one renamed.
 			if (other.bundleDir && existsSync(join(other.bundleDir, "episode.json"))) continue;
 			const it = await getItem(EPISODES, other.entryId);
@@ -426,15 +448,15 @@ const record: WriteRecord = before ?? {
 };
 record.bundleDir = bundle!.dir;
 record.at = at;
-const save = () => {
+async function save() {
 	if (dry) return;
-	saveRecord(recPath, record);
 	// A bonus episode's record follows its slug.
-	if (oldRecPath && oldRecPath !== recPath) {
-		unlinkSync(oldRecPath);
-		oldRecPath = null;
+	if (oldRecKey && oldRecKey !== recKey) {
+		await store.rename(oldRecKey, recKey);
+		oldRecKey = null;
 	}
-};
+	await store.put(recKey, record);
+}
 
 // ---------------------------------------------------------------------------
 // A scheduled episode comes off the schedule before anything is written, so a
@@ -455,7 +477,7 @@ if (before?.interrupted && entry?.status === "draft") {
 async function beforeWrite() {
 	if (dry || tookOffSchedule || !entry || entry.status !== "scheduled") return;
 	record.interrupted = { scheduledAt: startScheduledAt! };
-	save();
+	await save();
 	await client.request("DELETE", `/content/${EPISODES}/${encodeURIComponent(entry.id)}/schedule`);
 	tookOffSchedule = true;
 	entry = (await getItem(EPISODES, entry.id))!;
@@ -495,7 +517,7 @@ if (!dry) {
 	for (const k of writes) record.fields[k] = hash(norm(k, k === "seo.description" ? wantedSeo : wanted[k]));
 	for (const p of plan) if (p.decision === "unchanged") record.fields[p.key] = hash(norm(p.key, k(p.key)));
 	if (slugChange || slugDecision === "unchanged") record.slug = m.slug;
-	save();
+	await save();
 }
 function k(key: string) {
 	return key === "seo.description" ? wantedSeo : wanted[key];
@@ -546,7 +568,7 @@ async function syncTerms(taxonomy: "guests" | "topics", want: string[] | undefin
 }
 await syncTerms("guests", m.guests, guestTerms);
 await syncTerms("topics", m.topics, topicTerms);
-save();
+await save();
 
 // ---------------------------------------------------------------------------
 // Last Calls, links and sponsor links: records the script made, matched through
@@ -587,7 +609,7 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 				if (!item) throw new Error(`${w.slug}: restored from the trash but can't be read back`);
 				// In the record straight away, as it is now, so a run that stops before the update below finds it next time.
 				book[w.key] = { id: item.id, hash: childState(w, item, await actual(w, item.id, true)) };
-				save();
+				await save();
 				restored = true;
 				console.log(`  ${w.slug}: back from the trash`);
 			}
@@ -602,7 +624,7 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 			// In the record before it is published: if publishing fails, the next run finds the draft and publishes it.
 			book[w.key] = { id: created.item.id, hash: wantHash };
 			ids.set(w.key, created.item.id);
-			save();
+			await save();
 			await publish(w.collection, created.item);
 			console.log(`  ${w.slug}: created`);
 			continue;
@@ -637,7 +659,7 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 		const updated = await client.request("PUT", `/content/${w.collection}/${encodeURIComponent(item.id)}`, { data, references: refsBody(w), _rev: item._rev });
 		await publish(w.collection, updated.item);
 		book[w.key] = { id: item.id, hash: wantHash };
-		save();
+		await save();
 		console.log(`  ${w.slug}: updated`);
 	}
 	// The script never deletes: what the bundle dropped is listed.
@@ -650,7 +672,7 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 		}
 		stale.push(item.slug);
 	}
-	save();
+	await save();
 	return ids;
 }
 
@@ -812,7 +834,8 @@ const same = (a: string | null | undefined, b: string | null | undefined) => (a 
 const adminMovedIt =
 	!!before && startStatus !== null && startStatus !== "published" && (before.status !== startStatus || (startStatus === "scheduled" && !same(before.scheduledAt, startScheduledAt)));
 const held = adminMovedIt && !args.reschedule && !args.draft;
-let keepInterrupted = false;
+/** Set when the episode stays scheduled at Tim's time although checks fail. */
+let heldDespite: string | null = null;
 let result: string;
 async function schedule(when: string) {
 	if (!dry) await client.request("POST", `/content/${EPISODES}/${encodeURIComponent(epId)}/schedule`, { scheduledAt: when });
@@ -827,23 +850,15 @@ if (status === "published") {
 	result = tookOffSchedule || status === "scheduled" ? `${dry ? "would go back to" : "back to"} draft (--draft)` : "draft (--draft)";
 } else if (held) {
 	const was = startStatus === "scheduled" ? `scheduled for ${startScheduledAt}` : startStatus;
-	const fails = failed ? `; ${failed} check(s) fail` : "";
-	if (failed && startStatus === "scheduled") {
-		// Any fail: a draft, even when Tim scheduled it. His time is kept aside and put back by a run where all pass.
-		// Saves the admin's time in the record before unscheduling (a no-op if already done).
-		await beforeWrite();
-		keepInterrupted = true;
-		result =
-			Date.parse(startScheduledAt!) > Date.now()
-				? `${dry ? "would go back to " : ""}draft: it was scheduled for ${startScheduledAt} in the admin, but ${failed} check(s) fail now; a run where all pass puts that time back (--reschedule lets the script set the time instead)`
-				: `${dry ? "would go back to " : ""}draft: ${failed} check(s) fail, and the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule`;
-	} else if (tookOffSchedule) {
+	if (tookOffSchedule) {
 		// Taken off only to write: put the admin's time back.
 		if (Date.parse(startScheduledAt!) > Date.now()) {
 			await schedule(startScheduledAt!);
-			result = `${dry ? "would be scheduled" : "scheduled"} for ${startScheduledAt}, as set in the admin (left as it is; --reschedule to let the script decide)${fails}`;
-		} else result = `draft: the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule${fails}`;
-	} else result = `${was}: changed in the admin since the last run (the script left it ${before!.status}${before!.status === "scheduled" ? ` for ${before!.scheduledAt}` : ""}), so left as it is (--reschedule to let the script decide)${fails}`;
+			result = `${dry ? "would be scheduled" : "scheduled"} for ${startScheduledAt}, as set in the admin (left as it is; --reschedule to let the script decide)`;
+		} else result = `draft: the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule`;
+	} else result = `${was}: changed in the admin since the last run (the script left it ${before!.status}${before!.status === "scheduled" ? ` for ${before!.scheduledAt}` : ""}), so left as it is (--reschedule to let the script decide)`;
+	// Tim's own schedule stands even when a check fails (Tim, Dec 20): said loudly at the end.
+	if (failed && startStatus === "scheduled" && Date.parse(startScheduledAt!) > Date.now()) heldDespite = startScheduledAt;
 } else if (failed === 0) {
 	if (status === "scheduled" && same(final?.scheduledAt ?? entry?.scheduledAt, releaseAt)) result = `scheduled for ${releaseAt} (unchanged)`;
 	else {
@@ -861,11 +876,17 @@ if (!dry) {
 		record.status = after!.status;
 		record.scheduledAt = after!.scheduledAt;
 	}
-	if (!keepInterrupted) record.interrupted = null;
+	record.interrupted = null;
 	record.runs.push({ at: now, restorePoint, result });
-	save();
+	await save();
 }
 finished = true;
-console.log(`\n${label}: ${result}${dry ? "\ndry run: nothing written" : `\nwrite record: ${recPath}`}`);
+console.log(`\n${label}: ${result}${dry ? "\ndry run: nothing written" : `\nwrite record: ${recKey} (${store.where})`}`);
 if (!dry) console.log(`Preview it: admin → Episodes → ${facts.title ?? m.title} → Preview (${url}/_emdash/admin)`);
-if (conflicts.length) process.exitCode = 1;
+if (heldDespite) {
+	const bar = "!".repeat(78);
+	console.error(`\n${bar}\n${label} STAYS SCHEDULED for ${heldDespite}, because it was scheduled in the admin,\nbut ${failed} check(s) FAIL:`);
+	for (const r of results.filter((x) => !x.ok)) console.error(`  - ${r.name}: ${r.detail}`);
+	console.error(`Fix ${failed === 1 ? "it" : "them"} before then, or unschedule it in the admin.\n${bar}`);
+}
+if (conflicts.length || heldDespite) process.exitCode = 1;

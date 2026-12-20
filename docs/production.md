@@ -331,7 +331,9 @@ Tim only, on the Mini, from the main checkout on main (`git pull` first). The bu
 format and what a run does: `publish/README.md`. Why the script may write content:
 decision 0005. It reads its credentials from the keychain itself
 (`aph-production-emdash-media-token` and `aph-cloudflare-production-token`; on staging
-the staging items), so nothing needs exporting.
+the staging items), so nothing needs exporting. Once per database, before the first
+run: `schema/2026-12-20-create-publish-records.sh` (the write records' table; on
+production `npm run deploy:production` runs it).
 
 ```bash
 node publish/episode.ts ~/APH/episodes/314-the-slug --site production --dry-run
@@ -350,14 +352,15 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
   with `--draft` on each run); `--at 2027-01-05T06:05:00Z`
   sets another time, kept for later runs until `--at default`; `--reschedule` lets the
   script set the status again after it was changed in the admin (unscheduled, or
-  scheduled for another time: that hold stays until then, though a failing check still
-  makes it a draft); `--force <name>` overwrites
+  scheduled for another time: that hold stays until then, even if a check fails, in
+  which case the run ends with the failures in a banner and exit code 1); `--force <name>` overwrites
   an admin edit.
 - A rerun that writes anything to a scheduled episode takes it off the schedule first
   and schedules it again at the end, so a run that stops partway leaves a draft (it
   says so), not half an update going live. Run it again once the error is fixed.
-- The write record, `import/.work/published/analyticshour.io/episode-314.json`, is how
-  the script knows the episode is its own. Don't delete it.
+- The write record, row `episode-314` of `publish_records` in the site's D1 database, is
+  how the script knows the episode is its own. A restore point takes it back with the
+  content; don't delete it.
 - On release morning: the episode page, `/episodes/` and the home page show it, and in
   the admin it is Published. EmDash logs only a failed scheduled publish, so there is
   no "published" line to look for.
@@ -374,6 +377,7 @@ with `--site staging`:
 
 | Step | Expect |
 |---|---|
+| Before anything: a restore point, then `schema/2026-12-20-create-publish-records.sh aph-site-staging` (from `site/`), twice | The table under "after"; the second run shows it under "before" too, unchanged |
 | Shell bundle (number 9313, slug, working title, release date, guests, sponsors): dry run, then run | A draft; guests and sponsor link made; the check fails on audio, image, notes and so on |
 | Change the working title and add a guest in the admin | |
 | Full bundle (same folder, the rest added, new title): run | Title left alone and listed (edited in both); the admin's guest kept; everything else written; all checks pass; scheduled for 1:05 AM Eastern on the release date |
@@ -386,9 +390,10 @@ with `--site staging`:
 | Change the slug of the draft 9314 in the bundle and rerun, twice | First run writes the slug, the second writes nothing; after it goes live the new address works |
 | Move a show-notes link of 9313 to the trash in the admin; rerun; then `--force links`; rerun | The first rerun lists it ("removed in the admin") and leaves it; `--force links` brings it back from the trash; the last rerun writes nothing |
 | Change 9313's slug in the admin; rerun; then change it in the bundle too and rerun | First rerun: "edited in the admin, kept"; then listed as left alone (`--force slug` would overwrite) |
-| Schedule 9313 for another time in the admin, then drop the first show-notes link in the bundle and rerun; put the link back and rerun | First: a draft, the admin's time kept aside ("check(s) fail now": any fail makes it a draft, even when Tim scheduled it); then scheduled again for the admin's time |
+| Schedule 9313 for another time in the admin, then drop the first show-notes link in the bundle and rerun; put the link back and rerun | First: still scheduled for the admin's time, with "STAYS SCHEDULED … check(s) FAIL" in a banner and exit code 1; then the same time, no banner |
 | Unschedule 9313 in the admin; rerun twice; then `--reschedule` | Both reruns leave it a draft; `--reschedule` schedules it |
-| #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes. If Libsyn won't serve it before release, the check can't pass ahead of time: either run the script once all else passes and then schedule #314 in the admin (and don't rerun the script before release: a rerun makes it a draft again), or run with `--at` after the release |
+| #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes: Libsyn serves a scheduled episode's file before release (#313's answered with audio on Dec 20, two days early). If #314's doesn't, check its Libsyn setting ("media files are always available") |
+| A bundle that lists a host (e.g. "Moe Kiss") under `guests`: dry run | Refused before anything is written |
 | A second test entry (9314) with `--at` 10 minutes ahead | The cron publishes it on time: check `/YYYY/MM/DD/slug/`, the home page, `/episodes/`, a topic and a guest filter, `/search/`, `/sitemap-episodes.xml`, the sponsor box |
 | Overnight: a third (9315) with a release date of the next day | Live at 1:05 AM Eastern with nobody signed in; check in the morning |
 | After | Move the test entries, their links, Last Calls and sponsor links to the trash in the admin; check they're gone from search and the sitemap |
