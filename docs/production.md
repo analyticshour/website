@@ -345,7 +345,8 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
 - Preview it in the admin (Episodes → the episode → Preview). Edit there if needed:
   later runs keep admin edits.
 - Rerun as often as needed: a rerun with nothing new changes nothing.
-- `--draft` keeps it a draft (and takes it off the schedule); `--at 2027-01-05T06:05:00Z`
+- `--draft` keeps it a draft this run (and takes it off the schedule); to hold it across
+  runs, unschedule it in the admin instead; `--at 2027-01-05T06:05:00Z`
   sets another time, kept for later runs until `--at default`; `--reschedule` lets the
   script set the status again after it was changed in the admin (unscheduled, or
   scheduled for another time: that hold stays until then); `--force <name>` overwrites
@@ -381,6 +382,7 @@ with `--site staging`:
 | In the admin, change only the title of the full, scheduled episode; then fix a typo in the bundle's notes and rerun | Notes updated; title "edited in the admin, kept"; no conflict on show notes, photo credit or transcript; scheduled again |
 | Fix another typo on the scheduled 9313 the evening before its date (set the release date to the next day first) | It stays scheduled; next morning the live page has the fix (the cron publishes the latest edits) |
 | Change the slug of the draft 9314 in the bundle and rerun, twice | First run writes the slug, the second writes nothing; after it goes live the new address works |
+| Move a show-notes link of 9313 to the trash in the admin; rerun; then `--force links`; rerun | The first rerun lists it ("removed in the admin") and leaves it; `--force links` brings it back from the trash; the last rerun writes nothing |
 | Unschedule 9313 in the admin; rerun twice; then `--reschedule` | Both reruns leave it a draft; `--reschedule` schedules it |
 | #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes. If Libsyn won't serve it before release, plan to schedule #314 in the admin or run with `--at` after the release |
 | A second test entry (9314) with `--at` 10 minutes ahead | The cron publishes it on time: check `/YYYY/MM/DD/slug/`, the home page, `/episodes/`, a topic and a guest filter, `/search/`, `/sitemap-episodes.xml`, the sponsor box |

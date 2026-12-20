@@ -28,7 +28,7 @@ so an early run can create a shell and a later one fill in the rest (below).
 |---|---|---|
 | `format` | yes | `1` |
 | `episode_number` | yes | Whole number, or `null` for a bonus episode |
-| `slug` | yes | Lowercase letters, digits, hyphens; starts with `<number>-`. Becomes the URL `/YYYY/MM/DD/<slug>/`. Can change until the episode is live, not after |
+| `slug` | yes | Lowercase letters, digits, hyphens; starts with `<number>-`. Becomes the URL `/YYYY/MM/DD/<slug>/`. Can change until the episode is live, not after (keep the folder's name when it does: a bonus episode is found by its folder). A slug changed in the admin is kept, like any field |
 | `title` | yes | Without "#314:" (the site adds it). A working title is fine early on |
 | `release_date` | yes | `YYYY-MM-DD`. It goes live at 1:05 AM Eastern that day |
 | `guests` | | Names, e.g. `["Jane Doe"]`. Matched to the site's guests by name or slug; a new name becomes a new guest |
@@ -133,14 +133,16 @@ the script won't touch the episode again). On a rerun, for each field and record
 | Changed in the admin only | keeps the admin's |
 | Changed in both | leaves the admin's and lists it; `--force <name>` overwrites |
 
-`<name>` is a field (`title`, `audio_url`, `show_notes`, `photo_credit`, `transcript`,
+`<name>` is a field (`slug`, `title`, `audio_url`, `show_notes`, `photo_credit`, `transcript`,
 `featured_image`, `seo.description`, `episode_number`) or `guests`, `topics`, `links`,
 `last_calls`, `sponsor_links`. Guests and topics added in the admin stay; one the
 script added and the bundle dropped is taken off. A record removed in the admin isn't
 made again unless `--force <links|last_calls|sponsor_links>`; it then comes back from
 the trash. If Tim changes the status in the admin (unschedules it to hold it, or
 schedules it for another time), the script leaves the status alone, run after run,
-until `--reschedule` (or `--draft`).
+until `--reschedule` (or `--draft`). If a run takes such an episode off the schedule to
+write and a check then fails, it stays a draft; the next run where all pass puts the
+admin's time back.
 
 **It never deletes.** A link, Last Call or sponsor link the bundle no longer has is
 listed ("no leftovers" fails, so the episode stays a draft); remove it in the admin.

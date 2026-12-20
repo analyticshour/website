@@ -66,7 +66,7 @@ const SITES = {
 	},
 	production: { url: "https://analyticshour.io", token: "aph-production-emdash-media-token", access: null, d1: "aph-production", cloudflare: "aph-cloudflare-production-token" },
 } as const;
-const FORCEABLE = ["title", "episode_number", "audio_url", "show_notes", "photo_credit", "transcript", "featured_image", "seo.description", "guests", "topics", "links", "last_calls", "sponsor_links"];
+const FORCEABLE = ["slug", "title", "episode_number", "audio_url", "show_notes", "photo_credit", "transcript", "featured_image", "seo.description", "guests", "topics", "links", "last_calls", "sponsor_links"];
 
 const { values: args, positionals } = parseArgs({
 	allowPositionals: true,
@@ -202,11 +202,29 @@ async function pointingAt(collection: string, id: string, relation: string): Pro
 	} while (cursor);
 	return out;
 }
+// A record in the trash keeps its slug, so making it again under that slug fails:
+// it is restored instead (as a draft), then updated and published.
+const trashCache = new Map<string, Map<string, Item>>();
+/** The trashed entry with this slug or id, if any. */
+async function trashed(collection: string, slugOrId: string): Promise<Item | null> {
+	if (!trashCache.has(collection)) {
+		const found = new Map<string, Item>();
+		for (let cursor: string | undefined; ; ) {
+			const page = await client.request("GET", `/content/${collection}/trash?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+			for (const it of page.items as Item[]) found.set(it.slug, it).set(it.id, it);
+			cursor = page.nextCursor ?? undefined;
+			if (!cursor) break;
+		}
+		trashCache.set(collection, found);
+	}
+	return trashCache.get(collection)!.get(slugOrId) ?? null;
+}
+
 /** The slug an entry will have: a slug changed before it was published is held in its draft revision until then. */
 async function slugOf(item: Item): Promise<string> {
 	if (!item.draftRevisionId) return item.slug;
 	const res = await client.requestRaw("GET", `/revisions/${encodeURIComponent(item.draftRevisionId)}`);
-	if (!res.ok) return item.slug;
+	if (!res.ok) die(`couldn't read ${item.slug}'s draft revision (HTTP ${res.status}), so can't tell its slug; nothing was written`);
 	const body = await res.json();
 	const staged = (body?.data?.item ?? body?.data)?.data?._slug;
 	return typeof staged === "string" ? staged : item.slug;
@@ -274,12 +292,24 @@ if (before) {
 	if (entry.data.legacy_path || (entry.data.transcript_source && entry.data.transcript_source !== "runbook")) die(`${entry.slug} is an imported episode, not one this script made; nothing was written`);
 	if (entry.status === "published" && pending(entry)) die(`${entry.slug} is live and has admin changes that are saved but not published; publish or discard them in the admin first. Nothing was written`);
 	entrySlug = await slugOf(entry);
-	if (entry.status === "published" && entrySlug !== m.slug) die(`${entry.slug} is live: changing its slug would change its address. Do that by hand; nothing was written`);
 } else {
 	for await (const it of client.listAll(EPISODES, { limit: 100 })) {
 		const x = it as Item;
 		if (x.slug === m.slug || (m.episode_number !== null && x.data?.episode_number === m.episode_number))
 			die(`${url} already has ${x.slug}${x.data?.episode_number ? ` (#${x.data.episode_number})` : ""}, and ${recPath} has no record of making it: the script only updates episodes it created. Nothing was written`);
+		if (m.episode_number === null && String(x.data?.title ?? "").trim().toLowerCase() === m.title.trim().toLowerCase())
+			die(`${url} already has an episode titled "${m.title}" (${x.slug}). If this bundle is that bonus episode under a renamed folder, rename the folder back; nothing was written`);
+	}
+	if (await trashed(EPISODES, m.slug)) die(`an episode with the slug ${m.slug} is in the trash on ${url}; restore it or empty it from the trash in the admin first. Nothing was written`);
+	// A bonus episode is found by its folder: one renamed along with its slug would be made twice.
+	if (m.episode_number === null && existsSync(join(args["record-dir"]!, host))) {
+		for (const f of readdirSync(join(args["record-dir"]!, host))) {
+			if (!f.startsWith("bonus-") || !f.endsWith(".json")) continue;
+			const other = readRecord(join(args["record-dir"]!, host, f))!;
+			const it = await getItem(EPISODES, other.entryId);
+			if (it && !it.deletedAt && it.status !== "published")
+				die(`${f} names the bonus episode ${await slugOf(it)}, not live yet, made from ${other.bundleDir ?? "another folder"}. If this bundle is that episode, run it from that folder (keep the folder name when the slug changes); nothing was written`);
+		}
 	}
 }
 console.log(before ? `episode: ${entrySlug} (${entry!.status}), from the write record` : "episode: new");
@@ -330,8 +360,17 @@ for (const k of keys) {
 	plan.push({ key: k, decision: d });
 }
 const writes = plan.filter((p) => p.decision === "write").map((p) => p.key);
-const slugChange = entry && entrySlug !== m.slug;
+// The slug is handled like a field: one changed in the admin is kept.
+let slugDecision: ReturnType<typeof decide> = "unchanged";
+if (entry) {
+	slugDecision = decide(hash(before!.slug), hash(m.slug), hash(entrySlug), false);
+	if ((slugDecision === "conflict" || slugDecision === "kept") && force.has("slug")) slugDecision = "write";
+	if (slugDecision === "write" && entry.status === "published") die(`${entrySlug} is live: changing its slug would change its address. Do that by hand in the admin; nothing was written`);
+}
+const slugChange = slugDecision === "write";
 const conflicts: string[] = plan.filter((p) => p.decision === "conflict").map((p) => `${p.key}: edited in the admin AND changed in the bundle; left alone (--force ${p.key})`);
+if (slugDecision === "conflict") conflicts.push(`slug: ${entrySlug} in the admin, ${m.slug} in the bundle; left alone (--force slug)`);
+if (slugDecision === "kept") console.log(`  slug: ${entrySlug}, edited in the admin, kept (the bundle hasn't changed)`);
 for (const p of plan) if (p.decision !== "unchanged") console.log(`  ${p.key}: ${p.decision === "write" ? (dry ? "would write" : "write") : p.decision === "kept" ? "edited in the admin, kept (the bundle hasn't changed)" : "edited in the admin AND changed in the bundle: left alone (--force " + p.key + " to overwrite)"}`);
 if (slugChange) console.log(`  slug: ${entrySlug} → ${m.slug}${entry!.status === "published" ? "" : " (it takes effect when the episode is published)"}`);
 
@@ -409,7 +448,7 @@ if (before?.interrupted && entry?.status === "draft") {
 	startStatus = "scheduled";
 	startScheduledAt = before.interrupted.scheduledAt;
 	tookOffSchedule = !dry;
-	console.log(`  the last run stopped partway; it was scheduled for ${startScheduledAt} before that`);
+	console.log(`  an earlier run took it off the schedule (it was scheduled for ${startScheduledAt})`);
 }
 async function beforeWrite() {
 	if (dry || tookOffSchedule || !entry || entry.status !== "scheduled") return;
@@ -420,6 +459,7 @@ async function beforeWrite() {
 	entry = (await getItem(EPISODES, entry.id))!;
 	console.log(`  taken off the schedule while writing (it was scheduled for ${startScheduledAt})`);
 }
+process.on("SIGINT", () => process.exit(130));
 process.on("exit", () => {
 	if (tookOffSchedule && !finished) console.error(`\nStopped partway: ${label} was taken off the schedule before writing and is a draft now. Fix the error and run it again.`);
 });
@@ -452,7 +492,7 @@ if (!dry) {
 	}
 	for (const k of writes) record.fields[k] = hash(norm(k, k === "seo.description" ? wantedSeo : wanted[k]));
 	for (const p of plan) if (p.decision === "unchanged") record.fields[p.key] = hash(norm(p.key, k(p.key)));
-	record.slug = m.slug;
+	if (slugChange || slugDecision === "unchanged") record.slug = m.slug;
 	save();
 }
 function k(key: string) {
@@ -518,23 +558,6 @@ function childState(w: Want, item: Item, refs: Record<string, string | null>): s
 	return hash({ data: Object.fromEntries(Object.keys(w.data).map((k) => [k, item.data?.[k] ?? null])), refs });
 }
 
-// A record in the trash keeps its slug, so making it again under that slug fails:
-// it is restored instead (as a draft), then updated and published.
-const trashCache = new Map<string, Map<string, Item>>();
-async function trashed(collection: string, slug: string): Promise<Item | null> {
-	if (!trashCache.has(collection)) {
-		const bySlug = new Map<string, Item>();
-		for (let cursor: string | undefined; ; ) {
-			const page = await client.request("GET", `/content/${collection}/trash?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
-			for (const it of page.items as Item[]) bySlug.set(it.slug, it);
-			cursor = page.nextCursor ?? undefined;
-			if (!cursor) break;
-		}
-		trashCache.set(collection, bySlug);
-	}
-	return trashCache.get(collection)!.get(slug) ?? null;
-}
-
 async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collection: string, forceName: string, list: Want[], actual: (w: Want, id: string) => Promise<Record<string, string | null>>, refsBody: (w: Want) => Record<string, string[]>) {
 	const book: Record<string, Child> = record[kind];
 	const ids = new Map<string, string>();
@@ -550,7 +573,7 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 		}
 		let restored = false;
 		if (!item || item.deletedAt) {
-			const old = item?.deletedAt ? item : await trashed(w.collection, w.slug);
+			const old = item?.deletedAt ? item : ((had && (await trashed(w.collection, had.id))) || (await trashed(w.collection, w.slug)));
 			if (old) {
 				if (dry || !epId) {
 					console.log(`  ${w.slug}: would bring back from the trash and update`);
@@ -757,7 +780,6 @@ const facts: Facts = {
 	stale,
 };
 const results = completeness(facts);
-const allPass = results.every((r) => r.ok);
 console.log(`\ncompleteness check${dry ? " (what the site would hold)" : ""}:`);
 for (const r of results) console.log(`  ${r.ok ? "pass" : "FAIL"}  ${r.name}: ${r.detail}`);
 const unlisted = [...sponsors.values()].filter((s) => s.status === "published" && !(m.sponsors ?? []).some((x) => x.sponsor === s.slug) && covers(s.data as never, new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(releaseAt)), timezone));
@@ -776,6 +798,7 @@ const same = (a: string | null | undefined, b: string | null | undefined) => (a 
 const adminMovedIt =
 	!!before && startStatus !== null && startStatus !== "published" && (before.status !== startStatus || (startStatus === "scheduled" && !same(before.scheduledAt, startScheduledAt)));
 const held = adminMovedIt && !args.reschedule && !args.draft;
+let keepInterrupted = false;
 let result: string;
 async function schedule(when: string) {
 	if (!dry) await client.request("POST", `/content/${EPISODES}/${encodeURIComponent(epId)}/schedule`, { scheduledAt: when });
@@ -792,8 +815,11 @@ if (status === "published") {
 	const was = startStatus === "scheduled" ? `scheduled for ${startScheduledAt}` : startStatus;
 	const fails = failed ? `; ${failed} check(s) fail` : "";
 	if (tookOffSchedule) {
-		// Taken off only to write: put the admin's time back.
-		if (Date.parse(startScheduledAt!) > Date.now()) {
+		// Taken off only to write: put the admin's time back, if every check passes.
+		if (failed) {
+			keepInterrupted = true;
+			result = `draft: it was scheduled for ${startScheduledAt} in the admin, but ${failed} check(s) fail now; a run where all pass puts that time back (or --reschedule)`;
+		} else if (Date.parse(startScheduledAt!) > Date.now()) {
 			await schedule(startScheduledAt!);
 			result = `scheduled for ${startScheduledAt}, as set in the admin (left as it is; --reschedule to let the script decide)${fails}`;
 		} else result = `draft: the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule${fails}`;
@@ -815,7 +841,7 @@ if (!dry) {
 		record.status = after!.status;
 		record.scheduledAt = after!.scheduledAt;
 	}
-	record.interrupted = null;
+	if (!keepInterrupted) record.interrupted = null;
 	record.runs.push({ at: now, restorePoint, result });
 	save();
 }
