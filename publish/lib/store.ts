@@ -57,16 +57,36 @@ export function storeOver(run: Run, where: string): RecordStore {
 }
 
 /** Staging and production: Cloudflare's D1 API. The token is the D1 restore-point token, never printed. */
-export function d1Store(accountId: string, databaseId: string, databaseName: string, token: string): RecordStore {
+export function d1Store(accountId: string, databaseId: string, databaseName: string, token: string, fetcher: typeof fetch = fetch, waitMs = 1000): RecordStore {
+	// Each statement is safe to repeat (a read, an upsert of the same row, a rename that then matches
+	// nothing), so a network error, a timeout, a 429 or a 5xx is retried, three more times with backoff.
 	const run: Run = async (sql, params) => {
-		const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`, {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await once(sql, params);
+			} catch (e: any) {
+				if (attempt >= 3 || !e.transient) throw e;
+				await new Promise((r) => setTimeout(r, waitMs * 2 ** attempt));
+			}
+		}
+	};
+	const once: Run = async (sql, params) => {
+		let res: Response;
+		try {
+			res = await fetcher(`https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`, {
 			method: "POST",
 			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
 			body: JSON.stringify({ sql, params }),
 			signal: AbortSignal.timeout(30_000),
 		});
+		} catch (e: any) {
+			throw Object.assign(new Error(`D1 ${databaseName}: ${e.message}`), { transient: true });
+		}
 		const body = (await res.json().catch(() => null)) as { success?: boolean; errors?: { message?: string }[]; result?: { results?: Record<string, unknown>[] }[] } | null;
-		if (!res.ok || !body?.success) throw new Error(`D1 ${databaseName}: HTTP ${res.status} ${body?.errors?.map((e) => e.message).join("; ") ?? ""}`.trim());
+		if (!res.ok || !body?.success)
+			throw Object.assign(new Error(`D1 ${databaseName}: HTTP ${res.status} ${body?.errors?.map((e) => e.message).join("; ") ?? ""}`.trim()), {
+				transient: res.status === 429 || res.status >= 500,
+			});
 		return body.result?.[0]?.results ?? [];
 	};
 	return storeOver(run, `D1 ${databaseName}, table ${TABLE}`);

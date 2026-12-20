@@ -33,8 +33,10 @@ by default**. After writing, a completeness check runs on what the site holds:
 title, number, audio URL (reachable), featured image, photo credit, SEO
 description (under 160 characters), show notes, transcript, publish date, sponsors, and every
 link's Episode set. All pass: scheduled for 1:05 AM Eastern on the release date.
-Any fail: it stays a draft and the check lists what is missing. `--draft` keeps
-it a draft regardless.
+Any fail: it stays a draft and the check lists what is missing. Except (Tim,
+Dec 20): an episode Tim scheduled in the admin himself stays scheduled; the run
+ends with the failures in a banner and exit code 1, for him to fix or unschedule.
+`--draft` keeps it a draft regardless.
 
 It works in stages: a key the bundle leaves out is left alone, so an early run
 can create a shell (working title, guests, release date, sponsors) and a later

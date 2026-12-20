@@ -31,7 +31,7 @@ so an early run can create a shell and a later one fill in the rest (below).
 | `slug` | yes | Lowercase letters, digits, hyphens; starts with `<number>-`. Becomes the URL `/YYYY/MM/DD/<slug>/`. Can change until the episode is live, not after (keep the folder's name when it does: a bonus episode is found by its folder). A slug changed in the admin is kept, like any field |
 | `title` | yes | Without "#314:" (the site adds it). A working title is fine early on |
 | `release_date` | yes | `YYYY-MM-DD`. It goes live at 1:05 AM Eastern that day |
-| `guests` | | Names, e.g. `["Jane Doe"]`. Matched to the site's guests by name or slug; a new name becomes a new guest. Never a host (refused): hosts are hosts on every appearance |
+| `guests` | | Names, e.g. `["Jane Doe"]`. Matched to the site's guests by name or slug; a new name becomes a new guest. Never a host (refused): hosts are hosts on every appearance, and a host's Last Call has `giver_role` "host" |
 | `sponsors` | | `[{"sponsor": "stape", "url": "https://…"}]`. `sponsor` is the sponsor's slug in the admin; `url`, optional, is this episode's own link (Stape's per-episode link). `[]` means no sponsors, on purpose. Leaving the key out fails the check |
 | `audio_url` | | https on libsyn.com |
 | `seo_description` | | Under 160 characters (159 at most); not the start of the show notes |
@@ -117,7 +117,8 @@ For #314 it runs once, at the end.
    (under 160 characters), show notes, transcript, publish date (still ahead), sponsors (listed, and
    their dates cover the release day), every link's Episode set, and no leftovers.
 5. All pass: scheduled for 1:05 AM Eastern on the release date. Any fail: it stays (or
-   goes back to) a draft, and the list says what's missing. `--draft` keeps it a draft
+   goes back to) a draft, and the list says what's missing; but an episode Tim scheduled
+   in the admin stays scheduled, with the failures in a banner (Tim, Dec 20). `--draft` keeps it a draft
    this run, whatever else. `--at <time>` schedules it for another time, kept for later
    runs until `--at default`. A live episode is never unpublished.
 

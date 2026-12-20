@@ -1,7 +1,8 @@
 // The completeness check publish/episode.ts runs after writing, on what the site
 // holds then (admin edits count). All pass: the episode is scheduled for 1:05 AM
 // Eastern on its release date. Any fail: it stays a draft, and the list says
-// what is missing. Pure: the script gathers the facts, this judges them.
+// what is missing (an episode Tim scheduled in the admin stays scheduled, with
+// the failures in a banner). Pure: the script gathers the facts, this judges them.
 
 import { SEO_MAX } from "./bundle.ts";
 

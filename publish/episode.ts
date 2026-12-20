@@ -11,8 +11,10 @@
 // its Episode set, a Last Call's links too), and its sponsor links. Then it runs
 // the completeness check (lib/check.ts) on what the site holds. All pass: the
 // episode is scheduled for 1:05 AM Eastern on its release date. Any fail: it
-// stays a draft and the check lists what is missing. --draft keeps it a draft
-// whatever the check says.
+// stays a draft and the check lists what is missing, except that an episode Tim
+// scheduled in the admin stays scheduled, and the run ends with the failures in
+// a banner and exit code 1 (Tim, Dec 20). --draft keeps it a draft whatever the
+// check says.
 //
 // It works in stages. A key the bundle leaves out is left as it is on the site,
 // so an early run can create a shell (number, working title, release date,
@@ -293,11 +295,13 @@ if (m.topics?.length) {
 	if (unknown.length) die(`topics ${unknown.join(", ")} are not among the site's topics (${topicTerms.map((t) => t.slug).join(", ")})`);
 }
 // Hosts are never guests, pre-host episodes included (Tim, Dec 20): the site's hosts and import/data/guests.json's.
-if (m.guests?.length) {
+if (m.guests?.length || m.last_calls?.length) {
 	const hosts = loadCorrections().hosts;
 	for await (const h of client.listAll("hosts", { limit: 100 })) hosts.push({ slug: (h as Item).slug, names: [String((h as Item).data?.name ?? "")].filter(Boolean) });
-	const asGuests = m.guests.filter((g) => isHostName(g, hosts));
+	const asGuests = (m.guests ?? []).filter((g) => isHostName(g, hosts));
 	if (asGuests.length) die(`${asGuests.join(", ")}: a host, never a guest (Tim, Dec 20); take them out of "guests". Nothing was written`);
+	const asGuestGivers = (m.last_calls ?? []).filter((c) => c.giver_role === "guest" && isHostName(c.giver_name, hosts)).map((c) => c.giver_name);
+	if (asGuestGivers.length) die(`${asGuestGivers.join(", ")}: a host, so their Last Call's giver_role is "host" (Tim, Dec 20). Nothing was written`);
 }
 if (m.guests?.length && !guestTerms) die(`${url}: there is no guests taxonomy (schema/2026-12-19-create-guests-taxonomy.sh); nothing was written`);
 const sponsors = new Map<string, Item>();
@@ -448,14 +452,23 @@ const record: WriteRecord = before ?? {
 };
 record.bundleDir = bundle!.dir;
 record.at = at;
+/** What this run created, for the message if the record can't be saved. */
+const madeThisRun: string[] = [];
 async function save() {
 	if (dry) return;
-	// A bonus episode's record follows its slug.
-	if (oldRecKey && oldRecKey !== recKey) {
-		await store.rename(oldRecKey, recKey);
-		oldRecKey = null;
+	try {
+		// A bonus episode's record follows its slug.
+		if (oldRecKey && oldRecKey !== recKey) {
+			await store.rename(oldRecKey, recKey);
+			oldRecKey = null;
+		}
+		await store.put(recKey, record);
+	} catch (e: any) {
+		const made = madeThisRun.length
+			? `\nThis run created ${madeThisRun.join(", ")}, which the record doesn't name yet, so a rerun would refuse or trip over ${madeThisRun.length === 1 ? "it" : "them"}. Either roll back (npx wrangler d1 time-travel restore ${site.d1} --bookmark=${restorePoint}, from site/), or move ${madeThisRun.length === 1 ? "it" : "them"} to the trash in the admin and empty the trash; then rerun.`
+			: "\nNothing new was created this run: rerun once D1 answers.";
+		die(`couldn't save the write record ${recKey} (${store.where}): ${e.message}${made}`);
 	}
-	await store.put(recKey, record);
 }
 
 // ---------------------------------------------------------------------------
@@ -499,6 +512,7 @@ if (!dry) {
 		const created = await client.request("POST", `/content/${EPISODES}`, { slug: m.slug, status: "draft", data: { ...dataWrites, transcript_source: "runbook" }, ...seoWrite });
 		entry = { ...created.item, _rev: created._rev } as Item;
 		record.entryId = entry.id;
+		madeThisRun.push(`episode ${m.slug} (${entry.id})`);
 		console.log(`created ${m.slug} as a draft`);
 	} else if (writes.length || slugChange) {
 		await beforeWrite();
@@ -624,6 +638,7 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 			// In the record before it is published: if publishing fails, the next run finds the draft and publishes it.
 			book[w.key] = { id: created.item.id, hash: wantHash };
 			ids.set(w.key, created.item.id);
+			madeThisRun.push(`${w.collection} ${w.slug} (${created.item.id})`);
 			await save();
 			await publish(w.collection, created.item);
 			console.log(`  ${w.slug}: created`);
