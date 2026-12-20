@@ -18,7 +18,8 @@ export const IMAGE_NAMES = ["image.jpg", "image.png", "image.webp"] as const;
 const MAX_MANIFEST_BYTES = 1_000_000;
 const MAX_TRANSCRIPT_BYTES = 3_000_000;
 export const MAX_IMAGE_BYTES = 10_000_000;
-export const SEO_MAX = 160;
+/** Tim: "SEO description (<160)". The longest allowed is 159 characters. */
+export const SEO_MAX = 159;
 
 /** The closed list of link kinds (import/lib/links.ts KINDS; the links.kind select). */
 export const KINDS = ["Book", "Movie", "Article", "Video", "Podcast", "Paper/Research", "Tool/Software", "Website", "Course", "Event", "Person", "Organization", "Other"] as const;
@@ -101,7 +102,7 @@ export function validateManifest(m: unknown): string[] {
 	}
 	if (typeof o.seo_description === "string") {
 		const d = o.seo_description.trim();
-		if (d.length > SEO_MAX) bad(`seo_description is ${d.length} characters; at most ${SEO_MAX}`);
+		if (d.length > SEO_MAX) bad(`seo_description is ${d.length} characters; it must be under 160`);
 	}
 	const names = (k: "guests" | "topics", re?: RegExp) => {
 		if (o[k] === undefined) return;

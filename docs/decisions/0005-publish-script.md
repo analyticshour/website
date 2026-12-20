@@ -31,7 +31,7 @@ Limits:
 The bundle is a working copy; EmDash is the final home. Episodes are a **draft
 by default**. After writing, a completeness check runs on what the site holds:
 title, number, audio URL (reachable), featured image, photo credit, SEO
-description (≤160), show notes, transcript, publish date, sponsors, and every
+description (under 160 characters), show notes, transcript, publish date, sponsors, and every
 link's Episode set. All pass: scheduled for 1:05 AM Eastern on the release date.
 Any fail: it stays a draft and the check lists what is missing. `--draft` keeps
 it a draft regardless.

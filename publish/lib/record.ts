@@ -19,6 +19,12 @@ export type WriteRecord = {
 	/** The status the script last left the entry in. */
 	status: "draft" | "scheduled" | "published";
 	scheduledAt: string | null;
+	/** The time an earlier run's --at set, kept until --at default. */
+	at?: string | null;
+	/** Set while a run has taken the episode off the schedule to write; cleared when the run ends. A run that stopped partway leaves it, so the next one knows the episode was scheduled. */
+	interrupted?: { scheduledAt: string } | null;
+	/** The bundle folder it was last run from (how a bonus episode whose slug changed is found). */
+	bundleDir?: string;
 	/** Hash of what was last written, per episode field ("seo.description" and "featured_image" included). */
 	fields: Record<string, string>;
 	/** Term slugs the script itself put on the episode, per taxonomy. */

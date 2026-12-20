@@ -34,7 +34,7 @@ so an early run can create a shell and a later one fill in the rest (below).
 | `guests` | | Names, e.g. `["Jane Doe"]`. Matched to the site's guests by name or slug; a new name becomes a new guest |
 | `sponsors` | | `[{"sponsor": "stape", "url": "https://…"}]`. `sponsor` is the sponsor's slug in the admin; `url`, optional, is this episode's own link (Stape's per-episode link). `[]` means no sponsors, on purpose. Leaving the key out fails the check |
 | `audio_url` | | https on libsyn.com |
-| `seo_description` | | At most 160 characters; not the start of the show notes |
+| `seo_description` | | Under 160 characters (159 at most); not the start of the show notes |
 | `show_notes_html` | | The notes before the links list, as HTML (no links list in it) |
 | `photo_credit_html` | | E.g. Unsplash's attribution HTML, as it comes |
 | `image_alt` | with an image | What the image shows, for screen readers |
@@ -108,19 +108,22 @@ For #314 it runs once, at the end.
 
 1. Reads and checks the whole bundle; stops before writing anything if a value is wrong.
 2. On staging and production, takes a D1 restore point and prints it. On production
-   it first asks Tim to type `publish 314`.
-3. Writes the episode, its guests and topics, its Last Calls and links (each link
+   it first asks Tim to type `publish 314`. A new image is uploaded only after this.
+3. If the episode is scheduled, takes it off the schedule before writing anything (a
+   run that stops partway leaves a draft and says so; the next run carries on). Writes the episode, its guests and topics, its Last Calls and links (each link
    with its Episode set, a Last Call's links too), and the sponsor links.
 4. Runs the completeness check on what the site holds: title, number, audio URL
    (fetched: it must answer with audio), featured image, photo credit, SEO description
-   (≤160), show notes, transcript, publish date (still ahead), sponsors (listed, and
+   (under 160 characters), show notes, transcript, publish date (still ahead), sponsors (listed, and
    their dates cover the release day), every link's Episode set, and no leftovers.
 5. All pass: scheduled for 1:05 AM Eastern on the release date. Any fail: it stays (or
    goes back to) a draft, and the list says what's missing. `--draft` keeps it a draft
-   this run. A live episode is never unpublished.
+   this run, whatever else. `--at <time>` schedules it for another time, kept for later
+   runs until `--at default`. A live episode is never unpublished.
 
 **Admin edits.** The script keeps a record of what it wrote, outside the bundle:
-`import/.work/published/<site host>/episode-314.json` on the Mini (keep it; without it
+`import/.work/published/<site host>/episode-314.json` on the Mini (a bonus episode's is
+`bonus-<slug>.json`, found by its bundle folder if the slug changes; keep it: without it
 the script won't touch the episode again). On a rerun, for each field and record:
 
 | Since the last run | The script |
@@ -133,9 +136,11 @@ the script won't touch the episode again). On a rerun, for each field and record
 `<name>` is a field (`title`, `audio_url`, `show_notes`, `photo_credit`, `transcript`,
 `featured_image`, `seo.description`, `episode_number`) or `guests`, `topics`, `links`,
 `last_calls`, `sponsor_links`. Guests and topics added in the admin stay; one the
-script added and the bundle dropped is taken off. If Tim changes the status in the
-admin (unschedules it to hold it), the script leaves the status alone until a run with
-`--reschedule`.
+script added and the bundle dropped is taken off. A record removed in the admin isn't
+made again unless `--force <links|last_calls|sponsor_links>`; it then comes back from
+the trash. If Tim changes the status in the admin (unschedules it to hold it, or
+schedules it for another time), the script leaves the status alone, run after run,
+until `--reschedule` (or `--draft`).
 
 **It never deletes.** A link, Last Call or sponsor link the bundle no longer has is
 listed ("no leftovers" fails, so the episode stays a draft); remove it in the admin.

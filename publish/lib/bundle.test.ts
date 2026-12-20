@@ -38,7 +38,8 @@ test("the manifest's rules", () => {
 	assert.match(problems({ release_date: "2027-02-30" })[0], /release_date/);
 	assert.match(problems({ audio_url: "https://example.com/a.mp3" })[0], /libsyn/);
 	assert.match(problems({ audio_url: "http://traffic.libsyn.com/a.mp3" })[0], /libsyn/);
-	assert.match(problems({ seo_description: "x".repeat(161) })[0], /161 characters/);
+	assert.match(problems({ seo_description: "x".repeat(160) })[0], /160 characters/);
+	assert.deepEqual(problems({ seo_description: "x".repeat(159) }), []);
 	assert.match(problems({ topics: ["Not A Slug"] })[0], /topics/);
 	assert.match(problems({ links: [{ label: "x", url: "javascript:alert(1)" }] })[0], /url/);
 	assert.match(problems({ links: [{ label: "x", url: "https://a.example", kind: "Blog" }] })[0], /kind/);

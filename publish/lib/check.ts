@@ -47,7 +47,7 @@ export function completeness(f: Facts): CheckResult[] {
 	add("featured image", f.featuredImage, f.featuredImage ? "set" : "missing");
 	add("photo credit", !!f.photoCreditText.trim(), f.photoCreditText.trim() || "missing");
 	const seo = f.seoDescription?.trim() ?? "";
-	add("SEO description", !!seo && seo.length <= SEO_MAX, !seo ? "missing" : seo.length > SEO_MAX ? `${seo.length} characters; at most ${SEO_MAX}` : `${seo.length} characters`);
+	add("SEO description", !!seo && seo.length <= SEO_MAX, !seo ? "missing" : seo.length > SEO_MAX ? `${seo.length} characters; must be under 160` : `${seo.length} characters`);
 	add("show notes", !!f.showNotesText.trim(), f.showNotesText.trim() ? `${f.showNotesText.trim().length} characters` : "missing");
 	add("transcript", !!f.transcriptText.trim(), f.transcriptText.trim() ? `${f.transcriptText.trim().length} characters` : "missing");
 	if (f.publishedAt) add("publish date", true, `live since ${f.publishedAt}`);

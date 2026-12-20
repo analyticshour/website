@@ -35,7 +35,8 @@ test("everything there: all pass", () => {
 test("each missing piece fails its own check", () => {
 	assert.deepEqual(failed({ audio: { ok: false, detail: "HTTP 404" } }), ["audio URL"]);
 	assert.deepEqual(failed({ featuredImage: false, photoCreditText: " " }), ["featured image", "photo credit"]);
-	assert.deepEqual(failed({ seoDescription: "x".repeat(161) }), ["SEO description"]);
+	assert.deepEqual(failed({ seoDescription: "x".repeat(160) }), ["SEO description"]);
+	assert.deepEqual(failed({ seoDescription: "x".repeat(159) }), []);
 	assert.deepEqual(failed({ showNotesText: "", transcriptText: "" }), ["show notes", "transcript"]);
 	assert.deepEqual(failed({ releaseAt: "2026-12-01T06:05:00.000Z" }), ["publish date"]);
 	assert.deepEqual(failed({ sponsorsListed: false }), ["sponsors"]);

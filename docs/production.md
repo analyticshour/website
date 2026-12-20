@@ -345,15 +345,23 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
 - Preview it in the admin (Episodes → the episode → Preview). Edit there if needed:
   later runs keep admin edits.
 - Rerun as often as needed: a rerun with nothing new changes nothing.
-- `--draft` keeps it a draft this run; `--at 2027-01-05T06:05:00Z` sets another time
-  (a late run on release day); `--reschedule` lets the script set the status again
-  after it was changed in the admin; `--force <name>` overwrites an admin edit.
+- `--draft` keeps it a draft (and takes it off the schedule); `--at 2027-01-05T06:05:00Z`
+  sets another time, kept for later runs until `--at default`; `--reschedule` lets the
+  script set the status again after it was changed in the admin (unscheduled, or
+  scheduled for another time: that hold stays until then); `--force <name>` overwrites
+  an admin edit.
+- A rerun that writes anything to a scheduled episode takes it off the schedule first
+  and schedules it again at the end, so a run that stops partway leaves a draft (it
+  says so), not half an update going live. Run it again once the error is fixed.
 - The write record, `import/.work/published/analyticshour.io/episode-314.json`, is how
   the script knows the episode is its own. Don't delete it.
-- On release morning: check the page, and the Worker log's `[scheduled] Published`
-  line (`npx wrangler tail --env production` from `site/`, before 1:05).
+- On release morning: the episode page, `/episodes/` and the home page show it, and in
+  the admin it is Published. EmDash logs only a failed scheduled publish, so there is
+  no "published" line to look for.
 - To undo a run: `npx wrangler d1 time-travel restore aph-production --bookmark=<printed>`
-  from `site/` (rolls back the whole database to that moment; an uploaded image stays in R2).
+  from `site/`, with `CLOUDFLARE_API_TOKEN` from `aph-cloudflare-production-token`. It
+  rolls back the whole database to that moment: topic submissions and sticker requests
+  made since are lost too, so prefer fixing by hand in the admin. An uploaded image stays in R2.
 
 ### Rehearsal on staging (by Dec 30)
 
@@ -370,6 +378,11 @@ with `--site staging`:
 | Rerun unchanged | Nothing written |
 | Fix a typo in the notes; drop the first show-notes link | Notes updated; links renumbered in place; the last one listed as a leftover; back to draft. Delete it in the admin, rerun: scheduled again |
 | Make a Last Call link in the admin without its Episode | The check fails ("links' Episode") |
+| In the admin, change only the title of the full, scheduled episode; then fix a typo in the bundle's notes and rerun | Notes updated; title "edited in the admin, kept"; no conflict on show notes, photo credit or transcript; scheduled again |
+| Fix another typo on the scheduled 9313 the evening before its date (set the release date to the next day first) | It stays scheduled; next morning the live page has the fix (the cron publishes the latest edits) |
+| Change the slug of the draft 9314 in the bundle and rerun, twice | First run writes the slug, the second writes nothing; after it goes live the new address works |
+| Unschedule 9313 in the admin; rerun twice; then `--reschedule` | Both reruns leave it a draft; `--reschedule` schedules it |
+| #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes. If Libsyn won't serve it before release, plan to schedule #314 in the admin or run with `--at` after the release |
 | A second test entry (9314) with `--at` 10 minutes ahead | The cron publishes it on time: check `/YYYY/MM/DD/slug/`, the home page, `/episodes/`, a topic and a guest filter, `/search/`, `/sitemap-episodes.xml`, the sponsor box |
 | Overnight: a third (9315) with a release date of the next day | Live at 1:05 AM Eastern with nobody signed in; check in the morning |
 | After | Move the test entries, their links, Last Calls and sponsor links to the trash in the admin; check they're gone from search and the sitemap |
