@@ -428,7 +428,7 @@ After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
    episode that already has a guest, so a rerun leaves guests edited in the admin
    alone. No other field changes; only the 3 Last Calls are republished.
 4. Check `/episodes/?guest=josh-crowhurst` (the seven year-in-review episodes), an
-   episode page's "With …" line (left out when the title names every guest),
+   episode page's "With …" line (on every episode with a guest),
    `/guests/josh-crowhurst/` (to the filter), `/guests/moe-kiss/` (to /hosts/),
    `/guests/jim-cain/` (to #200), and #51's
    Last Calls (Moe as Host).
