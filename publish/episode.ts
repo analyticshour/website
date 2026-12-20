@@ -859,6 +859,14 @@ const held = adminMovedIt && !args.reschedule && !args.draft;
 let heldDespite: string | null = null;
 let result: string;
 async function schedule(when: string) {
+	// An episode published early by mistake, then unpublished, keeps that early publish date, and
+	// the scheduled publish only fills in an empty one: the page would go live dated (and
+	// addressed) by the mistake. Clear it first, so it is dated by the time it goes live.
+	const cur = dry || !epId ? null : await getItem(EPISODES, epId);
+	if (cur && cur.status !== "published" && cur.publishedAt && Date.parse(cur.publishedAt) < Date.parse(when) - 10 * 60_000) {
+		await client.request("PUT", `/content/${EPISODES}/${encodeURIComponent(epId)}`, { publishedAt: null, _rev: cur._rev });
+		console.log(`  cleared the publish date ${cur.publishedAt} left by an early publish`);
+	}
 	if (!dry) await client.request("POST", `/content/${EPISODES}/${encodeURIComponent(epId)}/schedule`, { scheduledAt: when });
 }
 async function unschedule() {
@@ -917,6 +925,6 @@ if (heldDespite) {
 }
 if (liveEarly) {
 	const bar = "!".repeat(78);
-	console.error(`\n${bar}\n${label} HAS BEEN LIVE since ${liveEarly}, before its release time ${releaseAt}.\nThe script never unpublishes: unpublish it in the admin if that wasn't meant.\nIf it was, rerun with --at ${liveEarly} and this stops.\n${bar}`);
+	console.error(`\n${bar}\n${label} HAS BEEN LIVE since ${liveEarly}, before its release time ${releaseAt}.\nThe script never unpublishes. If that wasn't meant: unpublish it in the admin, then rerun with\n--reschedule (the script clears the early date and schedules it for its release time).\nIf it was meant, rerun with --at ${liveEarly} and this stops.\n${bar}`);
 }
 if (conflicts.length || heldDespite || liveEarly) process.exitCode = 1;

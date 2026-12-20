@@ -100,8 +100,8 @@ The same bundle and script work early and late:
    `title`, `release_date`, `guests`, `sponsors`. The run creates a draft (the check
    fails: no audio yet), so it can't go live.
 2. **Fill in**, after the audio is back: the same folder with the rest added. The run
-   updates what changed and keeps what was edited in the admin. When every check
-   passes, the episode is scheduled.
+   updates what changed and keeps what was edited in the admin (on a scheduled episode,
+   see "Never click Publish" below). When every check passes, the episode is scheduled.
 
 For #314 it runs once, at the end.
 
@@ -123,14 +123,18 @@ For #314 it runs once, at the end.
    this run, whatever else. `--at <time>` schedules it for another time, kept for later
    runs until `--at default`. A live episode is never unpublished. One that went live
    more than 10 minutes before its release time (published in the admin) gets a banner
-   and exit code 1 on every run: unpublish it in the admin, or, if it was meant, rerun
-   with `--at` set to the time it went live (kept for later runs; the sponsor check
+   and exit code 1 on every run: unpublish it in the admin and rerun with `--reschedule`
+   (the script clears the early publish date before scheduling), or, if it was meant,
+   rerun with `--at` set to the time it went live (kept for later runs; the sponsor check
    then judges that day).
 
-**Never click "Publish changes" on a scheduled episode in the admin.** It publishes it
-at once and drops the schedule (staging, Dec 20). The next run then shows a banner;
-unpublish it in the admin. How to edit a scheduled episode in the admin safely is being
-tested on staging (Dec 21); until then, change it in the bundle and rerun.
+**Never click "Publish now" or "Publish changes" in the admin on an episode before its
+release time** (scheduled, or a draft). Either publishes it at once and drops the
+schedule; the dialog "This removes the schedule and publishes immediately" is the sign
+to cancel (staging, Dec 20). The next run then shows a banner: unpublish it in the
+admin and rerun with `--reschedule`. How to edit a scheduled episode in the admin
+safely is being tested on staging (Dec 21; this paragraph will say the result); until
+then, change it in the bundle and rerun.
 
 **Admin edits.** The script keeps a record of what it wrote, outside the bundle, in the
 site's own D1 database: table `publish_records`, row `episode-314` (a bonus episode's is
