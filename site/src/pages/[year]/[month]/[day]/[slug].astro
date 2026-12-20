@@ -30,6 +30,7 @@ import {
 import { shareImageUrl } from "../../../../utils/images";
 import { shownDate } from "../../../../utils/episode-path";
 import { episodeSponsors } from "../../../../utils/sponsors";
+import { sortGuests, type GuestTerm } from "../../../../utils/guests";
 
 const { entry: episode, cacheHint, isPreview = false } = await findEpisodeByPath(Astro.url.pathname);
 if (!episode) {
@@ -56,8 +57,9 @@ if (Astro.cache?.enabled && cacheHint && !isPreview) {
 const ownTranscript = data.transcript?.length ? data.transcript : null;
 const borrowed = !ownTranscript && original?.transcript?.length ? original : null;
 const transcript = ownTranscript ?? borrowed?.transcript ?? null;
-// Topic links go to the archive, which filters by ?topic=.
+// Topic links go to the archive, which filters by ?topic=; guest links by ?guest= (#50).
 const topics = episode.data.terms?.topics ?? [];
+const guests = sortGuests((episode.data.terms as Record<string, GuestTerm[] | undefined> | undefined)?.guests ?? []);
 const title = episodeTitle(data);
 const path = episodeUrl(data) ?? Astro.url.pathname;
 const date = formatEpisodeDate(shown.date);
@@ -106,6 +108,19 @@ const photoCreditText = typeof rawCredit === "string" && rawCredit.trim() ? rawC
 						First aired as <a href={episodeUrl(original) ?? "/episodes/"}>{episodeTitle(original)}</a>
 					</p>
 				)
+			}
+			{
+				guests.length ? (
+					<p class="guests">
+						With{" "}
+						{guests.map((g, i) => (
+							<Fragment>
+								{i > 0 && (i === guests.length - 1 ? " and " : ", ")}
+								<a href={`/episodes/?guest=${encodeURIComponent(g.slug)}`}>{g.label}</a>
+							</Fragment>
+						))}
+					</p>
+				) : null
 			}
 			{
 				topics.length ? (
@@ -287,6 +302,20 @@ const photoCreditText = typeof rawCredit === "string" && rawCredit.trim() ? rawC
 		text-underline-offset: 3px;
 	}
 	.first-aired a:hover {
+		color: var(--aqua);
+	}
+
+	.guests {
+		margin: -6px 0 0;
+		color: var(--on-navy);
+		font-size: 17px;
+	}
+	.guests a {
+		color: #fff;
+		text-decoration-color: var(--aqua);
+		text-underline-offset: 3px;
+	}
+	.guests a:hover {
 		color: var(--aqua);
 	}
 

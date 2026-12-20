@@ -2,47 +2,69 @@
 // All episodes, newest first, 24 to a page, in the style of the search results (#92). Pages follow EmDash's cursor:
 // ?cursor=… for older pages; "Newer" goes back through the cursors seen so
 // far (?prev=…), and "Newest" to the first page. ?topic=<slug> keeps to one
-// topic (#8); episode pages link to it.
+// topic (#8); episode pages link to it. ?guest=<slug>, once or more, keeps to
+// episodes with any of those guests (#50); episode pages link to it too. A topic
+// link drops the guests and the guest picker drops the topic, so the two filters
+// are used one at a time (a hand-made address with both gets both).
 import { getTaxonomyTermsWithCacheHint } from "emdash";
 import EpisodeResult from "../../components/EpisodeResult.astro";
 import Base from "../../layouts/Base.astro";
 import { episodeTitle, episodeUrl, formatEpisodeDate, publicEpisodes, showNotesSnippet, type EpisodeData } from "../../utils/episodes";
+import { askedGuests, namesOr, sortGuests } from "../../utils/guests";
 
 const PER_PAGE = 24;
 const cursor = Astro.url.searchParams.get("cursor") || undefined;
 const trail = (Astro.url.searchParams.get("prev") || "").split(",").filter(Boolean);
-const { data: topics, cacheHint: topicsHint } = await getTaxonomyTermsWithCacheHint("topics", { includeCounts: false });
+const [{ data: topics, cacheHint: topicsHint }, { data: guestTerms, cacheHint: guestsHint }] = await Promise.all([
+	getTaxonomyTermsWithCacheHint("topics", { includeCounts: false }),
+	getTaxonomyTermsWithCacheHint("guests", { includeCounts: false }),
+]);
+const allGuests = sortGuests(guestTerms);
 const asked = Astro.url.searchParams.get("topic");
 const topic = asked ? topics.find((t) => t.slug === asked) : undefined;
-// No such topic (renamed, mistyped): every episode, at its own address.
-if (asked && !topic) return Astro.redirect("/episodes/");
-const { entries, cacheHint, nextCursor, error } = await publicEpisodes({ limit: PER_PAGE, cursor, topic: topic?.slug });
-// A page link cut short: the first page of the same list. (EmDash says so only in
-// the message.)
-if (error && cursor && /invalid pagination cursor/i.test(error.message)) return Astro.redirect(topic ? `/episodes/?topic=${topic.slug}` : "/episodes/");
-if (error) throw error;
-if (Astro.cache?.enabled) {
-	Astro.cache.set(topicsHint);
-	Astro.cache.set(cacheHint);
-}
-const episodes = entries.map((e) => e.data as unknown as EpisodeData);
-const page = trail.length + (cursor ? 2 : 1);
+const { guests, unknown } = askedGuests(Astro.url.searchParams, allGuests);
 
-const href = (c: string | undefined, prev: string[]) => {
+const href = (c: string | undefined, prev: string[], only: { guests?: typeof guests } = {}) => {
 	const q = new URLSearchParams();
-	if (topic) q.set("topic", topic.slug);
+	const g = only.guests ?? guests;
+	if (topic && !only.guests) q.set("topic", topic.slug);
+	for (const x of g) q.append("guest", x.slug);
 	if (c) q.set("cursor", c);
 	if (prev.length) q.set("prev", prev.join(","));
 	const s = q.toString();
 	return s ? `/episodes/?${s}` : "/episodes/";
 };
+// No such topic or guest (renamed, mistyped): the same list without it, at its
+// own address. A page link cut short goes to the first page.
+if ((asked && !topic) || unknown) {
+	const q = new URLSearchParams();
+	if (topic) q.set("topic", topic.slug);
+	for (const g of guests) q.append("guest", g.slug);
+	return Astro.redirect(q.size ? `/episodes/?${q}` : "/episodes/");
+}
+const { entries, cacheHint, nextCursor, error } = await publicEpisodes({ limit: PER_PAGE, cursor, topic: topic?.slug, guests: guests.map((g) => g.slug) });
+// (EmDash says so only in the message.)
+if (error && cursor && /invalid pagination cursor/i.test(error.message)) return Astro.redirect(href(undefined, []));
+if (error) throw error;
+if (Astro.cache?.enabled) {
+	Astro.cache.set(topicsHint);
+	Astro.cache.set(guestsHint);
+	Astro.cache.set(cacheHint);
+}
+const episodes = entries.map((e) => e.data as unknown as EpisodeData);
+const page = trail.length + (cursor ? 2 : 1);
+
 const older = nextCursor ? href(nextCursor, cursor ? [...trail, cursor] : trail) : null;
 const newer = cursor ? href(trail.at(-1), trail.slice(0, -1)) : null;
-const heading = topic ? `Episodes on ${topic.label}` : "All episodes";
+const withGuests = guests.length ? namesOr(guests.map((g) => g.label)) : "";
+const heading = topic && withGuests ? `Episodes on ${topic.label} with ${withGuests}` : topic ? `Episodes on ${topic.label}` : withGuests ? `Episodes with ${withGuests}` : "All episodes";
 const title = page > 1 ? `${heading} (page ${page})` : heading;
-const description = topic
-	? `Episodes of the Analytics Power Hour on ${topic.label}, newest first, with show notes and transcripts.`
-	: "Every episode of the Analytics Power Hour, newest first, with show notes and transcripts.";
+const description = withGuests
+	? `Episodes of the Analytics Power Hour with ${withGuests}, newest first, with show notes and transcripts.`
+	: topic
+		? `Episodes of the Analytics Power Hour on ${topic.label}, newest first, with show notes and transcripts.`
+		: "Every episode of the Analytics Power Hour, newest first, with show notes and transcripts.";
+const chosen = new Set(guests.map((g) => g.slug));
 ---
 
 <Base title={title} description={description} designed>
@@ -51,13 +73,46 @@ const description = topic
 			<div class="eyebrow band-eyebrow">The archive{page > 1 && ` · page ${page}`}</div>
 			<h1>{heading}</h1>
 			<nav class="topics" aria-label="Topics">
-				<a href="/episodes/" aria-current={topic ? undefined : "page"}>All</a>
+				<a href="/episodes/" aria-current={topic || guests.length ? undefined : "page"}>All</a>
 				{topics.map((t) => (
 					<a href={`/episodes/?topic=${t.slug}`} aria-current={t.slug === topic?.slug ? "page" : undefined}>
 						{t.label}
 					</a>
 				))}
 			</nav>
+			{
+				allGuests.length > 0 && (
+					<div class="guests">
+						{guests.length > 0 && (
+							<ul class="chosen" aria-label="Guests chosen">
+								{guests.map((g) => (
+									<li>
+										<a href={href(undefined, [], { guests: guests.filter((x) => x !== g) })} aria-label={`Remove ${g.label}`}>
+											{g.label} <span aria-hidden="true">×</span>
+										</a>
+									</li>
+								))}
+							</ul>
+						)}
+						<details class="picker">
+							<summary>{guests.length ? "Change guests" : "Find episodes by guest"}</summary>
+							<form method="get" action="/episodes/">
+								<p class="hint">Pick one or more: you'll see episodes with any of them.</p>
+								<fieldset>
+									<legend class="visually-hidden">Guests</legend>
+									{allGuests.map((g) => (
+										<label>
+											<input type="checkbox" name="guest" value={g.slug} checked={chosen.has(g.slug)} />
+											{g.label}
+										</label>
+									))}
+								</fieldset>
+								<button type="submit">Show episodes</button>
+							</form>
+						</details>
+					</div>
+				)
+			}
 		</div>
 	</section>
 
@@ -151,6 +206,90 @@ const description = topic
 		.topics a {
 			flex: none;
 		}
+	}
+	.guests {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.chosen {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.chosen a {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 16px;
+		border-radius: var(--radius-pill);
+		background: var(--aqua);
+		color: var(--navy);
+		font-size: 15px;
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.picker summary {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--on-navy);
+		font-weight: 600;
+		cursor: pointer;
+		text-decoration: underline;
+		text-decoration-color: var(--aqua);
+		text-underline-offset: 3px;
+	}
+	.picker form {
+		margin-top: 12px;
+		padding: 20px;
+		border: 1px solid var(--navy-line);
+		border-radius: var(--radius-card);
+	}
+	.hint {
+		margin: 0 0 12px;
+		color: var(--on-navy-muted);
+		font-size: 15px;
+	}
+	.picker fieldset {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		columns: 220px;
+		column-gap: 24px;
+		max-height: 360px;
+		overflow-y: auto;
+	}
+	.picker label {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 36px;
+		break-inside: avoid;
+		color: var(--on-navy);
+		font-size: 15px;
+		cursor: pointer;
+	}
+	.picker input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--aqua);
+	}
+	.picker button {
+		margin-top: 16px;
+		min-height: 44px;
+		padding: 0 20px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: var(--aqua);
+		color: var(--navy);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
 	}
 	.list {
 		padding-top: 40px;

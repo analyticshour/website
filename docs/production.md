@@ -325,6 +325,36 @@ redo after them. The promote, `transform.ts` and `pages.ts` check search before 
 and stop with an error if it worked and no longer does. To check it yourself, with
 `EMDASH_HEADERS` set as in step 5 of the import: `node site/scripts/check-search.ts $PROD`.
 
+## Guests, once (#50)
+
+After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
+
+1. From `site/`, on main after `git pull`: `npm run deploy:production`. It prints a
+   restore point, runs `schema/2026-12-19-create-guests-taxonomy.sh` (the taxonomy,
+   no terms yet) and deploys the guest filter. Until step 3 the filter has no guests
+   to offer and episode pages show none: nothing looks broken.
+2. A restore point just before the backfill, from `site/`:
+   ```bash
+   CLOUDFLARE_API_TOKEN="$(security find-generic-password -s aph-cloudflare-production-token -w)" npx wrangler d1 time-travel info aph-production
+   ```
+3. From the repository root, in the main checkout (the backfill reads
+   `import/.work/raw.db`, the copy of WordPress the cutover import used):
+   ```bash
+   export EMDASH_TOKEN="$(security find-generic-password -s aph-production-emdash-media-token -w)"
+   node import/guests.ts --url https://analyticshour.io --dry-run
+   node import/guests.ts --url https://analyticshour.io
+   node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests
+   unset EMDASH_TOKEN
+   ```
+   Expect 196 guest terms and about 231 episodes given guests (staging, Dec 19:
+   196 and 231, in 3 min 18 s). It only adds: guests already on an episode stay,
+   no other field changes, and nothing is republished.
+4. Check `/episodes/?guest=josh-crowhurst` (the seven year-in-review episodes) and an
+   episode page's "With …" line.
+
+New guests after this are added in the admin (Episodes → the episode → Guests), or by
+`publish/episode.ts` from the bundle.
+
 ## Sponsors, once
 
 After the first promote that includes `schema/2026-12-16-create-sponsors.sh`, any

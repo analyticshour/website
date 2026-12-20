@@ -186,6 +186,21 @@ node import/sponsors.ts --url http://localhost:4321
 - The tracker is read by its `Episode #` and `Stape Link` columns. Rows without a link are passed over; a bad address or an episode listed twice stops the import before it writes anything.
 - How the site uses all this: `docs/production.md`, "Sponsors".
 
+## Guests
+
+`guests.ts` gives the imported episodes the guests WordPress had (#50). It reads the
+staged raw import (`--db`, default `import/.work/raw.db`), corrected by
+`data/guests.json` (terms that aren't guests, a misspelled name, one term that named
+two people), creates each guest term the site lacks in the `guests` taxonomy, and
+adds the guests to the episode with the post's slug. It only adds: it never removes a
+guest, never touches another field, and leaves alone a term renamed in the admin and
+any episode the publish script made. Run `schema/2026-12-19-create-guests-taxonomy.sh`
+first. Production: `docs/production.md`, "Guests, once".
+
+```bash
+EMDASH_TOKEN=... EMDASH_HEADERS=... node import/guests.ts --url <site> --dry-run
+```
+
 ## Before running against staging
 
 - Run `schema/2026-12-11-add-episode-title.sh`, `schema/2026-12-12-create-links-and-last-calls.sh` and `schema/2026-12-12-create-topics-taxonomy.sh` there first. Episodes need a `title` field, links the `links` collection, topics the `topics` taxonomy. Then run the other `schema/2026-12-12-*` scripts for links and Last Calls, ending with `schema/2026-12-12-last-calls-links-view.sh`.

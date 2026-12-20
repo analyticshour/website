@@ -1,0 +1,16 @@
+{
+	"_comment": "Corrections applied to the WordPress guests taxonomy by import/guests.ts (#50). Keys are WordPress guest slugs. skip: never a guest term. rename: the guest under a corrected slug and name. split: one WordPress term that names several people.",
+	"skip": {
+		"career-development": "a topic, not a guest (no episodes)",
+		"industry-trends": "a topic, not a guest (no episodes)"
+	},
+	"rename": {
+		"stacy-goers": { "slug": "stacey-goers", "label": "Stacey Goers", "why": "misspelled on WordPress; the episode says Stacey" }
+	},
+	"split": {
+		"julie-hoyer-and-val-kroll": [
+			{ "slug": "julie-hoyer", "label": "Julie Hoyer" },
+			{ "slug": "val-kroll", "label": "Val Kroll" }
+		]
+	}
+}

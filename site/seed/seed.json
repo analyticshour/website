@@ -610,6 +610,14 @@
 					"description": "Where the industry and the analyst's role are heading"
 				}
 			]
+		},
+		{
+			"name": "guests",
+			"label": "Guests",
+			"labelSingular": "Guest",
+			"hierarchical": false,
+			"collections": ["episodes"],
+			"terms": []
 		}
 	],
 	"menus": [
