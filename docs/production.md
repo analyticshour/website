@@ -350,7 +350,8 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
   with `--draft` on each run); `--at 2027-01-05T06:05:00Z`
   sets another time, kept for later runs until `--at default`; `--reschedule` lets the
   script set the status again after it was changed in the admin (unscheduled, or
-  scheduled for another time: that hold stays until then); `--force <name>` overwrites
+  scheduled for another time: that hold stays until then, though a failing check still
+  makes it a draft); `--force <name>` overwrites
   an admin edit.
 - A rerun that writes anything to a scheduled episode takes it off the schedule first
   and schedules it again at the end, so a run that stops partway leaves a draft (it
@@ -387,7 +388,7 @@ with `--site staging`:
 | Change 9313's slug in the admin; rerun; then change it in the bundle too and rerun | First rerun: "edited in the admin, kept"; then listed as left alone (`--force slug` would overwrite) |
 | Schedule 9313 for another time in the admin, then drop the first show-notes link in the bundle and rerun; put the link back and rerun | First: a draft, the admin's time kept aside ("check(s) fail now": any fail makes it a draft, even when Tim scheduled it); then scheduled again for the admin's time |
 | Unschedule 9313 in the admin; rerun twice; then `--reschedule` | Both reruns leave it a draft; `--reschedule` schedules it |
-| #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes. If Libsyn won't serve it before release, plan to schedule #314 in the admin or run with `--at` after the release |
+| #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes. If Libsyn won't serve it before release, the check can't pass ahead of time: either run the script once all else passes and then schedule #314 in the admin (and don't rerun the script before release: a rerun makes it a draft again), or run with `--at` after the release |
 | A second test entry (9314) with `--at` 10 minutes ahead | The cron publishes it on time: check `/YYYY/MM/DD/slug/`, the home page, `/episodes/`, a topic and a guest filter, `/search/`, `/sitemap-episodes.xml`, the sponsor box |
 | Overnight: a third (9315) with a release date of the next day | Live at 1:05 AM Eastern with nobody signed in; check in the morning |
 | After | Move the test entries, their links, Last Calls and sponsor links to the trash in the admin; check they're gone from search and the sitemap |

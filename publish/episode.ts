@@ -830,14 +830,12 @@ if (status === "published") {
 	const fails = failed ? `; ${failed} check(s) fail` : "";
 	if (failed && startStatus === "scheduled") {
 		// Any fail: a draft, even when Tim scheduled it. His time is kept aside and put back by a run where all pass.
-		if (!tookOffSchedule) {
-			await unschedule();
-			if (!dry) record.interrupted = { scheduledAt: startScheduledAt! };
-		}
+		// Saves the admin's time in the record before unscheduling (a no-op if already done).
+		await beforeWrite();
 		keepInterrupted = true;
 		result =
 			Date.parse(startScheduledAt!) > Date.now()
-				? `${dry ? "would go back to " : ""}draft: it was scheduled for ${startScheduledAt} in the admin, but ${failed} check(s) fail now; a run where all pass puts that time back (or --reschedule)`
+				? `${dry ? "would go back to " : ""}draft: it was scheduled for ${startScheduledAt} in the admin, but ${failed} check(s) fail now; a run where all pass puts that time back (--reschedule lets the script set the time instead)`
 				: `${dry ? "would go back to " : ""}draft: ${failed} check(s) fail, and the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule`;
 	} else if (tookOffSchedule) {
 		// Taken off only to write: put the admin's time back.
