@@ -34,11 +34,12 @@ export function namesOr(labels: string[]): string {
 	return `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`;
 }
 
-/** For comparing names: no accents, one kind of apostrophe, single spaces, lowercase. */
+/** For comparing names: no accents or periods ("J.D." is "JD"), one kind of apostrophe, single spaces, lowercase. */
 const plain = (s: string): string =>
 	s
 		.normalize("NFD")
 		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/\./g, "")
 		.replace(/[\u2018\u2019]/g, "'")
 		.replace(/\s+/g, " ")
 		.trim()

@@ -343,7 +343,7 @@ After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
    export EMDASH_TOKEN="$(security find-generic-password -s aph-production-emdash-media-token -w)"
    node import/guests.ts --url https://analyticshour.io --dry-run
    node import/guests.ts --url https://analyticshour.io
-   node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests (all already have some)
+   node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests, 0 and 0
    unset EMDASH_TOKEN
    ```
    Expect 192 guest terms and about 227 episodes given guests (staging, Dec 19:
@@ -573,9 +573,9 @@ Dashboard (Tim), zone analyticshour.io:
    `/search/`, `/search`, `/propose-a-topic/`, `/propose-a-topic`. Then "And",
    Field "Verified Bot", value off. "Edit expression" should then show
    `(http.request.uri.path in {"/search/" "/search" "/propose-a-topic/" "/propose-a-topic"} and not cf.client.bot)`.
-   Verified bots are left out because the 196 old `/guests/<name>/` addresses
-   redirected to a search until Dec 20 (now to /episodes/, which the rule doesn't cover): Google recrawling them after cutover would otherwise be
-   blocked, and slow its crawl of the whole site.
+   Verified bots are left out so that Google recrawling old addresses that led to a
+   search (the 196 `/guests/<name>/` pages did until Dec 20) isn't blocked and doesn't
+   slow its crawl of the whole site. The exception stays.
 4. With the same characteristics: IP (the only choice).
 5. When rate exceeds: Requests `5`, Period `10 seconds`.
 6. Then take action: Block. Duration: `10 seconds`.

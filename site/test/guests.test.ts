@@ -39,5 +39,6 @@ test("the With line is left out only when the title names every guest", () => {
 	assert.equal(guestsInTitle(t, ["Aurélie Pols", "Simo Ahava"]), false);
 	assert.equal(guestsInTitle("#300: Jack O’Hagan on Data", ["Jack O'Hagan"]), true);
 	assert.equal(guestsInTitle("#1: No guests", []), false);
+	assert.equal(guestsInTitle("#184: Psychological Safety and Analytics with J.D. Long", ["JD Long"]), true);
 });
 

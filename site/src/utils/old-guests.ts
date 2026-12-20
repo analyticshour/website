@@ -9,8 +9,20 @@ const RENAMED: Record<string, string> = {
 	"stacy-goers": "stacey-goers",
 };
 
-/** WordPress slugs that name hosts, who are hosts on every appearance (Tim, Dec 20): to /hosts/. */
-const HOSTS = new Set(["moe-kiss", "val-kroll", "julie-hoyer", "jim-cain", "julie-hoyer-and-val-kroll"]);
+/**
+ * WordPress slugs that name hosts, who are hosts on every appearance (Tim, Dec 20;
+ * import/data/guests.json "hosts"): to /hosts/. Jim Cain isn't on /hosts/ (a former
+ * host): his goes to #200, his return visit and the only episode WordPress filed him under.
+ */
+const HOSTS: Record<string, string> = {
+	"moe-kiss": "/hosts/",
+	"val-kroll": "/hosts/",
+	"julie-hoyer": "/hosts/",
+	"julie-hoyer-and-val-kroll": "/hosts/",
+	"tim-wilson": "/hosts/",
+	"michael-helbling": "/hosts/",
+	"jim-cain": "/2022/08/23/200-hey-jim-you-dont-look-a-day-over-200-episodes-with-jim-cain/",
+};
 
 /** WordPress slugs that were never guests (topics filed as guests). */
 const NOT_GUESTS = new Set(["career-development", "industry-trends"]);
@@ -25,7 +37,7 @@ export function guestFilter(path: string, params: URLSearchParams = new URLSearc
 	if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return null;
 	const q = new URLSearchParams();
 	let to = "/episodes/";
-	if (HOSTS.has(slug)) to = "/hosts/";
+	if (Object.hasOwn(HOSTS, slug)) to = HOSTS[slug];
 	else if (!NOT_GUESTS.has(slug)) q.append("guest", Object.hasOwn(RENAMED, slug) ? RENAMED[slug] : slug);
 	for (const [k, v] of params) if (k !== "guest" && k !== "topic" && k !== "page" && k !== "cursor") q.append(k, v);
 	const qs = q.toString();

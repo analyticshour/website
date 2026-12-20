@@ -12,7 +12,9 @@ test("old guest pages go to the guest's episodes on /episodes/", () => {
 });
 
 test("hosts go to /hosts/, and topics filed as guests to /episodes/", () => {
-	for (const p of ["moe-kiss/", "val-kroll", "julie-hoyer/", "jim-cain/", "julie-hoyer-and-val-kroll/"]) assert.equal(guestFilter(p), "/hosts/", p);
+	for (const p of ["moe-kiss/", "val-kroll", "julie-hoyer/", "julie-hoyer-and-val-kroll/", "tim-wilson/", "michael-helbling/"]) assert.equal(guestFilter(p), "/hosts/", p);
+	// A former host, not on /hosts/: to his return visit.
+	assert.equal(guestFilter("jim-cain/"), "/2022/08/23/200-hey-jim-you-dont-look-a-day-over-200-episodes-with-jim-cain/");
 	assert.equal(guestFilter("career-development/"), "/episodes/");
 });
 
