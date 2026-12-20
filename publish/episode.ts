@@ -306,9 +306,11 @@ if (before) {
 		for (const f of readdirSync(join(args["record-dir"]!, host))) {
 			if (!f.startsWith("bonus-") || !f.endsWith(".json")) continue;
 			const other = readRecord(join(args["record-dir"]!, host, f))!;
+			// Its folder is still there: a different bonus episode, not this one renamed.
+			if (other.bundleDir && existsSync(join(other.bundleDir, "episode.json"))) continue;
 			const it = await getItem(EPISODES, other.entryId);
 			if (it && !it.deletedAt && it.status !== "published")
-				die(`${f} names the bonus episode ${await slugOf(it)}, not live yet, made from ${other.bundleDir ?? "another folder"}. If this bundle is that episode, run it from that folder (keep the folder name when the slug changes); nothing was written`);
+				die(`${f} names the bonus episode ${await slugOf(it)}, not live yet, made from ${other.bundleDir ?? "another folder"}, which is gone. If this bundle is that episode, move it back to that folder (keep the folder name when the slug changes); if not, publish or trash that one first. Nothing was written`);
 		}
 	}
 }
@@ -447,7 +449,7 @@ let finished = false;
 if (before?.interrupted && entry?.status === "draft") {
 	startStatus = "scheduled";
 	startScheduledAt = before.interrupted.scheduledAt;
-	tookOffSchedule = !dry;
+	tookOffSchedule = true;
 	console.log(`  an earlier run took it off the schedule (it was scheduled for ${startScheduledAt})`);
 }
 async function beforeWrite() {
@@ -583,6 +585,9 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 				await client.request("POST", `/content/${w.collection}/${encodeURIComponent(old.id)}/restore`, {});
 				item = await getItem(w.collection, old.id);
 				if (!item) throw new Error(`${w.slug}: restored from the trash but can't be read back`);
+				// In the record straight away, as it is now, so a run that stops before the update below finds it next time.
+				book[w.key] = { id: item.id, hash: childState(w, item, await actual(w, item.id)) };
+				save();
 				restored = true;
 				console.log(`  ${w.slug}: back from the trash`);
 			}
@@ -594,10 +599,11 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 			}
 			await beforeWrite();
 			const created = await client.request("POST", `/content/${w.collection}`, { slug: w.slug, status: "draft", data: w.data, references: refsBody(w) });
-			await publish(w.collection, created.item);
+			// In the record before it is published: if publishing fails, the next run finds the draft and publishes it.
 			book[w.key] = { id: created.item.id, hash: wantHash };
 			ids.set(w.key, created.item.id);
 			save();
+			await publish(w.collection, created.item);
 			console.log(`  ${w.slug}: created`);
 			continue;
 		}
@@ -818,10 +824,13 @@ if (status === "published") {
 		// Taken off only to write: put the admin's time back, if every check passes.
 		if (failed) {
 			keepInterrupted = true;
-			result = `draft: it was scheduled for ${startScheduledAt} in the admin, but ${failed} check(s) fail now; a run where all pass puts that time back (or --reschedule)`;
+			result =
+				Date.parse(startScheduledAt!) > Date.now()
+					? `draft: it was scheduled for ${startScheduledAt} in the admin, but ${failed} check(s) fail now; a run where all pass puts that time back (or --reschedule)`
+					: `draft: ${failed} check(s) fail, and the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule`;
 		} else if (Date.parse(startScheduledAt!) > Date.now()) {
 			await schedule(startScheduledAt!);
-			result = `scheduled for ${startScheduledAt}, as set in the admin (left as it is; --reschedule to let the script decide)${fails}`;
+			result = `${dry ? "would be scheduled" : "scheduled"} for ${startScheduledAt}, as set in the admin (left as it is; --reschedule to let the script decide)${fails}`;
 		} else result = `draft: the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule${fails}`;
 	} else result = `${was}: changed in the admin since the last run (the script left it ${before!.status}${before!.status === "scheduled" ? ` for ${before!.scheduledAt}` : ""}), so left as it is (--reschedule to let the script decide)${fails}`;
 } else if (failed === 0) {
