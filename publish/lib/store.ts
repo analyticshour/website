@@ -83,6 +83,7 @@ export function d1Store(accountId: string, databaseId: string, databaseName: str
 			throw Object.assign(new Error(`D1 ${databaseName}: ${e.message}`), { transient: true });
 		}
 		const body = (await res.json().catch(() => null)) as { success?: boolean; errors?: { message?: string }[]; result?: { results?: Record<string, unknown>[] }[] } | null;
+		if (res.ok && body === null) throw Object.assign(new Error(`D1 ${databaseName}: HTTP ${res.status}, the answer was cut off`), { transient: true });
 		if (!res.ok || !body?.success)
 			throw Object.assign(new Error(`D1 ${databaseName}: HTTP ${res.status} ${body?.errors?.map((e) => e.message).join("; ") ?? ""}`.trim()), {
 				transient: res.status === 429 || res.status >= 500,

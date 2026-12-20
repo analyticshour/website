@@ -463,10 +463,15 @@ async function save() {
 			oldRecKey = null;
 		}
 		await store.put(recKey, record);
+		madeThisRun.length = 0; // the record names them now
 	} catch (e: any) {
+		const them = madeThisRun.length === 1 ? "it" : "them";
+		const rollback = restorePoint
+			? `roll back (npx wrangler d1 time-travel restore ${site.d1} --bookmark=${restorePoint}, from site/; that also undoes anything else saved to the site since, such as a topic proposal), or `
+			: "";
 		const made = madeThisRun.length
-			? `\nThis run created ${madeThisRun.join(", ")}, which the record doesn't name yet, so a rerun would refuse or trip over ${madeThisRun.length === 1 ? "it" : "them"}. Either roll back (npx wrangler d1 time-travel restore ${site.d1} --bookmark=${restorePoint}, from site/), or move ${madeThisRun.length === 1 ? "it" : "them"} to the trash in the admin and empty the trash; then rerun.`
-			: "\nNothing new was created this run: rerun once D1 answers.";
+			? `\nThis run created ${madeThisRun.join(", ")}, which the record doesn't name yet, so a rerun would refuse or trip over ${them}. Either ${rollback}move ${them} to the trash in the admin and empty the trash; then rerun.`
+			: "\nEverything this run created is in the record: rerun once D1 answers.";
 		die(`couldn't save the write record ${recKey} (${store.where}): ${e.message}${made}`);
 	}
 }
