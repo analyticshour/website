@@ -127,6 +127,11 @@ For #314 it runs once, at the end.
    with `--at` set to the time it went live (kept for later runs; the sponsor check
    then judges that day).
 
+**Never click "Publish changes" on a scheduled episode in the admin.** It publishes it
+at once and drops the schedule (staging, Dec 20). The next run then shows a banner;
+unpublish it in the admin. How to edit a scheduled episode in the admin safely is being
+tested on staging (Dec 21); until then, change it in the bundle and rerun.
+
 **Admin edits.** The script keeps a record of what it wrote, outside the bundle, in the
 site's own D1 database: table `publish_records`, row `episode-314` (a bonus episode's is
 `bonus-<slug>`, found by its bundle folder if the slug changes). Without it the script

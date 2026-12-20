@@ -346,6 +346,13 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
   missing).
 - Preview it in the admin (Episodes → the episode → Preview). Edit there if needed:
   later runs keep admin edits.
+- **Never click "Publish changes" on a scheduled episode.** It publishes it at once and
+  drops the schedule (staging, Dec 20: 9313, scheduled for Dec 29, went live when Tim
+  published a slug change). If it happens, the script's next run says so in a banner;
+  unpublish it in the admin. Whether an edit saved in the admin without Publish goes
+  live with the episode at its time is being tested on staging (9315, Dec 21; this line
+  will say the result). Until then, make changes to a scheduled episode in the bundle
+  and rerun the script.
 - Rerun as often as needed: a rerun with nothing new changes nothing.
 - `--draft` keeps it a draft this run (and takes it off the schedule); to hold a scheduled one
   across runs, unschedule it in the admin instead (a draft the script made stays one only
@@ -386,7 +393,7 @@ with `--site staging`:
 | Fix a typo in the notes; drop the first show-notes link | Notes updated; links renumbered in place; the last one listed as a leftover; back to draft. Delete it in the admin, rerun: scheduled again |
 | Make a Last Call link in the admin without its Episode | The check fails ("links' Episode") |
 | In the admin, change only the title of the full, scheduled episode; then fix a typo in the bundle's notes and rerun | Notes updated; title "edited in the admin, kept"; no conflict on show notes, photo credit or transcript; scheduled again |
-| Fix another typo on the scheduled 9313 the evening before its date (set the release date to the next day first) | It stays scheduled; next morning the live page has the fix (the cron publishes the latest edits) |
+| Fix another typo on the scheduled 9313 the evening before its date (set the release date to the next day first) | It stays scheduled; next morning the live page has the fix (the cron publishes the latest edits). Done instead on 9315 (Dec 20–21; 9313 went live early): its title changed in the admin, autosaved, Publish not clicked |
 | Change the slug of the draft 9314 in the bundle and rerun, twice | First run writes the slug, the second writes nothing; after it goes live the new address works |
 | Move a show-notes link of 9313 to the trash in the admin; rerun; then `--force links`; rerun | The first rerun lists it ("removed in the admin") and leaves it; `--force links` brings it back from the trash; the last rerun writes nothing |
 | Change 9313's slug in the admin; rerun; then change it in the bundle too and rerun | First rerun: "edited in the admin, kept"; then listed as left alone (`--force slug` would overwrite) |
