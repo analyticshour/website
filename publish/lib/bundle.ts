@@ -71,8 +71,15 @@ const TIMESTAMP_RE = /^\d{1,2}:\d{2}(:\d{2})?$/;
 
 export class BundleError extends Error {}
 
-/** A link URL that is a path on the site ("/2026/05/26/298-…/") becomes an address on it (Tim, Dec 20). */
+/**
+ * A link that is a path on the site ("/2026/05/26/298-…/") becomes an address on it, in
+ * links, Last Calls' links, and hrefs in the show notes and photo credit (Tim, Dec 20).
+ */
 export const SITE_ORIGIN = "https://analyticshour.io";
+/** SITE_ORIGIN + the path, for a URL that is a path on the site ("/x", not "//x" or "/\x"); anything else as it is. */
+export function onSite(url: string): string {
+	return /^\/(?![/\\])/.test(url) ? SITE_ORIGIN + url : url;
+}
 
 /**
  * Each problem with a manifest, as one line; none means it may be written.
@@ -137,7 +144,7 @@ export function validateManifest(m: unknown): string[] {
 			const x = l as Record<string, unknown>;
 			for (const k of Object.keys(x)) if (!["label", "url", "kind"].includes(k)) bad(`${at} has unknown key "${k}"`);
 			if (typeof x.label !== "string" || !x.label.trim() || x.label.length > 500) bad(`${at}.label is required (at most 500 characters)`);
-			if (typeof x.url === "string" && /^\/(?![/\\])/.test(x.url)) x.url = SITE_ORIGIN + x.url;
+			if (typeof x.url === "string") x.url = onSite(x.url);
 			if (typeof x.url !== "string" || !httpUrl(x.url)) bad(`${at}.url must be an http(s) address, or a path on the site like "/2026/05/26/298-…/" (not "//")`);
 			if (x.kind !== undefined && !KINDS.includes(x.kind as never)) bad(`${at}.kind must be one of: ${KINDS.join(", ")}`);
 		});
@@ -237,10 +244,17 @@ const HREF_RE = /^\s*href\s*=\s*"([^"]*)"\s*$/;
 /**
  * Portable Text from a bundle's HTML. Only p, a[href], strong/b, em/i, ul, ol, li,
  * br, h2, h3 and blockquote are accepted, links only to absolute http(s)
- * addresses; anything else stops the run, with the line it is on. Keys come from
+ * addresses or paths on the site (made addresses: onSite); anything else stops
+ * the run, with the line it is on. Keys come from
  * `prefix` and a counter, so the same HTML always gives the same blocks.
  */
 export function htmlBlocks(html: string, field: string, prefix: string): Block[] {
+	// <a href="/path"> → <a href="https://analyticshour.io/path">; same tags, same lines.
+	html = html.replace(TAG_RE, (whole, closing: string, name: string, attrs: string) => {
+		if (closing || name.toLowerCase() !== "a") return whole;
+		const href = HREF_RE.exec(attrs.replace(/\/\s*$/, "").trim());
+		return href && onSite(href[1]) !== href[1] ? `<${name} href="${onSite(href[1])}">` : whole;
+	});
 	const lineOf = (i: number) => html.slice(0, i).split("\n").length;
 	if (/<!--|<!\[CDATA\[|<\?/.test(html)) throw new BundleError(`${field}: comments and processing instructions are not allowed (line ${lineOf(html.search(/<!--|<!\[CDATA\[|<\?/))})`);
 	for (const t of html.matchAll(TAG_RE)) {

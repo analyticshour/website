@@ -72,10 +72,16 @@ test("HTML: the allowlist, links, fixed keys", () => {
 	assert.deepEqual(defs.map((d) => d.href), ["https://unsplash.com/@x?utm_source=aph&utm_medium=referral", "https://unsplash.com/"]);
 	assert.deepEqual(htmlBlocks("<p>a</p><ul><li>b</li></ul>", "f", "n"), htmlBlocks("<p>a</p><ul><li>b</li></ul>", "f", "n"));
 	assert.ok(htmlBlocks("<p>a</p>", "f", "n").every((b) => b._key.startsWith("n")));
-	for (const bad of ["<script>x</script>", '<p style="color:red">x</p>', "<img src=x>", '<a href="/relative">x</a>', '<a href="javascript:x">x</a>', "<!-- hi -->", "<iframe></iframe>", "a < b"]) {
+	for (const bad of ["<script>x</script>", '<p style="color:red">x</p>', "<img src=x>", '<a href="javascript:x">x</a>', "<!-- hi -->", "<iframe></iframe>", "a < b"]) {
 		assert.throws(() => htmlBlocks(bad, "f", "n"), BundleError, bad);
 	}
 	assert.throws(() => htmlBlocks("<p>ok</p>\n<p>ok</p>\n<div>no</div>", "show_notes_html", "n"), /line 3/);
+	// A path on the site becomes its address, in the notes and the photo credit; "//" and "/\\" are still refused.
+	const href = (html: string) => (htmlBlocks(html, "f", "n")[0].markDefs as { href: string }[])[0].href;
+	assert.equal(href('<p>See <a href="/2026/05/26/298-x/?a=1&amp;b=2">#298</a></p>'), "https://analyticshour.io/2026/05/26/298-x/?a=1&b=2");
+	assert.equal(href('Photo on <a href="/about/" >us</a>'), "https://analyticshour.io/about/");
+	assert.deepEqual(htmlBlocks('<p><a href="/x/">x</a></p>', "f", "n"), htmlBlocks('<p><a href="https://analyticshour.io/x/">x</a></p>', "f", "n"));
+	for (const bad of ['<a href="//evil.example/x">x</a>', '<a href="/\\evil.example/x">x</a>', '<a href="relative">x</a>']) assert.throws(() => htmlBlocks(bad, "f", "n"), BundleError, bad);
 });
 
 test("transcript: one turn per line, time and speaker in bold", () => {

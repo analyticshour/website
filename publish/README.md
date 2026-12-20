@@ -39,13 +39,14 @@ so an early run can create a shell and a later one fill in the rest (below).
 | `photo_credit_html` | | E.g. Unsplash's attribution HTML, as it comes |
 | `image_alt` | with an image | What the image shows, for screen readers |
 | `topics` | | Topic slugs: `ai`, `statistics-and-data-science`, … (the 12 on /episodes/) |
-| `links` | with `last_calls` | Show-notes links: `[{"label": "…", "url": "https://…", "kind": "Book"}]`; `kind` optional. A `url` that is a path on the site (`/2026/05/26/298-…/`) becomes `https://analyticshour.io` + the path, on every site (Last Calls' links too) |
+| `links` | with `last_calls` | Show-notes links: `[{"label": "…", "url": "https://…", "kind": "Book"}]`; `kind` optional. A `url` that is a path on the site (`/2026/05/26/298-…/`) becomes `https://analyticshour.io` + the path, on every site (Last Calls' links too, and `href`s in the HTML below) |
 | `last_calls` | with `links` | `[{"giver_name": "Tim Wilson", "giver_role": "host", "timestamp": "0:52:10", "description": "optional", "confirmed": true, "links": [ …as above… ]}]` |
 
 - **HTML** (`show_notes_html`, `photo_credit_html`): only `p`, `a href`, `strong`/`b`,
   `em`/`i`, `ul`, `ol`, `li`, `br`, `h2`, `h3`, `blockquote`. No other tags or
-  attributes, no comments; links are absolute `http(s)` addresses; write `&lt;` for a
-  literal `<`. Anything else stops the run with the line it is on.
+  attributes, no comments; links are absolute `http(s)` addresses, or paths on the
+  site (`href="/2026/05/26/298-…/"`), which become `https://analyticshour.io` + the path;
+  write `&lt;` for a literal `<`. Anything else stops the run with the line it is on.
 - **`kind`**: one of Book, Movie, Article, Video, Podcast, Paper/Research,
   Tool/Software, Website, Course, Event, Person, Organization, Other.
 - **Last Calls**: one per person; `giver_role` is `host` or `guest`. The runbook
