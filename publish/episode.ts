@@ -560,7 +560,7 @@ function childState(w: Want, item: Item, refs: Record<string, string | null>): s
 	return hash({ data: Object.fromEntries(Object.keys(w.data).map((k) => [k, item.data?.[k] ?? null])), refs });
 }
 
-async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collection: string, forceName: string, list: Want[], actual: (w: Want, id: string) => Promise<Record<string, string | null>>, refsBody: (w: Want) => Record<string, string[]>) {
+async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collection: string, forceName: string, list: Want[], actual: (w: Want, id: string, fresh?: boolean) => Promise<Record<string, string | null>>, refsBody: (w: Want) => Record<string, string[]>) {
 	const book: Record<string, Child> = record[kind];
 	const ids = new Map<string, string>();
 	for (const w of list) {
@@ -586,7 +586,7 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 				item = await getItem(w.collection, old.id);
 				if (!item) throw new Error(`${w.slug}: restored from the trash but can't be read back`);
 				// In the record straight away, as it is now, so a run that stops before the update below finds it next time.
-				book[w.key] = { id: item.id, hash: childState(w, item, await actual(w, item.id)) };
+				book[w.key] = { id: item.id, hash: childState(w, item, await actual(w, item.id, true)) };
 				save();
 				restored = true;
 				console.log(`  ${w.slug}: back from the trash`);
@@ -693,7 +693,15 @@ if (m.links !== undefined) {
 		LINKS,
 		"links",
 		wantLinks,
-		async (_w, id) => ({ episode: episodeLinks.has(id) ? epId : null, last_call: callOf.get(id) ?? null }),
+		async (_w, id, fresh) => {
+			// Just back from the trash: what it points at is read again (the lists above leave out trashed records).
+			if (fresh) {
+				let call: string | null = null;
+				for (const lc of await callsOfEpisode()) if ((await pointingAt(LAST_CALLS, lc, rel.linkLastCall)).has(id)) call = lc;
+				return { episode: (await linksOfEpisode()).has(id) ? epId : null, last_call: call };
+			}
+			return { episode: episodeLinks.has(id) ? epId : null, last_call: callOf.get(id) ?? null };
+		},
 		(w) => ({ episode: [epId], last_call: w.refs.last_call ? [w.refs.last_call] : [] }),
 	);
 }
@@ -820,15 +828,20 @@ if (status === "published") {
 } else if (held) {
 	const was = startStatus === "scheduled" ? `scheduled for ${startScheduledAt}` : startStatus;
 	const fails = failed ? `; ${failed} check(s) fail` : "";
-	if (tookOffSchedule) {
-		// Taken off only to write: put the admin's time back, if every check passes.
-		if (failed) {
-			keepInterrupted = true;
-			result =
-				Date.parse(startScheduledAt!) > Date.now()
-					? `draft: it was scheduled for ${startScheduledAt} in the admin, but ${failed} check(s) fail now; a run where all pass puts that time back (or --reschedule)`
-					: `draft: ${failed} check(s) fail, and the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule`;
-		} else if (Date.parse(startScheduledAt!) > Date.now()) {
+	if (failed && startStatus === "scheduled") {
+		// Any fail: a draft, even when Tim scheduled it. His time is kept aside and put back by a run where all pass.
+		if (!tookOffSchedule) {
+			await unschedule();
+			if (!dry) record.interrupted = { scheduledAt: startScheduledAt! };
+		}
+		keepInterrupted = true;
+		result =
+			Date.parse(startScheduledAt!) > Date.now()
+				? `${dry ? "would go back to " : ""}draft: it was scheduled for ${startScheduledAt} in the admin, but ${failed} check(s) fail now; a run where all pass puts that time back (or --reschedule)`
+				: `${dry ? "would go back to " : ""}draft: ${failed} check(s) fail, and the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule`;
+	} else if (tookOffSchedule) {
+		// Taken off only to write: put the admin's time back.
+		if (Date.parse(startScheduledAt!) > Date.now()) {
 			await schedule(startScheduledAt!);
 			result = `${dry ? "would be scheduled" : "scheduled"} for ${startScheduledAt}, as set in the admin (left as it is; --reschedule to let the script decide)${fails}`;
 		} else result = `draft: the time set in the admin, ${startScheduledAt}, has passed; schedule it in the admin or rerun with --reschedule${fails}`;

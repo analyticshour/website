@@ -140,9 +140,9 @@ script added and the bundle dropped is taken off. A record removed in the admin 
 made again unless `--force <links|last_calls|sponsor_links>`; it then comes back from
 the trash. If Tim changes the status in the admin (unschedules it to hold it, or
 schedules it for another time), the script leaves the status alone, run after run,
-until `--reschedule` (or `--draft`). If a run takes such an episode off the schedule to
-write and a check then fails, it stays a draft; the next run where all pass puts the
-admin's time back.
+until `--reschedule` (or `--draft`). If such an episode is scheduled and a check fails,
+it goes back to a draft all the same; the next run where all pass puts the admin's time
+back.
 
 **It never deletes.** A link, Last Call or sponsor link the bundle no longer has is
 listed ("no leftovers" fails, so the episode stays a draft); remove it in the admin.

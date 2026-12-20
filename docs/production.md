@@ -385,7 +385,7 @@ with `--site staging`:
 | Change the slug of the draft 9314 in the bundle and rerun, twice | First run writes the slug, the second writes nothing; after it goes live the new address works |
 | Move a show-notes link of 9313 to the trash in the admin; rerun; then `--force links`; rerun | The first rerun lists it ("removed in the admin") and leaves it; `--force links` brings it back from the trash; the last rerun writes nothing |
 | Change 9313's slug in the admin; rerun; then change it in the bundle too and rerun | First rerun: "edited in the admin, kept"; then listed as left alone (`--force slug` would overwrite) |
-| Schedule 9313 for another time in the admin, then drop a show-notes link in the bundle and rerun; put the link back and rerun | First: a draft, the admin's time kept aside ("check(s) fail now"); then scheduled again for the admin's time |
+| Schedule 9313 for another time in the admin, then drop the first show-notes link in the bundle and rerun; put the link back and rerun | First: a draft, the admin's time kept aside ("check(s) fail now": any fail makes it a draft, even when Tim scheduled it); then scheduled again for the admin's time |
 | Unschedule 9313 in the admin; rerun twice; then `--reschedule` | Both reruns leave it a draft; `--reschedule` schedules it |
 | #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes. If Libsyn won't serve it before release, plan to schedule #314 in the admin or run with `--at` after the release |
 | A second test entry (9314) with `--at` 10 minutes ahead | The cron publishes it on time: check `/YYYY/MM/DD/slug/`, the home page, `/episodes/`, a topic and a guest filter, `/search/`, `/sitemap-episodes.xml`, the sponsor box |
