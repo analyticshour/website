@@ -864,8 +864,13 @@ async function schedule(when: string) {
 async function unschedule() {
 	if (!dry) await client.request("DELETE", `/content/${EPISODES}/${encodeURIComponent(epId)}/schedule`);
 }
+/** Set when the episode went live well before its release time (the script never unpublishes). */
+let liveEarly: string | null = null;
 if (status === "published") {
 	result = "live (left live)";
+	// Judged against the release time, not the record: each run says it, until the time is reached or --at matches.
+	const liveSince = facts.publishedAt;
+	if (liveSince && Date.parse(liveSince) < Date.parse(releaseAt) - 10 * 60_000) liveEarly = liveSince;
 } else if (args.draft) {
 	if (status === "scheduled") await unschedule();
 	result = tookOffSchedule || status === "scheduled" ? `${dry ? "would go back to" : "back to"} draft (--draft)` : "draft (--draft)";
@@ -910,4 +915,8 @@ if (heldDespite) {
 	for (const r of results.filter((x) => !x.ok)) console.error(`  - ${r.name}: ${r.detail}`);
 	console.error(`Fix ${failed === 1 ? "it" : "them"} before then, or unschedule it in the admin.\n${bar}`);
 }
-if (conflicts.length || heldDespite) process.exitCode = 1;
+if (liveEarly) {
+	const bar = "!".repeat(78);
+	console.error(`\n${bar}\n${label} IS LIVE since ${liveEarly}, before its release time ${releaseAt}.\nThe script never unpublishes: unpublish it in the admin if that wasn't meant.\nIf it was, rerun with --at ${liveEarly} and this stops.\n${bar}`);
+}
+if (conflicts.length || heldDespite || liveEarly) process.exitCode = 1;

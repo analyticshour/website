@@ -81,6 +81,8 @@ test("HTML: the allowlist, links, fixed keys", () => {
 	assert.equal(href('<p>See <a href="/2026/05/26/298-x/?a=1&amp;b=2">#298</a></p>'), "https://analyticshour.io/2026/05/26/298-x/?a=1&b=2");
 	assert.equal(href('Photo on <a href="/about/" >us</a>'), "https://analyticshour.io/about/");
 	assert.deepEqual(htmlBlocks('<p><a href="/x/">x</a></p>', "f", "n"), htmlBlocks('<p><a href="https://analyticshour.io/x/">x</a></p>', "f", "n"));
+	assert.throws(() => htmlBlocks('<p><a\nhref="/x/">x</a></p>\n<p>ok</p>\n<div>no</div>', "f", "n"), /line 4/); // a tag over two lines keeps its line count
+	assert.equal(href('<p><a\nhref="/x/$1">x</a></p>'), "https://analyticshour.io/x/$1");
 	for (const bad of ['<a href="//evil.example/x">x</a>', '<a href="/\\evil.example/x">x</a>', '<a href="relative">x</a>']) assert.throws(() => htmlBlocks(bad, "f", "n"), BundleError, bad);
 });
 

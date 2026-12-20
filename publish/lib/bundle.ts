@@ -253,7 +253,8 @@ export function htmlBlocks(html: string, field: string, prefix: string): Block[]
 	html = html.replace(TAG_RE, (whole, closing: string, name: string, attrs: string) => {
 		if (closing || name.toLowerCase() !== "a") return whole;
 		const href = HREF_RE.exec(attrs.replace(/\/\s*$/, "").trim());
-		return href && onSite(href[1]) !== href[1] ? `<${name} href="${onSite(href[1])}">` : whole;
+		// Only the quoted value changes, so a tag over two lines keeps its line break.
+		return href && onSite(href[1]) !== href[1] ? whole.replace(`"${href[1]}"`, () => `"${onSite(href[1])}"`) : whole;
 	});
 	const lineOf = (i: number) => html.slice(0, i).split("\n").length;
 	if (/<!--|<!\[CDATA\[|<\?/.test(html)) throw new BundleError(`${field}: comments and processing instructions are not allowed (line ${lineOf(html.search(/<!--|<!\[CDATA\[|<\?/))})`);
@@ -267,7 +268,7 @@ export function htmlBlocks(html: string, field: string, prefix: string): Block[]
 		const href = tag === "a" ? HREF_RE.exec(a) : null;
 		if (!href) throw new BundleError(`${at}: ${whole} has attributes; only <a href="…"> may have one`);
 		const url = href[1].replace(/&amp;/g, "&");
-		if (!httpUrl(url)) throw new BundleError(`${at}: link ${JSON.stringify(url)} is not an absolute http(s) address`);
+		if (!httpUrl(url)) throw new BundleError(`${at}: link ${JSON.stringify(url)} is not an http(s) address, or a path on the site like "/2026/05/26/298-…/" (not "//")`);
 	}
 	if (/<|>/.test(html.replace(TAG_RE, ""))) throw new BundleError(`${field}: a stray "<" or ">" (write &lt; and &gt;)`);
 	let n = 0;
