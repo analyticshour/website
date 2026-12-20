@@ -124,7 +124,8 @@ For #314 it runs once, at the end.
    runs until `--at default`. A live episode is never unpublished. One that went live
    more than 10 minutes before its release time (published in the admin) gets a banner
    and exit code 1 on every run: unpublish it in the admin, or, if it was meant, rerun
-   with `--at` set to the time it went live.
+   with `--at` set to the time it went live (kept for later runs; the sponsor check
+   then judges that day).
 
 **Admin edits.** The script keeps a record of what it wrote, outside the bundle, in the
 site's own D1 database: table `publish_records`, row `episode-314` (a bonus episode's is

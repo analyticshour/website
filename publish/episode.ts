@@ -917,6 +917,6 @@ if (heldDespite) {
 }
 if (liveEarly) {
 	const bar = "!".repeat(78);
-	console.error(`\n${bar}\n${label} IS LIVE since ${liveEarly}, before its release time ${releaseAt}.\nThe script never unpublishes: unpublish it in the admin if that wasn't meant.\nIf it was, rerun with --at ${liveEarly} and this stops.\n${bar}`);
+	console.error(`\n${bar}\n${label} HAS BEEN LIVE since ${liveEarly}, before its release time ${releaseAt}.\nThe script never unpublishes: unpublish it in the admin if that wasn't meant.\nIf it was, rerun with --at ${liveEarly} and this stops.\n${bar}`);
 }
 if (conflicts.length || heldDespite || liveEarly) process.exitCode = 1;
