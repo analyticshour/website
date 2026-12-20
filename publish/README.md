@@ -130,8 +130,8 @@ For #314 it runs once, at the end.
 
 **Never click "Publish now" or "Publish changes" in the admin on an episode before its
 release time** (scheduled, or a draft). Either publishes it at once and drops the
-schedule; the dialog "This removes the schedule and publishes immediately" is the sign
-to cancel (staging, Dec 20). The next run then shows a banner: unpublish it in the
+schedule; a dialog that says it "publishes immediately" or will be "visible on the site
+immediately" is the sign to cancel (staging, Dec 20). The next run then shows a banner: unpublish it in the
 admin and rerun with `--reschedule`. How to edit a scheduled episode in the admin
 safely is being tested on staging (Dec 21; this paragraph will say the result); until
 then, change it in the bundle and rerun.

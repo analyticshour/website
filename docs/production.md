@@ -348,8 +348,8 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
   needed: later runs keep admin edits. A scheduled one: see the next point.
 - **Never click "Publish now" or "Publish changes" on an episode before its release
   time** (scheduled, or a draft). Either publishes it at once and drops the schedule;
-  the dialog that says "This removes the schedule and publishes immediately" is the
-  sign to cancel (staging, Dec 20: 9313, scheduled for Dec 29, went live when Tim
+  a dialog that says it "publishes immediately" or will be "visible on the site
+  immediately" is the sign to cancel (staging, Dec 20: 9313, scheduled for Dec 29, went live when Tim
   published a slug change). If it happens, the script's next run says so in a banner.
   To undo: unpublish it in the admin, then rerun with `--reschedule`. Unpublishing alone
   keeps the early publish date, which would date the page (and its address) by the
