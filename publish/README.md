@@ -34,12 +34,12 @@ so an early run can create a shell and a later one fill in the rest (below).
 | `guests` | | Names, e.g. `["Jane Doe"]`. Matched to the site's guests by name or slug; a new name becomes a new guest. Never a host (refused): hosts are hosts on every appearance, and a host's Last Call has `giver_role` "host" |
 | `sponsors` | | `[{"sponsor": "stape", "url": "https://…"}]`. `sponsor` is the sponsor's slug in the admin; `url`, optional, is this episode's own link (Stape's per-episode link). `[]` means no sponsors, on purpose. Leaving the key out fails the check |
 | `audio_url` | | https on libsyn.com |
-| `seo_description` | | Under 160 characters (159 at most); not the start of the show notes |
+| `seo_description` | | Under 160 characters (159 at most; the runbook keeps it to 155, Tim, Dec 20); not the start of the show notes |
 | `show_notes_html` | | The notes before the links list, as HTML (no links list in it) |
 | `photo_credit_html` | | E.g. Unsplash's attribution HTML, as it comes |
 | `image_alt` | with an image | What the image shows, for screen readers |
 | `topics` | | Topic slugs: `ai`, `statistics-and-data-science`, … (the 12 on /episodes/) |
-| `links` | with `last_calls` | Show-notes links: `[{"label": "…", "url": "https://…", "kind": "Book"}]`; `kind` optional |
+| `links` | with `last_calls` | Show-notes links: `[{"label": "…", "url": "https://…", "kind": "Book"}]`; `kind` optional. A `url` that is a path on the site (`/2026/05/26/298-…/`) becomes `https://analyticshour.io` + the path, on every site (Last Calls' links too) |
 | `last_calls` | with `links` | `[{"giver_name": "Tim Wilson", "giver_role": "host", "timestamp": "0:52:10", "description": "optional", "confirmed": true, "links": [ …as above… ]}]` |
 
 - **HTML** (`show_notes_html`, `photo_credit_html`): only `p`, `a href`, `strong`/`b`,

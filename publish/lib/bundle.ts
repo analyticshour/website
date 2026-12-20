@@ -72,6 +72,10 @@ const TIMESTAMP_RE = /^\d{1,2}:\d{2}(:\d{2})?$/;
 export class BundleError extends Error {}
 
 /** Each problem with a manifest, as one line; none means it may be written. */
+/** A link URL that is a path on the site ("/2026/05/26/298-…/") becomes an address on it (Tim, Dec 20). */
+export const SITE_ORIGIN = "https://analyticshour.io";
+
+/** The manifest's problems, if any. Completes a link URL that is a site path in place (SITE_ORIGIN). */
 export function validateManifest(m: unknown): string[] {
 	const out: string[] = [];
 	const bad = (s: string) => out.push(s);
@@ -131,7 +135,8 @@ export function validateManifest(m: unknown): string[] {
 			const x = l as Record<string, unknown>;
 			for (const k of Object.keys(x)) if (!["label", "url", "kind"].includes(k)) bad(`${at} has unknown key "${k}"`);
 			if (typeof x.label !== "string" || !x.label.trim() || x.label.length > 500) bad(`${at}.label is required (at most 500 characters)`);
-			if (typeof x.url !== "string" || !httpUrl(x.url)) bad(`${at}.url must be an http(s) address`);
+			if (typeof x.url === "string" && /^\/(?![/\\])/.test(x.url)) x.url = SITE_ORIGIN + x.url;
+			if (typeof x.url !== "string" || !httpUrl(x.url)) bad(`${at}.url must be an http(s) address, or a path on the site starting with "/"`);
 			if (x.kind !== undefined && !KINDS.includes(x.kind as never)) bad(`${at}.kind must be one of: ${KINDS.join(", ")}`);
 		});
 	};

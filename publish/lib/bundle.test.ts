@@ -42,6 +42,12 @@ test("the manifest's rules", () => {
 	assert.deepEqual(problems({ seo_description: "x".repeat(159) }), []);
 	assert.match(problems({ topics: ["Not A Slug"] })[0], /topics/);
 	assert.match(problems({ links: [{ label: "x", url: "javascript:alert(1)" }] })[0], /url/);
+	assert.match(problems({ links: [{ label: "x", url: "//evil.example/x" }] })[0], /url/);
+	assert.match(problems({ links: [{ label: "x", url: "/\\evil.example/x" }] })[0], /url/);
+	const site = { ...shell, links: [{ label: "x", url: "/2026/05/26/298-x/" }], last_calls: [{ giver_name: "Tim", giver_role: "host", confirmed: true, links: [{ label: "y", url: "/episodes/" }] }] };
+	assert.deepEqual(validateManifest(site), []);
+	assert.equal(site.links[0].url, "https://analyticshour.io/2026/05/26/298-x/"); // a path on the site becomes its address
+	assert.equal(site.last_calls[0].links[0].url, "https://analyticshour.io/episodes/");
 	assert.match(problems({ links: [{ label: "x", url: "https://a.example", kind: "Blog" }] })[0], /kind/);
 	assert.match(problems({ last_calls: [{ giver_name: "Tim", giver_role: "host", confirmed: false, links: [] }] })[0], /not confirmed/);
 	assert.match(problems({ last_calls: [1, 2].map(() => ({ giver_name: "Tim", giver_role: "host", confirmed: true, links: [] })) }).join(), /two/);
