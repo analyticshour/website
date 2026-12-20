@@ -467,10 +467,10 @@ async function save() {
 	} catch (e: any) {
 		const them = madeThisRun.length === 1 ? "it" : "them";
 		const rollback = restorePoint
-			? `roll back (npx wrangler d1 time-travel restore ${site.d1} --bookmark=${restorePoint}, from site/; that also undoes anything else saved to the site since, such as a topic proposal), or `
+			? `Either roll back (npx wrangler d1 time-travel restore ${site.d1} --bookmark=${restorePoint}, from site/; that also undoes anything else saved to the site since, such as a topic proposal), or `
 			: "";
 		const made = madeThisRun.length
-			? `\nThis run created ${madeThisRun.join(", ")}, which the record doesn't name yet, so a rerun would refuse or trip over ${them}. Either ${rollback}move ${them} to the trash in the admin and empty the trash; then rerun.`
+			? `\nThis run created ${madeThisRun.join(", ")}, which the record doesn't name yet, so a rerun would refuse or trip over ${them}. ${rollback}${rollback ? "m" : "M"}ove ${them} to the trash in the admin and empty the trash; then rerun.`
 			: "\nEverything this run created is in the record: rerun once D1 answers.";
 		die(`couldn't save the write record ${recKey} (${store.where}): ${e.message}${made}`);
 	}
@@ -624,6 +624,7 @@ async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collec
 				}
 				await beforeWrite();
 				await client.request("POST", `/content/${w.collection}/${encodeURIComponent(old.id)}/restore`, {});
+				madeThisRun.push(`${w.collection} ${w.slug} (${old.id}, brought back from the trash)`);
 				item = await getItem(w.collection, old.id);
 				if (!item) throw new Error(`${w.slug}: restored from the trash but can't be read back`);
 				// In the record straight away, as it is now, so a run that stops before the update below finds it next time.
