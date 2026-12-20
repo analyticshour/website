@@ -1,0 +1,688 @@
+// Publish one episode from its bundle (#11; decision 0005).
+//
+//   node publish/episode.ts <bundle-folder> --site staging --dry-run
+//   node publish/episode.ts <bundle-folder> --site staging
+//   node publish/episode.ts <bundle-folder> --site production [--draft] [--at <ISO time>] [--force <what>]... [--reschedule]
+//   node publish/episode.ts <bundle-folder> --site local [--url http://localhost:4321]
+//
+// The bundle (publish/README.md) is the runbook's working copy; EmDash is the
+// episode's final home. The script writes it through EmDash's content API:
+// the episode, its guests and topics, its Last Calls and links (every link with
+// its Episode set, a Last Call's links too), and its sponsor links. Then it runs
+// the completeness check (lib/check.ts) on what the site holds. All pass: the
+// episode is scheduled for 1:05 AM Eastern on its release date. Any fail: it
+// stays a draft and the check lists what is missing. --draft keeps it a draft
+// whatever the check says.
+//
+// It works in stages. A key the bundle leaves out is left as it is on the site,
+// so an early run can create a shell (number, working title, release date,
+// guests, sponsors) and a later one fill in the rest. Admin edits are never
+// overwritten: the write record (lib/record.ts) holds what the script last
+// wrote, field by field and record by record, and anything changed in the admin
+// since is kept (bundle unchanged) or left alone and listed (bundle changed
+// too: --force <field|guests|topics|links|last_calls|sponsor_links> overwrites).
+//
+// Limits (decision 0005): it only creates episodes, or updates the one its own
+// record names; it never deletes anything (a record the bundle no longer lists
+// is listed for removal in the admin, and the check fails until it's gone); it
+// never touches pages; it takes a restore point first; only Tim runs it (on
+// production it asks him to type a confirmation, so it needs a terminal).
+//
+// Credentials come from the macOS keychain (docs/credentials.md) straight into
+// memory, never printed: the content and media token, staging's Access service
+// token, and the Cloudflare token for the restore point.
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { BundleError, htmlBlocks, readBundle, releaseInstant, slugify, transcriptBlocks, type Bundle, type BundleLink } from "./lib/bundle.ts";
+import { completeness, type Facts } from "./lib/check.ts";
+import { decide, hash, readRecord, recordKey, recordPath, saveRecord, type Child, type WriteRecord } from "./lib/record.ts";
+import { contentHash, imageFieldValue, mediaIdentity, TargetLibrary } from "../import/lib/media.ts";
+import { withoutKeys } from "../import/lib/pt-keys.ts";
+import { covers } from "../site/src/utils/sponsor-rules.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, "..");
+const EPISODES = "episodes";
+const LINKS = "links";
+const LAST_CALLS = "last_calls";
+const SPONSORS = "sponsors";
+const SPONSOR_LINKS = "sponsor_links";
+const SITE_TZ = "America/New_York";
+
+const SITES = {
+	local: { url: "http://localhost:4321", token: null, access: null, d1: null, cloudflare: null },
+	staging: {
+		url: "https://aph-site-staging.analytics-power-hour.workers.dev",
+		token: "aph-staging-emdash-media-token",
+		access: ["aph-staging-access-id", "aph-staging-access-secret"],
+		d1: "aph-site-staging",
+		cloudflare: "aph-cloudflare-d1-token",
+	},
+	production: { url: "https://analyticshour.io", token: "aph-production-emdash-media-token", access: null, d1: "aph-production", cloudflare: "aph-cloudflare-production-token" },
+} as const;
+const FORCEABLE = ["title", "episode_number", "audio_url", "show_notes", "photo_credit", "transcript", "featured_image", "seo.description", "guests", "topics", "links", "last_calls", "sponsor_links"];
+
+const { values: args, positionals } = parseArgs({
+	allowPositionals: true,
+	options: {
+		site: { type: "string" },
+		url: { type: "string" },
+		"dry-run": { type: "boolean", default: false },
+		draft: { type: "boolean", default: false },
+		at: { type: "string" },
+		force: { type: "string", multiple: true, default: [] },
+		reschedule: { type: "boolean", default: false },
+		"record-dir": { type: "string", default: resolve(repo, "import", ".work", "published") },
+	},
+});
+const die = (msg: string): never => {
+	console.error(`error: ${msg}`);
+	process.exit(2);
+};
+const dry = Boolean(args["dry-run"]);
+if (positionals.length !== 1) die("usage: node publish/episode.ts <bundle-folder> --site local|staging|production [--dry-run]");
+if (!args.site || !Object.hasOwn(SITES, args.site)) die("--site must be local, staging or production");
+const siteName = args.site as keyof typeof SITES;
+const site = SITES[siteName];
+if (args.url && siteName !== "local") die("--url is only for --site local");
+const url = (args.url ?? site.url).replace(/\/$/, "");
+if (siteName === "local" && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) die("--url must be a localhost address");
+const force = new Set(args.force);
+for (const f of force) if (!FORCEABLE.includes(f)) die(`--force ${f}: can be one of ${FORCEABLE.join(", ")}`);
+let at: string | null = null;
+if (args.at) {
+	const t = Date.parse(args.at);
+	if (!/(Z|[+-]\d{2}:\d{2})$/.test(args.at) || Number.isNaN(t)) die("--at must be an ISO time with its zone, like 2026-12-30T06:05:00Z");
+	at = new Date(t).toISOString();
+}
+// "Only Tim runs it": on production, a person types the confirmation.
+if (siteName === "production" && !dry && !(process.stdin.isTTY && process.stdout.isTTY)) die("on production this runs only from a terminal, where Tim confirms it (try --dry-run)");
+
+// ---------------------------------------------------------------------------
+// The bundle: read and convert everything before touching the site.
+
+let bundle: Bundle;
+let blocks: { show_notes?: unknown[]; photo_credit?: unknown[]; transcript?: unknown[] } = {};
+try {
+	bundle = readBundle(positionals[0]);
+	const m = bundle.manifest;
+	if (m.show_notes_html !== undefined) blocks.show_notes = htmlBlocks(m.show_notes_html, "show_notes_html", "n");
+	if (m.photo_credit_html !== undefined) blocks.photo_credit = htmlBlocks(m.photo_credit_html, "photo_credit_html", "c");
+	if (bundle.transcript !== null) blocks.transcript = transcriptBlocks(bundle.transcript);
+} catch (e) {
+	if (e instanceof BundleError) die(`${positionals[0]}: ${e.message}`);
+	throw e;
+}
+const m = bundle!.manifest;
+const releaseAt = at ?? releaseInstant(m.release_date);
+const label = m.episode_number === null ? m.title : `#${m.episode_number}`;
+console.log(`bundle: ${bundle!.dir}\n  ${label} "${m.title}", release ${m.release_date} (goes live ${releaseAt}${at ? ", from --at" : ", 1:05 AM Eastern"})`);
+
+// ---------------------------------------------------------------------------
+// The site
+
+const keychain = (service: string): string => {
+	try {
+		const v = execFileSync("security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+		if (!v) throw new Error();
+		return v;
+	} catch {
+		return die(`the keychain has no ${service} (docs/credentials.md)`);
+	}
+};
+const siteRequire = createRequire(resolve(repo, "site", "package.json"));
+const { EmDashClient } = await import(pathToFileURL(siteRequire.resolve("emdash/client")).href);
+const { customHeadersInterceptor } = await import(pathToFileURL(siteRequire.resolve("emdash/client/cf-access")).href);
+const headers: Record<string, string> = site.access ? { "CF-Access-Client-Id": keychain(site.access[0]), "CF-Access-Client-Secret": keychain(site.access[1]) } : {};
+const client = new EmDashClient({
+	baseUrl: url,
+	...(site.token ? { token: keychain(site.token) } : { devBypass: true }),
+	interceptors: [customHeadersInterceptor(headers)],
+});
+
+type Item = {
+	id: string;
+	slug: string;
+	status: "draft" | "scheduled" | "published";
+	data: Record<string, any>;
+	publishedAt: string | null;
+	scheduledAt: string | null;
+	draftRevisionId?: string | null;
+	liveRevisionId?: string | null;
+	deletedAt?: string | null;
+	seo?: { description?: string | null };
+	_rev?: string;
+};
+async function getItem(collection: string, id: string): Promise<Item | null> {
+	const res = await client.requestRaw("GET", `/content/${collection}/${encodeURIComponent(id)}`);
+	if (res.status === 404) return null;
+	if (!res.ok) await client.assertOk(res);
+	const json = (await res.json()).data;
+	return { ...json.item, _rev: json._rev };
+}
+/** Ids of the entries whose reference points at this one, through a relation. */
+async function pointingAt(collection: string, id: string, relation: string): Promise<Set<string>> {
+	const out = new Set<string>();
+	let cursor: string | undefined;
+	do {
+		const q = new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) });
+		const res = await client.request("GET", `/content/${collection}/${id}/references/${relation}/parents?${q}`);
+		for (const p of res.parents ?? []) out.add(p.id);
+		cursor = res.nextCursor ?? undefined;
+	} while (cursor);
+	return out;
+}
+/** A live entry with saved changes not yet published (EmDash's "hasChanges"). */
+const pending = (item: Item) => !!item.draftRevisionId && item.draftRevisionId !== item.liveRevisionId;
+async function publish(collection: string, item: Item, publishedAt?: string | null) {
+	if (item.status !== "published" || pending(item)) await client.request("POST", `/content/${collection}/${encodeURIComponent(item.id)}/publish`, publishedAt ? { publishedAt } : {});
+}
+
+// Preflight: stop before writing unless the site has every field this writes.
+type Field = { slug: string; type: string; validation?: { relation?: string; targetCollection?: string; options?: string[] } };
+async function fields(collection: string, need: string[]): Promise<{ fields: Map<string, Field>; hasSeo: boolean }> {
+	const res = await client.requestRaw("GET", `/schema/collections/${collection}?includeFields=true`);
+	if (!(res.headers.get("content-type") ?? "").includes("json")) die(`${url} answered HTTP ${res.status}, not the EmDash API (Access headers, or the site is down)`);
+	const body = await res.json().catch(() => null);
+	if (!res.ok) die(`reading the ${collection} schema: HTTP ${res.status} ${body?.error?.code ?? ""} ${body?.error?.message ?? ""} (the token needs schema:read)`);
+	const col = body?.data?.item ?? body?.item;
+	const map = new Map<string, Field>((col?.fields ?? []).map((f: Field) => [f.slug, f]));
+	const missing = need.filter((f) => !map.has(f));
+	if (missing.length) die(`${url}: ${collection} has no field(s) ${missing.join(", ")}; nothing was written`);
+	return { fields: map, hasSeo: col?.hasSeo === true };
+}
+const ep = await fields(EPISODES, ["title", "episode_number", "audio_url", "show_notes", "featured_image", "photo_credit", "transcript_source", "transcript", "legacy_path"]);
+for (const f of ["show_notes", "photo_credit", "transcript"]) if (ep.fields.get(f)!.type !== "portableText") die(`${url}: episodes.${f} is not rich text; nothing was written`);
+if (!ep.hasSeo) die(`${url}: episodes has SEO turned off; nothing was written`);
+const lf = (await fields(LINKS, ["episode", "label", "url", "kind", "position", "last_call", "last_status", "archive_url", "last_checked"])).fields;
+const cf = (await fields(LAST_CALLS, ["episode", "giver_role", "giver_name", "description", "timestamp"])).fields;
+const sf = (await fields(SPONSOR_LINKS, ["episode", "sponsor", "url"])).fields;
+const rel = {
+	linkEpisode: lf.get("episode")!.validation?.relation ?? die("links.episode has no relation"),
+	linkLastCall: lf.get("last_call")!.validation?.relation ?? die("links.last_call has no relation"),
+	lastCallEpisode: cf.get("episode")!.validation?.relation ?? die("last_calls.episode has no relation"),
+	sponsorLinkEpisode: sf.get("episode")!.validation?.relation ?? die("sponsor_links.episode has no relation"),
+	sponsorLinkSponsor: sf.get("sponsor")!.validation?.relation ?? die("sponsor_links.sponsor has no relation"),
+};
+const kinds = new Set(lf.get("kind")!.validation?.options ?? []);
+for (const l of [...(m.links ?? []), ...(m.last_calls ?? []).flatMap((c) => c.links)]) if (l.kind && !kinds.has(l.kind)) die(`${url}: links.kind has no choice ${l.kind}`);
+const taxonomies = (await client.taxonomies()) as { name: string; collections?: string[] }[];
+const termsOf = async (name: string) => {
+	if (!taxonomies.some((t) => t.name === name && t.collections?.includes(EPISODES))) return null;
+	return (await client.terms(name, { includeCounts: false })).items as { id: string; slug: string; label: string }[];
+};
+const topicTerms = await termsOf("topics");
+const guestTerms = await termsOf("guests");
+if (m.topics?.length) {
+	if (!topicTerms) die(`${url}: there is no topics taxonomy; nothing was written`);
+	const unknown = m.topics.filter((s) => !topicTerms.some((t) => t.slug === s));
+	if (unknown.length) die(`topics ${unknown.join(", ")} are not among the site's topics (${topicTerms.map((t) => t.slug).join(", ")})`);
+}
+if (m.guests?.length && !guestTerms) die(`${url}: there is no guests taxonomy (schema/2026-12-19-create-guests-taxonomy.sh); nothing was written`);
+const sponsors = new Map<string, Item>();
+for await (const it of client.listAll(SPONSORS, { limit: 100 })) sponsors.set((it as Item).slug, it as Item);
+for (const s of m.sponsors ?? []) if (!sponsors.has(s.sponsor)) die(`sponsor "${s.sponsor}" doesn't exist on ${url} (sponsors: ${[...sponsors.keys()].join(", ")}); nothing was written`);
+console.log(`preflight: ${url} has the fields, relations and taxonomies this writes`);
+
+// ---------------------------------------------------------------------------
+// Whose episode: the record's, or a new one.
+
+const host = new URL(url).host;
+const recPath = recordPath(args["record-dir"]!, host, recordKey(m.episode_number, m.slug));
+const before = readRecord(recPath);
+let entry: Item | null = null;
+if (before) {
+	entry = await getItem(EPISODES, before.entryId);
+	if (!entry || entry.deletedAt) die(`the write record ${recPath} names episode ${before.entryId}, which is gone from ${url} (moved to the trash?). Nothing was written; the script doesn't make it again`);
+	if (entry.data.legacy_path || (entry.data.transcript_source && entry.data.transcript_source !== "runbook")) die(`${entry.slug} is an imported episode, not one this script made; nothing was written`);
+	if (entry.status === "published" && pending(entry)) die(`${entry.slug} is live and has admin changes that are saved but not published; publish or discard them in the admin first. Nothing was written`);
+	if (entry.status === "published" && entry.slug !== m.slug) die(`${entry.slug} is live: changing its slug would change its address. Do that by hand; nothing was written`);
+} else {
+	for await (const it of client.listAll(EPISODES, { limit: 100 })) {
+		const x = it as Item;
+		if (x.slug === m.slug || (m.episode_number !== null && x.data?.episode_number === m.episode_number))
+			die(`${url} already has ${x.slug}${x.data?.episode_number ? ` (#${x.data.episode_number})` : ""}, and ${recPath} has no record of making it: the script only updates episodes it created. Nothing was written`);
+	}
+}
+console.log(before ? `episode: ${entry!.slug} (${entry!.status}), from the write record` : "episode: new");
+
+// ---------------------------------------------------------------------------
+// What the episode's fields should be, and what to do with each.
+
+const media = new TargetLibrary(client, dry);
+let featured: unknown;
+if (bundle!.image) {
+	await media.load();
+	const img = bundle!.image;
+	const t = await media.ensure({
+		storageKey: "",
+		filename: `${m.slug}.${img.name.split(".").pop()}`,
+		mimeType: img.mimeType,
+		width: img.width,
+		height: img.height,
+		alt: m.image_alt!.trim(),
+		contentHash: contentHash(img.bytes),
+		path: join(bundle!.dir, img.name),
+	});
+	featured = imageFieldValue(t, m.image_alt!.trim());
+}
+const wanted: Record<string, unknown> = {
+	title: m.title.trim(),
+	episode_number: m.episode_number,
+	...(m.audio_url !== undefined ? { audio_url: m.audio_url } : {}),
+	...blocks,
+	...(featured ? { featured_image: featured } : {}),
+};
+const wantedSeo = m.seo_description !== undefined ? m.seo_description.trim() : undefined;
+const norm = (k: string, v: unknown) => (k === "featured_image" ? mediaIdentity(v ?? null) : Array.isArray(v) ? withoutKeys(v) : (v ?? null));
+const isEmpty = (v: unknown) => v == null || v === "" || (Array.isArray(v) && v.length === 0);
+
+type Plan = { key: string; decision: ReturnType<typeof decide> };
+const plan: Plan[] = [];
+const siteValue = (k: string) => (k === "seo.description" ? (entry?.seo?.description ?? null) : entry?.data?.[k]);
+const keys = [...Object.keys(wanted), ...(wantedSeo !== undefined ? ["seo.description"] : [])];
+for (const k of keys) {
+	const want = k === "seo.description" ? wantedSeo : wanted[k];
+	const have = siteValue(k);
+	let d = entry ? decide(before?.fields[k], hash(norm(k, want)), hash(norm(k, have)), isEmpty(have)) : "write";
+	if ((d === "conflict" || d === "kept") && force.has(k)) d = "write";
+	plan.push({ key: k, decision: d });
+}
+const writes = plan.filter((p) => p.decision === "write").map((p) => p.key);
+const slugChange = entry && entry.slug !== m.slug;
+const conflicts: string[] = plan.filter((p) => p.decision === "conflict").map((p) => `${p.key}: edited in the admin AND changed in the bundle; left alone (--force ${p.key})`);
+for (const p of plan) if (p.decision !== "unchanged") console.log(`  ${p.key}: ${p.decision === "write" ? (dry ? "would write" : "write") : p.decision === "kept" ? "edited in the admin, kept (the bundle hasn't changed)" : "edited in the admin AND changed in the bundle: left alone (--force " + p.key + " to overwrite)"}`);
+if (slugChange) console.log(`  slug: ${entry!.slug} → ${m.slug}`);
+
+// ---------------------------------------------------------------------------
+// Before writing: a restore point, and on production Tim's confirmation.
+
+if (!dry && siteName === "production") {
+	const lastCalls = (m.last_calls ?? []).map((c) => `${c.giver_name} (${c.giver_role}${c.timestamp ? `, ${c.timestamp}` : ""}): ${c.links.map((l) => l.label).join("; ") || "no links"}`);
+	console.log(`\nAbout to write ${label} to ${url}.${lastCalls.length ? `\nLast Calls:\n  ${lastCalls.join("\n  ")}` : ""}`);
+	const rl = createInterface({ input: process.stdin, output: process.stdout });
+	const typed = (await rl.question(`Type "publish ${m.episode_number ?? m.slug}" to go on: `)).trim();
+	rl.close();
+	if (typed !== `publish ${m.episode_number ?? m.slug}`) die("not confirmed; nothing was written");
+}
+let restorePoint: string | null = null;
+if (!dry && site.d1) {
+	const out = spawnSync("npx", ["wrangler", "d1", "time-travel", "info", site.d1], {
+		cwd: resolve(repo, "site"),
+		encoding: "utf8",
+		env: { ...process.env, CLOUDFLARE_API_TOKEN: keychain(site.cloudflare!) },
+	});
+	restorePoint = /bookmark is '([0-9a-f-]+)'/.exec(`${out.stdout}${out.stderr}`)?.[1] ?? null;
+	if (!restorePoint) die(`couldn't take a restore point for ${site.d1} (wrangler d1 time-travel info); nothing was written`);
+	console.log(`restore point: ${restorePoint}\n  to undo: npx wrangler d1 time-travel restore ${site.d1} --bookmark=${restorePoint} (from site/; files uploaded since stay in R2)`);
+}
+
+const now = new Date().toISOString();
+const record: WriteRecord = before ?? {
+	format: 1,
+	site: url,
+	entryId: "",
+	slug: m.slug,
+	episodeNumber: m.episode_number,
+	createdAt: now,
+	status: "draft",
+	scheduledAt: null,
+	fields: {},
+	terms: {},
+	links: {},
+	lastCalls: {},
+	sponsorLinks: {},
+	runs: [],
+};
+const save = () => !dry && saveRecord(recPath, record);
+
+// ---------------------------------------------------------------------------
+// The episode
+
+const pick = (o: Record<string, unknown>, ks: string[]) => Object.fromEntries(ks.filter((k) => k in o).map((k) => [k, o[k]]));
+const dataWrites = pick(wanted, writes);
+const seoWrite = writes.includes("seo.description") ? { seo: { description: wantedSeo || null } } : {};
+if (!dry) {
+	if (!entry) {
+		const created = await client.request("POST", `/content/${EPISODES}`, { slug: m.slug, status: "draft", data: { ...dataWrites, transcript_source: "runbook" }, ...seoWrite });
+		entry = { ...created.item, _rev: created._rev } as Item;
+		record.entryId = entry.id;
+		console.log(`created ${m.slug} as a draft`);
+	} else if (writes.length || slugChange) {
+		const updated = await client.request("PUT", `/content/${EPISODES}/${encodeURIComponent(entry.id)}`, {
+			data: dataWrites,
+			...seoWrite,
+			...(slugChange ? { slug: m.slug } : {}),
+			_rev: entry._rev,
+		});
+		const wasLive = entry.status === "published";
+		entry = { ...updated.item, _rev: updated._rev } as Item;
+		// A live episode is published again with the date it went live on (decision 0004).
+		if (wasLive) await publish(EPISODES, entry, entry.publishedAt);
+		console.log(`updated ${writes.join(", ") || "the slug"}`);
+	}
+	for (const k of writes) record.fields[k] = hash(norm(k, k === "seo.description" ? wantedSeo : wanted[k]));
+	for (const p of plan) if (p.decision === "unchanged") record.fields[p.key] = hash(norm(p.key, k(p.key)));
+	record.slug = m.slug;
+	save();
+}
+function k(key: string) {
+	return key === "seo.description" ? wantedSeo : wanted[key];
+}
+const epId = entry?.id ?? "";
+
+// ---------------------------------------------------------------------------
+// Guests and topics: the bundle's, plus any the admin added; one the script put
+// there earlier and the bundle dropped is taken off.
+
+const notes: string[] = [];
+async function syncTerms(taxonomy: "guests" | "topics", want: string[] | undefined, terms: { id: string; slug: string; label: string }[] | null) {
+	if (want === undefined || !terms) return;
+	let slugs = want;
+	if (taxonomy === "guests") {
+		slugs = [];
+		for (const name of want) {
+			const found = terms.find((t) => t.slug === slugify(name) || t.label.toLowerCase() === name.trim().toLowerCase());
+			if (found) {
+				slugs.push(found.slug);
+				continue;
+			}
+			const slug = slugify(name);
+			slugs.push(slug);
+			if (dry) {
+				console.log(`  guest ${name}: would be added to the guests list`);
+				continue;
+			}
+			const out = await client.request("POST", `/taxonomies/guests/terms`, { slug, label: name.trim() });
+			terms.push({ id: (out.term ?? out).id, slug, label: name.trim() });
+			console.log(`  guest ${name}: added to the guests list`);
+		}
+	}
+	const path = `/content/${EPISODES}/${encodeURIComponent(epId)}/terms/${taxonomy}`;
+	const have: { id: string; slug: string }[] = epId ? (await client.request("GET", path)).terms : [];
+	const mine = record.terms[taxonomy] ?? [];
+	const dropped = force.has(taxonomy) ? have.map((t) => t.slug).filter((s) => !slugs.includes(s)) : mine.filter((s) => !slugs.includes(s));
+	const next = [...new Set([...have.map((t) => t.slug).filter((s) => !dropped.includes(s)), ...slugs])];
+	const admin = have.map((t) => t.slug).filter((s) => !mine.includes(s) && !slugs.includes(s));
+	if (admin.length) notes.push(`${taxonomy} added in the admin, kept: ${admin.join(", ")}`);
+	const same = next.length === have.length && next.every((s) => have.some((t) => t.slug === s));
+	if (!same) {
+		console.log(`  ${taxonomy}: ${dry ? "would set" : "set"} ${next.join(", ") || "(none)"}`);
+		if (!dry) await client.request("POST", path, { termIds: next.map((s) => terms.find((t) => t.slug === s)!.id), expected: have.map((t) => t.id) });
+	}
+	record.terms[taxonomy] = slugs;
+}
+await syncTerms("guests", m.guests, guestTerms);
+await syncTerms("topics", m.topics, topicTerms);
+save();
+
+// ---------------------------------------------------------------------------
+// Last Calls, links and sponsor links: records the script made, matched through
+// its record, each with its Episode set.
+
+type Want = { key: string; collection: string; slug: string; data: Record<string, unknown>; refs: Record<string, string | null> };
+const stale: string[] = [];
+
+/** What a child record holds now, in the shape it is compared in: its fields (absent ones as null) and what its references point at. */
+function childState(w: Want, item: Item, refs: Record<string, string | null>): string {
+	return hash({ data: Object.fromEntries(Object.keys(w.data).map((k) => [k, item.data?.[k] ?? null])), refs });
+}
+
+async function syncChildren(kind: "lastCalls" | "links" | "sponsorLinks", collection: string, forceName: string, list: Want[], actual: (w: Want, id: string) => Promise<Record<string, string | null>>, refsBody: (w: Want) => Record<string, string[]>) {
+	const book: Record<string, Child> = record[kind];
+	const ids = new Map<string, string>();
+	for (const w of list) {
+		const wantHash = hash({ data: w.data, refs: w.refs });
+		const had = book[w.key];
+		const item = had ? await getItem(w.collection, had.id) : null;
+		if (had && (!item || item.deletedAt)) {
+			if (!force.has(forceName)) {
+				conflicts.push(`${w.slug}: removed in the admin; not made again (--force ${forceName} to make it again)`);
+				continue;
+			}
+		}
+		if (!item || item.deletedAt) {
+			if (dry || !epId) {
+				console.log(`  ${w.slug}: would create`);
+				continue;
+			}
+			const created = await client.request("POST", `/content/${w.collection}`, { slug: w.slug, status: "draft", data: w.data, references: refsBody(w) });
+			await publish(w.collection, created.item);
+			book[w.key] = { id: created.item.id, hash: wantHash };
+			ids.set(w.key, created.item.id);
+			save();
+			console.log(`  ${w.slug}: created`);
+			continue;
+		}
+		ids.set(w.key, item.id);
+		const siteHash = childState(w, item, await actual(w, item.id));
+		let d = decide(had.hash, wantHash, siteHash, false);
+		if ((d === "conflict" || d === "kept") && force.has(forceName)) d = "write";
+		if (d === "unchanged") {
+			if (item.status !== "published" || pending(item)) d = "write";
+			else {
+				book[w.key] = { id: item.id, hash: wantHash };
+				continue;
+			}
+		}
+		if (d === "kept") {
+			notes.push(`${w.slug}: edited in the admin, kept`);
+			continue;
+		}
+		if (d === "conflict") {
+			conflicts.push(`${w.slug}: edited in the admin AND changed in the bundle; left alone (--force ${forceName})`);
+			continue;
+		}
+		if (dry) {
+			console.log(`  ${w.slug}: would update`);
+			continue;
+		}
+		const data: Record<string, unknown> = { ...w.data };
+		// A link pointed somewhere new: what the link check found no longer applies.
+		if (w.collection === LINKS && item.data?.url !== w.data.url) Object.assign(data, { last_status: null, archive_url: null, last_checked: null });
+		const updated = await client.request("PUT", `/content/${w.collection}/${encodeURIComponent(item.id)}`, { data, references: refsBody(w), _rev: item._rev });
+		await publish(w.collection, updated.item);
+		book[w.key] = { id: item.id, hash: wantHash };
+		save();
+		console.log(`  ${w.slug}: updated`);
+	}
+	// The script never deletes: what the bundle dropped is listed.
+	for (const [key, c] of Object.entries(book)) {
+		if (list.some((w) => w.key === key)) continue;
+		const item = await getItem(collection, c.id);
+		if (!item || item.deletedAt) {
+			delete book[key];
+			continue;
+		}
+		stale.push(item.slug);
+	}
+	save();
+	return ids;
+}
+
+const none = new Set<string>();
+const callsOfEpisode = async () => (epId ? await pointingAt(EPISODES, epId, rel.lastCallEpisode) : none);
+const linksOfEpisode = async () => (epId ? await pointingAt(EPISODES, epId, rel.linkEpisode) : none);
+
+const calls: Want[] = (m.last_calls ?? []).map((c) => ({
+	key: slugify(c.giver_name),
+	collection: LAST_CALLS,
+	slug: `${m.slug}--last-call-${slugify(c.giver_name)}`,
+	data: { giver_name: c.giver_name.trim(), giver_role: c.giver_role, timestamp: c.timestamp ?? null, description: c.description?.trim() || null },
+	refs: { episode: epId },
+}));
+// A key the bundle leaves out leaves those records as they are ("links" and
+// "last_calls" come together: links are numbered across both).
+const callIds = m.last_calls === undefined ? new Map<string, string>() : await syncChildren("lastCalls", LAST_CALLS, "last_calls", calls, async (_w, id) => ({ episode: (await callsOfEpisode()).has(id) ? epId : null }), () => ({ episode: [epId] }));
+
+if (m.links !== undefined) {
+	// Show-notes links first, then each Last Call's, numbered on from them.
+	const wantLinks: Want[] = [];
+	const linkWant = (l: BundleLink, lastCall: string | null) => {
+		const position = wantLinks.length + 1;
+		wantLinks.push({
+			key: String(position),
+			collection: LINKS,
+			slug: `${m.slug}--link-${position}`,
+			data: { label: l.label.trim(), url: l.url, kind: l.kind ?? null, position },
+			refs: { episode: epId, last_call: lastCall },
+		});
+	};
+	for (const l of m.links) linkWant(l, null);
+	for (const c of m.last_calls ?? []) for (const l of c.links) linkWant(l, callIds.get(slugify(c.giver_name)) ?? record.lastCalls[slugify(c.giver_name)]?.id ?? null);
+	// Which of the episode's Last Calls each link points at now.
+	const callOf = new Map<string, string>();
+	for (const lc of await callsOfEpisode()) for (const x of await pointingAt(LAST_CALLS, lc, rel.linkLastCall)) callOf.set(x, lc);
+	const episodeLinks = await linksOfEpisode();
+	await syncChildren(
+		"links",
+		LINKS,
+		"links",
+		wantLinks,
+		async (_w, id) => ({ episode: episodeLinks.has(id) ? epId : null, last_call: callOf.get(id) ?? null }),
+		(w) => ({ episode: [epId], last_call: w.refs.last_call ? [w.refs.last_call] : [] }),
+	);
+}
+
+if (m.sponsors !== undefined) {
+	const wantSponsorLinks: Want[] = (m.sponsors ?? [])
+		.filter((s) => s.url)
+		.map((s) => ({
+			key: s.sponsor,
+			collection: SPONSOR_LINKS,
+			slug: `${m.slug}--sponsor-${s.sponsor}`,
+			data: { url: s.url },
+			refs: { episode: epId, sponsor: sponsors.get(s.sponsor)!.id },
+		}));
+	await syncChildren(
+		"sponsorLinks",
+		SPONSOR_LINKS,
+		"sponsor_links",
+		wantSponsorLinks,
+		async (w, id) => ({
+			episode: (epId ? await pointingAt(EPISODES, epId, rel.sponsorLinkEpisode) : none).has(id) ? epId : null,
+			sponsor: (await pointingAt(SPONSORS, w.refs.sponsor!, rel.sponsorLinkSponsor)).has(id) ? w.refs.sponsor : null,
+		}),
+		(w) => ({ episode: [epId], sponsor: [w.refs.sponsor!] }),
+	);
+}
+
+// ---------------------------------------------------------------------------
+// The completeness check, on what the site holds now (or, in a dry run, would).
+
+const text = (v: unknown) =>
+	Array.isArray(v) ? v.map((b: any) => (b?.children ?? []).map((c: any) => c?.text ?? "").join("")).join("\n") : typeof v === "string" ? v : "";
+async function audioCheck(u: string | null): Promise<{ ok: boolean; detail: string } | null> {
+	if (!u) return null;
+	try {
+		let res = await fetch(u, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(20_000) });
+		if (res.status === 405 || res.status === 403) res = await fetch(u, { headers: { Range: "bytes=0-0" }, redirect: "follow", signal: AbortSignal.timeout(20_000) });
+		const type = res.headers.get("content-type") ?? "";
+		const ok = (res.status === 200 || res.status === 206) && /^(audio\/|application\/octet-stream)/.test(type);
+		return { ok, detail: `HTTP ${res.status}${type ? `, ${type}` : ""}${ok ? "" : " (not an audio file)"}` };
+	} catch (e: any) {
+		return { ok: false, detail: `can't reach it: ${e?.cause?.code ?? e?.name ?? e}` };
+	}
+}
+
+const final = !dry && epId ? ((await getItem(EPISODES, epId)) as Item) : null;
+const data = final ? final.data : { ...(entry?.data ?? {}), ...pick(wanted, writes) };
+const seoNow = final ? (final.seo?.description ?? null) : writes.includes("seo.description") ? wantedSeo : (entry?.seo?.description ?? null);
+const episodeLinkIds = epId && !dry ? await linksOfEpisode() : null;
+const childFacts = async (book: Record<string, Child>, collection: string, episodeSet: Set<string> | null) => {
+	const out: { key: string; slug: string; id: string; episodeSet: boolean; published: boolean }[] = [];
+	for (const [key, c] of Object.entries(book)) {
+		const it = dry ? null : await getItem(collection, c.id);
+		if (!dry && (!it || it.deletedAt)) continue;
+		out.push({ key, slug: it?.slug ?? key, id: c.id, episodeSet: dry ? true : !!episodeSet?.has(c.id), published: dry ? true : it!.status === "published" && !pending(it!) });
+	}
+	return out;
+};
+const linkFacts = await childFacts(record.links, LINKS, episodeLinkIds);
+const callFacts = await childFacts(record.lastCalls, LAST_CALLS, epId && !dry ? await callsOfEpisode() : null);
+const sponsorLinkFacts = await childFacts(record.sponsorLinks, SPONSOR_LINKS, epId && !dry ? await pointingAt(EPISODES, epId, rel.sponsorLinkEpisode) : null);
+const lastCallLinksWithoutEpisode: string[] = [];
+if (!dry && epId) {
+	for (const id of await callsOfEpisode()) for (const x of await pointingAt(LAST_CALLS, id, rel.linkLastCall)) if (!episodeLinkIds!.has(x)) lastCallLinksWithoutEpisode.push((await getItem(LINKS, x))?.slug ?? x);
+}
+const timezone = SITE_TZ;
+const facts: Facts = {
+	title: (data.title as string) ?? null,
+	episodeNumber: (data.episode_number as number | null) ?? null,
+	bonus: m.episode_number === null,
+	audioUrl: (data.audio_url as string) || null,
+	audio: await audioCheck((data.audio_url as string) || null),
+	featuredImage: !!data.featured_image,
+	photoCreditText: text(data.photo_credit),
+	seoDescription: seoNow ?? null,
+	showNotesText: text(data.show_notes),
+	transcriptText: text(data.transcript),
+	releaseAt,
+	publishedAt: final?.status === "published" ? final.publishedAt : entry?.status === "published" ? entry.publishedAt : null,
+	now: Date.now(),
+	sponsorsListed: m.sponsors !== undefined,
+	sponsors: (m.sponsors ?? []).map((s) => {
+		const sp = sponsors.get(s.sponsor);
+		return { slug: s.sponsor, found: !!sp, published: sp?.status === "published", covers: !!sp && covers(sp.data as never, new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(releaseAt)), timezone) };
+	}),
+	links: linkFacts,
+	lastCallLinksWithoutEpisode,
+	lastCalls: callFacts.map((c) => ({ giver: c.key, episodeSet: c.episodeSet, published: c.published })),
+	sponsorLinks: sponsorLinkFacts.map((s) => ({ sponsor: s.key, episodeSet: s.episodeSet, published: s.published })),
+	stale,
+};
+const results = completeness(facts);
+const allPass = results.every((r) => r.ok);
+console.log(`\ncompleteness check${dry ? " (what the site would hold)" : ""}:`);
+for (const r of results) console.log(`  ${r.ok ? "pass" : "FAIL"}  ${r.name}: ${r.detail}`);
+const unlisted = [...sponsors.values()].filter((s) => s.status === "published" && !(m.sponsors ?? []).some((x) => x.sponsor === s.slug) && covers(s.data as never, new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(releaseAt)), timezone));
+if (m.sponsors && unlisted.length) console.log(`  note: the page will also show ${unlisted.map((s) => s.slug).join(", ")}, whose dates cover the release day (showing one too many is fine)`);
+for (const n of notes) console.log(`  note: ${n}`);
+for (const c of conflicts) console.log(`  LEFT ALONE: ${c}`);
+
+// ---------------------------------------------------------------------------
+// Status: scheduled when complete, otherwise a draft. Never unpublished.
+
+const status = final?.status ?? entry?.status ?? "draft";
+let result: string;
+const adminMovedIt = before && before.status !== status && !args.reschedule;
+if (status === "published") {
+	result = "live (left live)";
+} else if (adminMovedIt) {
+	result = `${status}: changed in the admin since the last run (it was ${before!.status}), so left as it is (--reschedule to let the script decide again)`;
+} else if (allPass && !args.draft) {
+	if (status === "scheduled" && Date.parse(final?.scheduledAt ?? entry?.scheduledAt ?? "") === Date.parse(releaseAt)) result = `scheduled for ${releaseAt} (unchanged)`;
+	else {
+		if (!dry) {
+			const s = await client.request("POST", `/content/${EPISODES}/${encodeURIComponent(epId)}/schedule`, { scheduledAt: releaseAt });
+			record.status = s.item.status;
+			record.scheduledAt = s.item.scheduledAt;
+		}
+		result = `${dry ? "would be scheduled" : "scheduled"} for ${releaseAt}`;
+	}
+} else {
+	const why = args.draft ? "--draft" : `${results.filter((r) => !r.ok).length} check(s) failed`;
+	if (status === "scheduled") {
+		if (!dry) {
+			const s = await client.request("DELETE", `/content/${EPISODES}/${encodeURIComponent(epId)}/schedule`);
+			record.status = s.item.status;
+			record.scheduledAt = null;
+		}
+		result = `${dry ? "would go back to" : "back to"} draft (${why})`;
+	} else result = `draft (${why})`;
+}
+if (!dry) {
+	const after = await getItem(EPISODES, epId);
+	record.status = after!.status;
+	record.scheduledAt = after!.scheduledAt;
+	record.runs.push({ at: now, restorePoint, result });
+	save();
+}
+console.log(`\n${label}: ${result}${dry ? "\ndry run: nothing written" : `\nwrite record: ${recPath}`}`);
+if (!dry) console.log(`Preview it: admin → Episodes → ${facts.title ?? m.title} → Preview (${url}/_emdash/admin)`);
+if (conflicts.length) process.exitCode = 1;

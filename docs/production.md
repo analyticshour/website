@@ -325,6 +325,57 @@ redo after them. The promote, `transform.ts` and `pages.ts` check search before 
 and stop with an error if it worked and no longer does. To check it yourself, with
 `EMDASH_HEADERS` set as in step 5 of the import: `node site/scripts/check-search.ts $PROD`.
 
+## Publishing an episode (#11)
+
+Tim only, on the Mini, from the main checkout on main (`git pull` first). The bundle
+format and what a run does: `publish/README.md`. Why the script may write content:
+decision 0005. It reads its credentials from the keychain itself
+(`aph-production-emdash-media-token` and `aph-cloudflare-production-token`; on staging
+the staging items), so nothing needs exporting.
+
+```bash
+node publish/episode.ts ~/APH/episodes/314-the-slug --site production --dry-run
+node publish/episode.ts ~/APH/episodes/314-the-slug --site production
+```
+
+- The dry run reads only: it shows what would change and the completeness check on
+  what the site would hold. Then the real run asks for `publish 314`, prints a restore
+  point, writes, checks, and schedules it (all pass) or leaves it a draft (with what is
+  missing).
+- Preview it in the admin (Episodes → the episode → Preview). Edit there if needed:
+  later runs keep admin edits.
+- Rerun as often as needed: a rerun with nothing new changes nothing.
+- `--draft` keeps it a draft this run; `--at 2027-01-05T06:05:00Z` sets another time
+  (a late run on release day); `--reschedule` lets the script set the status again
+  after it was changed in the admin; `--force <name>` overwrites an admin edit.
+- The write record, `import/.work/published/analyticshour.io/episode-314.json`, is how
+  the script knows the episode is its own. Don't delete it.
+- On release morning: check the page, and the Worker log's `[scheduled] Published`
+  line (`npx wrangler tail --env production` from `site/`, before 1:05).
+- To undo a run: `npx wrangler d1 time-travel restore aph-production --bookmark=<printed>`
+  from `site/` (rolls back the whole database to that moment; an uploaded image stays in R2).
+
+### Rehearsal on staging (by Dec 30)
+
+Test entries are numbered 9313 and up, so they can't collide with real episodes. Use
+#313's material (its audio URL, notes, image, transcript) as the content. Each step
+with `--site staging`:
+
+| Step | Expect |
+|---|---|
+| Shell bundle (number 9313, slug, working title, release date, guests, sponsors): dry run, then run | A draft; guests and sponsor link made; the check fails on audio, image, notes and so on |
+| Change the working title and add a guest in the admin | |
+| Full bundle (same folder, the rest added, new title): run | Title left alone and listed (edited in both); the admin's guest kept; everything else written; all checks pass; scheduled for 1:05 AM Eastern on the release date |
+| Preview in the admin | The page as it will go live, "Scheduled for …", Last Calls grouped by person |
+| Rerun unchanged | Nothing written |
+| Fix a typo in the notes; drop the first show-notes link | Notes updated; links renumbered in place; the last one listed as a leftover; back to draft. Delete it in the admin, rerun: scheduled again |
+| Make a Last Call link in the admin without its Episode | The check fails ("links' Episode") |
+| A second test entry (9314) with `--at` 10 minutes ahead | The cron publishes it on time: check `/YYYY/MM/DD/slug/`, the home page, `/episodes/`, a topic and a guest filter, `/search/`, `/sitemap-episodes.xml`, the sponsor box |
+| Overnight: a third (9315) with a release date of the next day | Live at 1:05 AM Eastern with nobody signed in; check in the morning |
+| After | Move the test entries, their links, Last Calls and sponsor links to the trash in the admin; check they're gone from search and the sitemap |
+
+Then on production, Jan 3–4: #314's dry run, then the real run, then Tim previews.
+
 ## Guests, once (#50)
 
 After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
