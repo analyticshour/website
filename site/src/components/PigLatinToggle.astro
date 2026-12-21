@@ -74,12 +74,13 @@
 			button.setAttribute("aria-checked", String(on));
 		};
 
-		// The switch is the one keyboard stop (Space and Enter, as a button); the labels
-		// flip it too for a mouse or a finger, as a <label> would.
+		// The switch is the one keyboard stop (Space and Enter, as a button) and flips it.
+		// For a mouse or a finger, each label selects its own side: clicking the side
+		// already selected changes nothing.
 		button.addEventListener("click", flip);
 		for (const label of [english, pig]) {
 			label.addEventListener("click", () => {
-				flip();
+				if ((label === pig) !== on) flip();
 				button.focus({ preventScroll: true });
 			});
 		}
@@ -117,6 +118,7 @@
 	.transcript-body .pig-latin-switch:has([aria-checked="true"]) .pig-latin-label:last-child {
 		color: var(--text);
 		font-weight: 600;
+		cursor: default; /* already selected: clicking it changes nothing */
 	}
 	.transcript-body .pig-latin-label:hover {
 		color: var(--text-hover);
