@@ -100,8 +100,8 @@ The same bundle and script work early and late:
    `title`, `release_date`, `guests`, `sponsors`. The run creates a draft (the check
    fails: no audio yet), so it can't go live.
 2. **Fill in**, after the audio is back: the same folder with the rest added. The run
-   updates what changed and keeps what was edited in the admin (on a scheduled episode,
-   see "Never click Publish" below). When every check passes, the episode is scheduled.
+   updates what changed and keeps what was edited in the admin (on a scheduled episode:
+   only save there, never Publish; see below). When every check passes, the episode is scheduled.
 
 For #314 it runs once, at the end.
 
