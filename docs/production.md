@@ -325,6 +325,94 @@ redo after them. The promote, `transform.ts` and `pages.ts` check search before 
 and stop with an error if it worked and no longer does. To check it yourself, with
 `EMDASH_HEADERS` set as in step 5 of the import: `node site/scripts/check-search.ts $PROD`.
 
+## Publishing an episode (#11)
+
+Tim only, on the Mini, from the main checkout on main (`git pull` first). The bundle
+format and what a run does: `publish/README.md`. Why the script may write content:
+decision 0005. It reads its credentials from the keychain itself
+(`aph-production-emdash-media-token` and `aph-cloudflare-production-token`; on staging
+the staging items), so nothing needs exporting. Once per database, before the first
+run: `schema/2026-12-20-create-publish-records.sh` (the write records' table; on
+production `npm run deploy:production` runs it).
+
+```bash
+node publish/episode.ts ~/APH/episodes/314-the-slug --site production --dry-run
+node publish/episode.ts ~/APH/episodes/314-the-slug --site production
+```
+
+- The dry run reads only: it shows what would change and the completeness check on
+  what the site would hold. Then the real run asks for `publish 314`, prints a restore
+  point, writes, checks, and schedules it (all pass) or leaves it a draft (with what is
+  missing).
+- Preview it in the admin (Episodes → the episode → Preview). Edit it there if needed,
+  draft or scheduled, and only save (autosave counts): the scheduled publish takes the
+  latest saved edits (staging, Dec 21: 9315 went live at 1:05 AM with the title Tim had
+  changed in the admin and only autosaved), and later runs keep admin edits. Changing it
+  in the bundle and rerunning works too.
+- **Never click "Publish now" or "Publish changes" on an episode before its release
+  time** (scheduled, or a draft). Either publishes it at once and drops the schedule;
+  a dialog that says it "publishes immediately" or will be "visible on the site
+  immediately" is the sign to cancel (staging, Dec 20: 9313, scheduled for Dec 29, went live when Tim
+  published a slug change). If it happens, the script's next run says so in a banner.
+  To undo: unpublish it in the admin, then rerun with `--reschedule`. Unpublishing alone
+  keeps the early publish date, which would date the page (and its address) by the
+  mistake; the script clears it before scheduling (tested on staging, Dec 20).
+- Rerun as often as needed: a rerun with nothing new changes nothing.
+- `--draft` keeps it a draft this run (and takes it off the schedule); to hold a scheduled one
+  across runs, unschedule it in the admin instead (a draft the script made stays one only
+  with `--draft` on each run); `--at 2027-01-05T06:05:00Z`
+  sets another time, kept for later runs until `--at default`; `--reschedule` lets the
+  script set the status again after it was changed in the admin (unscheduled, or
+  scheduled for another time: that hold stays until then, even if a check fails, in
+  which case the run ends with the failures in a banner and exit code 1); `--force <name>` overwrites
+  an admin edit.
+- A rerun that writes anything to a scheduled episode takes it off the schedule first
+  and schedules it again at the end, so a run that stops partway leaves a draft (it
+  says so), not half an update going live. Run it again once the error is fixed.
+- The write record, row `episode-314` of `publish_records` in the site's D1 database, is
+  how the script knows the episode is its own. A restore point takes it back with the
+  content; don't delete it.
+- On release morning: the episode page, `/episodes/` and the home page show it, and in
+  the admin it is Published. EmDash logs only a failed scheduled publish, so there is
+  no "published" line to look for.
+- To undo a run: `npx wrangler d1 time-travel restore aph-production --bookmark=<printed>`
+  from `site/`, with `CLOUDFLARE_API_TOKEN` from `aph-cloudflare-production-token`. It
+  rolls back the whole database to that moment: topic submissions and sticker requests
+  made since are lost too, so prefer fixing by hand in the admin. An uploaded image stays in R2.
+
+### Rehearsal on staging (by Dec 30)
+
+Test entries are numbered 9313 and up, so they can't collide with real episodes. Use
+#313's material (its audio URL, notes, image, transcript) as the content. Each step
+with `--site staging`:
+
+| Step | Expect |
+|---|---|
+| Before anything: a restore point, then `schema/2026-12-20-create-publish-records.sh aph-site-staging` (from `site/`), twice | The table under "after"; the second run shows it under "before" too, unchanged |
+| Shell bundle (number 9313, slug, working title, release date, guests, sponsors): dry run, then run | A draft; guests and sponsor link made; the check fails on audio, image, notes and so on |
+| Change the working title and add a guest in the admin | |
+| Full bundle (same folder, the rest added, new title): run | Title left alone and listed (edited in both); the admin's guest kept; everything else written; all checks pass; scheduled for 1:05 AM Eastern on the release date |
+| Preview in the admin | Passed (Tim, Dec 20, on 9313 while scheduled): "Scheduled for December 29, 2026", with the notes, sponsors, the With line and the Last Calls |
+| Rerun unchanged | Nothing written |
+| Fix a typo in the notes; drop the first show-notes link | Notes updated; links renumbered in place; the last one listed as a leftover; back to draft. Delete it in the admin, rerun: scheduled again |
+| Make a Last Call link in the admin without its Episode | The check fails ("links' Episode") |
+| In the admin, change only the title of the full, scheduled episode; then fix a typo in the bundle's notes and rerun | Notes updated; title "edited in the admin, kept"; no conflict on show notes, photo credit or transcript; scheduled again |
+| Fix another typo in the bundle of the scheduled 9313 and rerun with `--at` 30 minutes ahead (done Dec 20, instead of the evening before its date) | Passed: notes updated, scheduled again; went live on time (5:08 PM Eastern), the live page had the fix and not the old text, and it is dated by its scheduled time |
+| 9315, scheduled for Dec 21 1:05 AM: change its title in the admin, let it autosave, don't click Publish (Tim, Dec 20) | Passed: live at 1:05 AM with the new title, no draft left over. Saving in the admin is a safe way to edit a scheduled episode |
+| An early publish undone (done Dec 20 on 9313, after "Publish changes"): unpublish in the admin, rerun, then `--reschedule` | The rerun holds it as a draft; `--reschedule` clears the early publish date and schedules it for its release time; the next rerun writes nothing |
+| Change the slug of the draft 9314 in the bundle and rerun, twice | First run writes the slug, the second writes nothing; after it goes live the new address works |
+| Move a show-notes link of 9313 to the trash in the admin; rerun; then `--force links`; rerun | The first rerun lists it ("removed in the admin") and leaves it; `--force links` brings it back from the trash; the last rerun writes nothing |
+| Change 9313's slug in the admin; rerun; then change it in the bundle too and rerun | First rerun: "edited in the admin, kept"; then listed as left alone (`--force slug` would overwrite) |
+| Schedule 9313 for another time in the admin, then drop the first show-notes link in the bundle and rerun; put the link back and rerun | First: still scheduled for the admin's time, with "STAYS SCHEDULED … check(s) FAIL" in a banner and exit code 1; then the same time, no banner |
+| Unschedule 9313 in the admin; rerun twice; then `--reschedule` | Both reruns leave it a draft; `--reschedule` schedules it |
+| #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes: Libsyn serves a scheduled episode's file before release (on Dec 20 #313's file answered with audio while the Libsyn feed's newest item was still #312; #313 is due Dec 22). If #314's doesn't, check its Libsyn setting ("media files are always available") |
+| A bundle that lists a host (e.g. "Moe Kiss") under `guests`: dry run | Refused before anything is written |
+| A second test entry (9314) with `--at` 10 minutes ahead | The cron publishes it on time: check `/YYYY/MM/DD/slug/`, the home page, `/episodes/`, a topic and a guest filter, `/search/`, `/sitemap-episodes.xml`, the sponsor box |
+| Overnight: a third (9315) with a release date of the next day | Passed: live at 1:05 AM Eastern (Dec 21) with nobody signed in |
+| After | Move the test entries, their links, Last Calls and sponsor links to the trash in the admin; check they're gone from search and the sitemap |
+
+Then on production, Jan 3–4: #314's dry run, then the real run, then Tim previews.
+
 ## Guests, once (#50)
 
 After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.

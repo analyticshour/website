@@ -44,7 +44,9 @@ deploy must never carry content.
 - **Content is never deployed.** Episodes, pages and hosts are entered in the
   production admin; the one-time import at cutover is the exception
   (`docs/production.md`), with its guests backfill (`import/guests.ts`, which
-  only gives guests to imported episodes that have none; Dec 19).
+  only gives guests to imported episodes that have none; Dec 19). A second
+  exception: new episodes are written by `publish/episode.ts` from the
+  runbook's bundle, within the limits in 0005 (Dec 19).
 - **Until cutover**, production's workers.dev address is behind Cloudflare
   Access (issue #47 said Access off; changed Dec 14 so nobody sees or claims
   the site before launch). No noindex tag anywhere (editor previews and the Propose a Topic
