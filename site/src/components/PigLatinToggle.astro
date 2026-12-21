@@ -1,23 +1,48 @@
 ---
-// Easter egg (#99): a small link at the top of an episode's transcript turns
-// the whole transcript into Pig Latin, and back. All in the browser: off on
-// every page load, nothing stored, no request. Without JavaScript there is no
-// link. Renders nothing itself; the script adds the link to .transcript-body.
+// Easter egg (#99): a switch at the top of an episode's transcript, "English"
+// on the left and "Igpay Atinlay" on the right, turns the whole transcript
+// into Pig Latin, and back. All in the browser: English on every page load,
+// nothing stored, no request. Without JavaScript there is no switch. Renders
+// nothing itself; the script adds the switch to .transcript-body, so it sits
+// on its own row under the "Episode Transcript" heading and, being inside the
+// <details>, shows only while the transcript is open.
 ---
 
 <script>
 	import { pigLatin } from "../utils/pig-latin";
 
-	const OFF = "Igpay Atinlay";
-	const ON = "Back to English";
-
+	let count = 0;
 	for (const body of document.querySelectorAll<HTMLElement>(".transcript-body")) {
+		const id = `pig-latin-${++count}`;
+
+		// A group named for what it chooses: screen readers read "Transcript language",
+		// then "English", then the switch, named by its "Igpay Atinlay" label, on or off.
+		const row = document.createElement("div");
+		row.className = "pig-latin-switch";
+		row.setAttribute("role", "group");
+		row.setAttribute("aria-label", "Transcript language");
+		row.lang = "en"; // the labels stay English while the transcript around them isn't
+
+		const english = document.createElement("span");
+		english.className = "pig-latin-label";
+		english.textContent = "English";
+		english.dataset.text = "English";
+
 		const button = document.createElement("button");
 		button.type = "button";
-		button.className = "pig-latin-toggle";
-		// The label says what a click does, so no aria-pressed (it would contradict it).
-		button.textContent = OFF;
-		body.insertBefore(button, body.firstChild); // not prepend(): the Workers types redefine it
+		button.className = "pig-latin-track";
+		button.setAttribute("role", "switch");
+		button.setAttribute("aria-checked", "false");
+		button.setAttribute("aria-labelledby", `${id}-on`);
+
+		const pig = document.createElement("span");
+		pig.className = "pig-latin-label";
+		pig.id = `${id}-on`;
+		pig.textContent = "Igpay Atinlay";
+		pig.dataset.text = "Igpay Atinlay";
+
+		for (const child of [english, button, pig]) row.appendChild(child); // not append(), as below
+		body.insertBefore(row, body.firstChild); // not prepend(): the Workers types redefine it
 		let on = false;
 
 		// Each text node's own words, kept to turn it back exactly.
@@ -25,14 +50,14 @@
 		const textNodes = () => {
 			const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
 				acceptNode: (node) =>
-					node.parentElement?.closest(".pig-latin-toggle, .transcript-source, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+					node.parentElement?.closest(".pig-latin-switch, .transcript-source, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
 			});
 			const nodes: Text[] = [];
 			while (walker.nextNode()) nodes.push(walker.currentNode as Text);
 			return nodes;
 		};
 
-		button.addEventListener("click", () => {
+		const flip = () => {
 			on = !on;
 			if (on) {
 				for (const node of textNodes()) {
@@ -46,29 +71,102 @@
 			}
 			if (on) body.lang = "en-x-piglatin";
 			else body.removeAttribute("lang");
-			button.textContent = on ? ON : OFF;
-		});
+			button.setAttribute("aria-checked", String(on));
+		};
+
+		// The switch is the one keyboard stop (Space and Enter, as a button) and flips it.
+		// For a mouse or a finger, each label selects its own side: clicking the side
+		// already selected changes nothing.
+		button.addEventListener("click", flip);
+		for (const label of [english, pig]) {
+			label.addEventListener("click", () => {
+				if ((label === pig) !== on) flip();
+				button.focus({ preventScroll: true });
+			});
+		}
 	}
 </script>
 
 <style is:global>
-	.transcript-body .pig-latin-toggle {
-		float: right;
-		margin: 0 0 8px 16px;
-		padding: 4px 0;
-		border: 0;
-		background: none;
-		font: 13px var(--body);
+	.transcript-body .pig-latin-switch {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 10px;
+		min-height: 44px;
+		margin: 0 0 16px;
+		font: 500 14px var(--body);
 		color: var(--muted);
-		text-decoration: underline dotted;
-		text-underline-offset: 3px;
-		cursor: pointer;
 	}
-	.transcript-body .pig-latin-toggle:hover {
+	.transcript-body .pig-latin-label {
+		display: inline-grid;
+		padding: 10px 0;
+		cursor: pointer;
+		user-select: none;
+	}
+	/* A hidden bold copy keeps each label as wide as its bold self, so the
+	   switch doesn't shift sideways when the selected side turns bold. */
+	.transcript-body .pig-latin-label::after {
+		content: attr(data-text);
+		content: attr(data-text) / ""; /* no alt text: never part of the switch's name */
+		height: 0;
+		font-weight: 600;
+		visibility: hidden;
+		overflow: hidden;
+	}
+	.transcript-body .pig-latin-switch:has([aria-checked="false"]) .pig-latin-label:first-child,
+	.transcript-body .pig-latin-switch:has([aria-checked="true"]) .pig-latin-label:last-child {
+		color: var(--text);
+		font-weight: 600;
+		cursor: default; /* already selected: clicking it changes nothing */
+	}
+	.transcript-body .pig-latin-label:hover {
 		color: var(--text-hover);
 	}
-	.transcript-body .pig-latin-toggle:focus-visible {
+	.transcript-body .pig-latin-track {
+		position: relative;
+		flex: 0 0 auto;
+		width: 44px;
+		height: 24px;
+		padding: 0;
+		border: 1px solid var(--muted);
+		border-radius: var(--radius-pill);
+		background: var(--line-soft);
+		cursor: pointer;
+		transition: background-color 0.15s, border-color 0.15s;
+	}
+	.transcript-body .pig-latin-track::after {
+		content: "";
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		background: var(--muted);
+		transition: transform 0.15s, background-color 0.15s;
+	}
+	.transcript-body .pig-latin-track[aria-checked="true"] {
+		border-color: var(--navy);
+		background: var(--navy);
+	}
+	.transcript-body .pig-latin-track[aria-checked="true"]::after {
+		transform: translateX(20px);
+		background: var(--aqua);
+	}
+	.transcript-body .pig-latin-track:focus-visible {
 		outline: 2px solid var(--text-hover);
-		outline-offset: 2px;
+		outline-offset: 3px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.transcript-body .pig-latin-track,
+		.transcript-body .pig-latin-track::after {
+			transition: none;
+		}
+	}
+	@media (forced-colors: active) {
+		.transcript-body .pig-latin-track::after {
+			background: ButtonText;
+		}
 	}
 </style>
