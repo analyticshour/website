@@ -344,8 +344,11 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
   what the site would hold. Then the real run asks for `publish 314`, prints a restore
   point, writes, checks, and schedules it (all pass) or leaves it a draft (with what is
   missing).
-- Preview it in the admin (Episodes → the episode → Preview). Edit a draft there if
-  needed: later runs keep admin edits. A scheduled one: see the next point.
+- Preview it in the admin (Episodes → the episode → Preview). Edit it there if needed,
+  draft or scheduled, and only save (autosave counts): the scheduled publish takes the
+  latest saved edits (staging, Dec 21: 9315 went live at 1:05 AM with the title Tim had
+  changed in the admin and only autosaved), and later runs keep admin edits. Changing it
+  in the bundle and rerunning works too.
 - **Never click "Publish now" or "Publish changes" on an episode before its release
   time** (scheduled, or a draft). Either publishes it at once and drops the schedule;
   a dialog that says it "publishes immediately" or will be "visible on the site
@@ -354,9 +357,6 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
   To undo: unpublish it in the admin, then rerun with `--reschedule`. Unpublishing alone
   keeps the early publish date, which would date the page (and its address) by the
   mistake; the script clears it before scheduling (tested on staging, Dec 20).
-  Whether an edit saved in the admin without Publish goes live with the episode at its
-  time is being tested on staging (9315, Dec 21; this point will say the result). Until
-  then, change a scheduled episode in the bundle and rerun the script.
 - Rerun as often as needed: a rerun with nothing new changes nothing.
 - `--draft` keeps it a draft this run (and takes it off the schedule); to hold a scheduled one
   across runs, unschedule it in the admin instead (a draft the script made stays one only
@@ -397,8 +397,8 @@ with `--site staging`:
 | Fix a typo in the notes; drop the first show-notes link | Notes updated; links renumbered in place; the last one listed as a leftover; back to draft. Delete it in the admin, rerun: scheduled again |
 | Make a Last Call link in the admin without its Episode | The check fails ("links' Episode") |
 | In the admin, change only the title of the full, scheduled episode; then fix a typo in the bundle's notes and rerun | Notes updated; title "edited in the admin, kept"; no conflict on show notes, photo credit or transcript; scheduled again |
-| Fix another typo on the scheduled 9313 the evening before its date (set the release date to the next day first) | It stays scheduled; next morning the live page has the fix (the cron publishes the latest edits). Not done yet |
-| 9315, scheduled for Dec 21 1:05 AM: change its title in the admin, let it autosave, don't click Publish (Tim, Dec 20) | Result Dec 21: live with the new title or the old one? It decides how a scheduled episode can be edited in the admin |
+| Fix another typo in the bundle of the scheduled 9313 and rerun with `--at` 30 minutes ahead (done Dec 20, instead of the evening before its date) | Passed: notes updated, scheduled again; went live on time (5:08 PM Eastern), the live page had the fix and not the old text, and it is dated by its scheduled time |
+| 9315, scheduled for Dec 21 1:05 AM: change its title in the admin, let it autosave, don't click Publish (Tim, Dec 20) | Passed: live at 1:05 AM with the new title, no draft left over. Saving in the admin is a safe way to edit a scheduled episode |
 | An early publish undone (done Dec 20 on 9313, after "Publish changes"): unpublish in the admin, rerun, then `--reschedule` | The rerun holds it as a draft; `--reschedule` clears the early publish date and schedules it for its release time; the next rerun writes nothing |
 | Change the slug of the draft 9314 in the bundle and rerun, twice | First run writes the slug, the second writes nothing; after it goes live the new address works |
 | Move a show-notes link of 9313 to the trash in the admin; rerun; then `--force links`; rerun | The first rerun lists it ("removed in the admin") and leaves it; `--force links` brings it back from the trash; the last rerun writes nothing |
@@ -408,7 +408,7 @@ with `--site staging`:
 | #314's audio URL, as soon as Tony uploads it to Libsyn (scheduled, not released), in a dry run | The audio check passes: Libsyn serves a scheduled episode's file before release (on Dec 20 #313's file answered with audio while the Libsyn feed's newest item was still #312; #313 is due Dec 22). If #314's doesn't, check its Libsyn setting ("media files are always available") |
 | A bundle that lists a host (e.g. "Moe Kiss") under `guests`: dry run | Refused before anything is written |
 | A second test entry (9314) with `--at` 10 minutes ahead | The cron publishes it on time: check `/YYYY/MM/DD/slug/`, the home page, `/episodes/`, a topic and a guest filter, `/search/`, `/sitemap-episodes.xml`, the sponsor box |
-| Overnight: a third (9315) with a release date of the next day | Live at 1:05 AM Eastern with nobody signed in; check in the morning |
+| Overnight: a third (9315) with a release date of the next day | Passed: live at 1:05 AM Eastern (Dec 21) with nobody signed in |
 | After | Move the test entries, their links, Last Calls and sponsor links to the trash in the admin; check they're gone from search and the sitemap |
 
 Then on production, Jan 3–4: #314's dry run, then the real run, then Tim previews.

@@ -132,9 +132,12 @@ For #314 it runs once, at the end.
 release time** (scheduled, or a draft). Either publishes it at once and drops the
 schedule; a dialog that says it "publishes immediately" or will be "visible on the site
 immediately" is the sign to cancel (staging, Dec 20). The next run then shows a banner: unpublish it in the
-admin and rerun with `--reschedule`. How to edit a scheduled episode in the admin
-safely is being tested on staging (Dec 21; this paragraph will say the result); until
-then, change it in the bundle and rerun.
+admin and rerun with `--reschedule`.
+
+**Editing a scheduled episode in the admin is safe if you only save** (autosave counts):
+the scheduled publish takes the latest saved edits (staging, Dec 21: 9315 went live at
+1:05 AM with the title Tim had changed in the admin and only autosaved). Later runs keep
+those edits. Changing it in the bundle and rerunning works too.
 
 **Admin edits.** The script keeps a record of what it wrote, outside the bundle, in the
 site's own D1 database: table `publish_records`, row `episode-314` (a bonus episode's is
