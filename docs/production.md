@@ -392,7 +392,7 @@ with `--site staging`:
 | Shell bundle (number 9313, slug, working title, release date, guests, sponsors): dry run, then run | A draft; guests and sponsor link made; the check fails on audio, image, notes and so on |
 | Change the working title and add a guest in the admin | |
 | Full bundle (same folder, the rest added, new title): run | Title left alone and listed (edited in both); the admin's guest kept; everything else written; all checks pass; scheduled for 1:05 AM Eastern on the release date |
-| Preview in the admin | The page as it will go live, "Scheduled for …", Last Calls grouped by person |
+| Preview in the admin | Passed (Tim, Dec 20, on 9313 while scheduled): "Scheduled for December 29, 2026", with the notes, sponsors, the With line and the Last Calls |
 | Rerun unchanged | Nothing written |
 | Fix a typo in the notes; drop the first show-notes link | Notes updated; links renumbered in place; the last one listed as a leftover; back to draft. Delete it in the admin, rerun: scheduled again |
 | Make a Last Call link in the admin without its Episode | The check fails ("links' Episode") |
