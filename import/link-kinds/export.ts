@@ -7,7 +7,8 @@
 // in the repository.
 //
 // Scope: every link not in the trash, with or without a Kind, on
-//   - episodes #250 and later, scheduled ones and drafts included;
+//   - episodes #250 and later, scheduled ones and drafts included (a draft with
+//     no number and no date is left out: nothing says it is recent);
 //   - episodes with no number (bonus) released on or after #250's release date.
 // A link's episode is its own Episode, or its Last Call's when it has none
 // (counted in the report). One row per link, newest episode first (one with no
@@ -161,7 +162,7 @@ const direct = new Set(rows.filter((r) => r.own_episode).map((r) => r.link_id));
 const onlyD1 = [...direct].filter((id) => !apiIds.has(id));
 const onlyApi = [...apiIds].filter((id) => !direct.has(id));
 if (onlyD1.length || onlyApi.length)
-	die(`the two counts differ: D1 ${direct.size}, content API ${apiIds.size}. Only in D1: ${onlyD1.join(", ") || "none"}. Only in the API: ${onlyApi.join(", ") || "none"}. Nothing was written; if someone was editing links, run it again`);
+	die(`the two counts differ: D1 ${direct.size}, content API ${apiIds.size}. Only in D1: ${onlyD1.join(", ") || "none"}. Only in the API: ${onlyApi.join(", ") || "none"}. Nothing was written; run it again if someone was editing links, or publish an episode's saved changes to its Links first`);
 
 const esc = (v: string | number | null) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 const line = (r: (typeof rows)[number]) =>
@@ -174,7 +175,7 @@ writeFileSync(args.out!, [COLUMNS.join(","), ...rows.map(line)].join("\n") + "\n
 const count = (kind: string | null) => rows.filter((r) => r.kind === kind).length;
 const unknown = [...new Set(rows.map((r) => r.kind))].filter((k) => k !== null && !(KINDS as readonly string[]).includes(k));
 const withLinks = new Set(rows.map((r) => r.episode_id));
-const list = (title: string, found: typeof rows) => {
+const list = (title: string, found: Row[]) => {
 	console.log(`${title}: ${found.length}`);
 	for (const r of found) console.log(`  ${r.link_id} ${r.episode_number === null ? r.episode_title : `#${r.episode_number}`}: ${r.link_title}`);
 };
@@ -185,7 +186,9 @@ for (const e of scoped) if (!withLinks.has(e.id)) console.log(`  no links: ${e.d
 console.log(`no Kind: ${count(null)}`);
 for (const k of KINDS) console.log(`  ${k}: ${count(k)}`);
 console.log(`Kinds not on the list: ${unknown.length ? unknown.map((k) => `"${k}" (${count(k)})`).join(", ") : "none"}`);
+list("on a Kind that isn't on the list", rows.filter((r) => r.kind && unknown.includes(r.kind)));
 list("no Episode set, in scope through their Last Call", viaCall);
-console.log(`anywhere on the site, links with no episode at all: ${all.filter((r) => !r.episode_id).length}; on an episode in the trash: ${all.filter((r) => r.episode_trashed).length}`);
+list("anywhere on the site, with no episode at all (not in the CSV)", all.filter((r) => !r.episode_id));
+list("anywhere on the site, on an episode in the trash (not in the CSV)", all.filter((r) => r.episode_trashed));
 list("with admin changes not yet published (the CSV has the live values)", rows.filter((r) => r.pending));
 list("a title or URL a spreadsheet could read as a formula", rows.filter((r) => /^[=+@-]/.test(r.link_title ?? "") || /^[=+@-]/.test(r.url ?? "")));
