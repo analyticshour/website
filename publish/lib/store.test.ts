@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { WriteRecord } from "./record.ts";
-import { d1Store, inline, storeOver } from "./store.ts";
+import { d1Ids, d1Run, inline, storeOver } from "./store.ts";
 
 // The table as schema/2026-12-20-create-publish-records.sh makes it.
 const ddl = /CREATE TABLE IF NOT EXISTS publish_records \([\s\S]*?\n\);/.exec(readFileSync(new URL("../../schema/2026-12-20-create-publish-records.sh", import.meta.url), "utf8"))![0];
@@ -45,7 +45,7 @@ test("inline quotes parameters for wrangler's --command", () => {
 	assert.throws(() => inline("SELECT 1", ["x"]));
 });
 
-test("d1Store: the API request, its answer, and retries", async () => {
+test("d1Run: the API request, its answer, and retries", async () => {
 	const seen: { url: string; auth: string; body: { sql: string; params: unknown[] } }[] = [];
 	const answers: (() => Response)[] = [
 		() => { throw new TypeError("fetch failed"); },
@@ -57,7 +57,7 @@ test("d1Store: the API request, its answer, and retries", async () => {
 		seen.push({ url, auth: String((init.headers as Record<string, string>).Authorization), body: JSON.parse(String(init.body)) });
 		return answers.shift()!();
 	}) as unknown as typeof fetch;
-	const s = d1Store("acct", "db-id", "aph-site-staging", "tok", fake, 1);
+	const s = storeOver(d1Run("acct", "db-id", "aph-site-staging", "tok", fake, 1), "D1");
 	assert.equal((await s.get("episode-314"))?.entryId, "01X"); // after a network error and a 503
 	assert.equal(seen.length, 3);
 	assert.equal(seen[0].url, "https://api.cloudflare.com/client/v4/accounts/acct/d1/database/db-id/query");
@@ -65,4 +65,11 @@ test("d1Store: the API request, its answer, and retries", async () => {
 	assert.deepEqual(seen[0].body, { sql: "SELECT record FROM publish_records WHERE key = ?", params: ["episode-314"] });
 	await assert.rejects(s.get("episode-1"), /no such table/); // a 400 isn't retried
 	assert.equal(seen.length, 4);
+});
+
+test("d1Ids finds each database in site/wrangler.jsonc", () => {
+	const siteDir = new URL("../../site", import.meta.url).pathname.replaceAll("%20", " ");
+	const [staging, production] = ["aph-site-staging", "aph-production"].map((n) => d1Ids(siteDir, n));
+	assert.notEqual(staging.databaseId, production.databaseId);
+	assert.throws(() => d1Ids(siteDir, "nope"), /no account id or D1 database nope/);
 });

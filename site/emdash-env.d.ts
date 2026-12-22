@@ -52,6 +52,9 @@ export interface LastCall {
   giver_name?: string;
   description?: string;
   timestamp?: string;
+  episode_label?: string;
+  episode_date?: string;
+  link_titles?: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
@@ -72,6 +75,8 @@ export interface Link {
   last_status?: string;
   added_by?: string;
   archive_url?: string;
+  episode_label?: string;
+  episode_date?: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
