@@ -228,6 +228,8 @@ if (dry) {
 // Write
 
 let interrupted = false;
+/** Each link as it was just before its write. */
+const baseline = new Map<string, Item>();
 if (todo.length) {
 	if (production) {
 		const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -249,34 +251,54 @@ if (todo.length) {
 		interrupted = true;
 	});
 
+	/** What to do after a failed write: tried a few times, since the connection may still be down. */
+	async function recheck<T>(failure: string, work: () => Promise<T>): Promise<T> {
+		for (const wait of [1, 3, 10]) {
+			await new Promise((r) => setTimeout(r, wait * 1000));
+			try {
+				return await work();
+			} catch {}
+		}
+		throw new Error(`${failure}, and it couldn't be checked or undone: the change may be waiting as an unpublished draft, which a rerun skips. Look at the link in the admin: publish the draft or discard it`);
+	}
+
 	async function write(c: Change) {
 		// Read again: someone may have edited it since the list was read. _rev makes the save fail if anyone does from here on.
 		const now = await getLink(c.id);
 		const v = verdict(c, now);
 		if (v === "done") return void done.push(c);
 		if (v !== null) return void skipped.push({ c, why: v });
+		let gone = false;
+		let changed = false;
+		let live = false;
 		const data: Record<string, string> = {};
 		if (c.want.kind !== c.was.kind) data.kind = c.want.kind;
 		if (c.want.label !== c.was.label) data.label = c.want.label;
+		baseline.set(c.id, now!);
 		let saved: { item: Item; _rev?: string };
 		try {
 			saved = await client.request("PUT", path(c.id), { data, _rev: now!._rev });
 		} catch (e: any) {
 			// The answer may have been lost after it was saved: then a draft is waiting, and it can't be told from an editor's.
-			const after = await getLink(c.id);
-			throw new Error(`saving failed (${e.message})${after && pending(after) ? "; the link now has an unpublished change: check it in the admin" : ""}`);
+			const link = await recheck(`saving failed (${e.message})`, () => getLink(c.id));
+			throw new Error(`saving failed (${e.message})${link && pending(link) ? "; the link now has an unpublished change: check it in the admin" : ""}`);
 		}
 		try {
 			await client.request("POST", `${path(c.id)}/publish`, { _rev: saved._rev });
 		} catch (e: any) {
-			// The answer may have been lost after it went live.
-			const after = await getLink(c.id);
-			if (after && verdict(c, after) !== "done") {
+			const failure = `publishing failed (${e.message})`;
+			await recheck(failure, async () => {
+				const link = await getLink(c.id);
+				if (!link) return void (gone = true);
+				if (verdict(c, link) === "done") return void (live = true); // only the answer was lost
+				if (!pending(link)) return; // discarded already, by a try whose answer was lost
 				// Take back this run's draft, and only this run's.
-				if (after.draftRevisionId !== saved.item.draftRevisionId) throw new Error(`publishing failed (${e.message}), and the link has changed since: check it in the admin`);
+				if (link.draftRevisionId !== saved.item.draftRevisionId) return void (changed = true);
 				await client.discardDraft(LINKS, c.id);
-				throw new Error(`publishing failed (${e.message}); the saved change was discarded`);
-			}
+			});
+			if (gone) throw new Error(`${failure}: the link is in the trash, or gone`);
+			if (changed) throw new Error(`${failure}, and the link has changed since: check it in the admin`);
+			if (!live) throw new Error(`${failure}; the saved change was discarded`);
 		}
 		applied.push(c);
 	}
@@ -300,18 +322,21 @@ if (todo.length) {
 // ---------------------------------------------------------------------------
 // Read back
 
-const after = await allLinks();
-const rest = (it: Item) => JSON.stringify(Object.entries(it.data).filter(([k]) => k !== "kind" && k !== "label").sort(([a], [b]) => a.localeCompare(b)));
+summary();
+if (interrupted) console.log("stopped early: run it again for the rest");
+const after = await allLinks().catch((e: any) => {
+	console.error(`couldn't read the links back (${e.message}). Run it again: it checks the links already done`);
+	process.exit(1);
+});
+const rest = (it: Item) => JSON.stringify(Object.entries(it.data).filter(([k, v]) => k !== "kind" && k !== "label" && v != null).sort(([a], [b]) => a.localeCompare(b)));
 const wrong: string[] = [];
 for (const c of [...applied, ...done]) {
 	const it = after.get(c.id);
-	const was = before.get(c.id)!;
+	const was = baseline.get(c.id) ?? before.get(c.id)!;
 	const v = verdict(c, it);
 	if (v !== "done") wrong.push(`${describe(c)}: ${v ?? "still has the old values"} (${c.id})`);
 	else if (it!.publishedAt !== was.publishedAt) wrong.push(`${describe(c)}: publish date ${was.publishedAt} is now ${it!.publishedAt} (${c.id})`);
 	else if (rest(it!) !== rest(was)) wrong.push(`${describe(c)}: another field changed too (${c.id})`);
 }
-summary();
-if (interrupted) console.log(`stopped early: ${todo.length - applied.length - failed.length} or fewer left; run it again`);
-console.log(wrong.length ? `read back: ${wrong.length} DON'T match:\n  ${wrong.join("\n  ")}` : `read back: all ${applied.length + done.length} have the reviewed values, live, with their publish date and other fields unchanged`);
+console.log(wrong.length ? `read back: ${wrong.length} DON'T match:\n  ${wrong.join("\n  ")}` : `read back: all ${applied.length + done.length} have the reviewed values, live, with their publish date and other stored fields unchanged`);
 process.exitCode = wrong.length || failed.length || interrupted ? 1 : 0;
