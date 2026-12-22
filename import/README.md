@@ -204,6 +204,20 @@ first. Production: `docs/production.md`, "Guests, once".
 EMDASH_TOKEN=... EMDASH_HEADERS=... node import/guests.ts --url <site> --dry-run
 ```
 
+## Link Kinds (one-time)
+
+Sets the Kinds Tim reviewed in a Sheet, for links on #250 and later (#110; decision 0002, third exception). Both scripts read their credentials from the keychain (`docs/credentials.md`); the CSVs are in `../design-handoff/`, not in the repository.
+
+1. `link-kinds/export.ts` writes `link-kinds-export.csv`: every link in scope, read from production. It writes nothing else.
+2. Tim reviews it in a Sheet (`kind` is the reviewed Kind) and saves that as `link-kinds-reviewed.csv`. Don't run the export again before step 3: the apply compares with it.
+3. `link-kinds/apply.ts` writes the Kinds that changed, and one label ("Netflix" on #271), through the content API. It checks both CSVs in full first, skips and lists any link edited since the export, takes a restore point, and reads every link back. A rerun only does what is left.
+
+```bash
+node import/link-kinds/export.ts
+node import/link-kinds/apply.ts --site production --dry-run
+node import/link-kinds/apply.ts --site production   # Tim, in a terminal: asks for a typed confirmation
+```
+
 ## Before running against staging
 
 - Run `schema/2026-12-11-add-episode-title.sh`, `schema/2026-12-12-create-links-and-last-calls.sh` and `schema/2026-12-12-create-topics-taxonomy.sh` there first. Episodes need a `title` field, links the `links` collection, topics the `topics` taxonomy. Then run the other `schema/2026-12-12-*` scripts for links and Last Calls, ending with `schema/2026-12-12-last-calls-links-view.sh`.

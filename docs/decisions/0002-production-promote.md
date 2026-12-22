@@ -46,7 +46,12 @@ deploy must never carry content.
   (`docs/production.md`), with its guests backfill (`import/guests.ts`, which
   only gives guests to imported episodes that have none; Dec 19). A second
   exception: new episodes are written by `publish/episode.ts` from the
-  runbook's bundle, within the limits in 0005 (Dec 19).
+  runbook's bundle, within the limits in 0005 (Dec 19). A third exception,
+  one time (approved by Tim, Dec 20; #110): `import/link-kinds/apply.ts` sets
+  the Kind, and one link's label, that Tim reviewed in a Sheet, on existing
+  links on #250 and later. Only those two fields, only the links listed in the
+  reviewed CSV, and never a link edited in the admin since the export. It takes
+  a restore point first, and only Tim runs it.
 - **Until cutover**, production's workers.dev address is behind Cloudflare
   Access (issue #47 said Access off; changed Dec 14 so nobody sees or claims
   the site before launch). No noindex tag anywhere (editor previews and the Propose a Topic
