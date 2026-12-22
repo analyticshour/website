@@ -61,12 +61,12 @@ const target = (relation: string) =>
  * episode that isn't live yet can hold its latest title in a draft revision, as
  * the admin shows it; a live one's unpublished changes don't count.
  */
+const latest = (f: string) => `CASE WHEN json_type(d.data, '$.${f}') IS NULL THEN e.${f} ELSE json_extract(d.data, '$.${f}') END`;
 const select = (collection: Collection) => `
 SELECT x.id, x.slug, (x.draft_revision_id IS NOT NULL AND x.draft_revision_id IS NOT x.live_revision_id) AS pending,
 	${COPIED[collection].map((f) => `x.${f}`).join(", ")},
 	${collection === "links" ? `x.label, x.url, x.position, ${target("links_last_call")} AS call_group` : "x.translation_group"},
-	COALESCE(json_extract(d.data, '$.title'), e.title) AS e_title,
-	COALESCE(json_extract(d.data, '$.episode_number'), e.episode_number) AS e_number,
+	${latest("title")} AS e_title, ${latest("episode_number")} AS e_number,
 	e.status AS e_status, e.published_at AS e_published_at, e.scheduled_at AS e_scheduled_at
 FROM ec_${collection} x
 LEFT JOIN ec_episodes e ON e.translation_group = ${target(`${collection}_episode`)} AND e.deleted_at IS NULL

@@ -332,8 +332,9 @@ format and what a run does: `publish/README.md`. Why the script may write conten
 decision 0005. It reads its credentials from the keychain itself
 (`aph-production-emdash-media-token` and `aph-cloudflare-production-token`; on staging
 the staging items), so nothing needs exporting. Once per database, before the first
-run: `schema/2026-12-20-create-publish-records.sh` (the write records' table; on
-production `npm run deploy:production` runs it).
+run: `schema/2026-12-20-create-publish-records.sh` (the write records' table) and
+`schema/2026-12-22-episode-columns.sh` (the admin lists' episode columns); on
+production `npm run deploy:production` runs both, and the script refuses to run without them.
 
 ```bash
 node publish/episode.ts ~/APH/episodes/314-the-slug --site production --dry-run
@@ -423,8 +424,11 @@ Last Calls lists show and sort by each record's episode (`#313: Title` and its d
 Last Calls also show their links' titles. EmDash can't look these up, so they are copies
 on each record ("auto-filled" in the form; don't edit them, a refresh puts them back).
 `publish/episode.ts` keeps them right on the links and Last Calls it writes. For
-everything else, run this **after changing an episode's title or date in the admin, or
-adding or changing a link or Last Call by hand**:
+everything else, run this **after changing an episode's title, number, date or schedule in
+the admin, or adding or changing a link or Last Call by hand** (trashing, bringing back
+from the trash and restoring an old revision count too). An episode going live at its
+scheduled time needs no refresh. The first time: after `npm run deploy:production` has
+added the fields.
 
 ```bash
 node publish/refresh-episode-columns.ts --site production --dry-run
@@ -441,7 +445,8 @@ node publish/refresh-episode-columns.ts --site production
   (decision 0002, fourth exception). It needs `aph-cloudflare-production-token`, which it
   reads from the keychain itself.
 - To find an episode's records, type `#313` or part of its title in the list's search box.
-- An empty Episode column means the record has no episode, or a refresh is due. A record
+- An empty Episode column means the record has no episode, its episode
+  is in the trash, or a refresh is due. A record
   without an episode date shows its updated date in the Date column.
 - "Saved changes not yet published": that record gets the old copies back when its changes
   are published. Run it again after that.

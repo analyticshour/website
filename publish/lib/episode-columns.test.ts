@@ -111,6 +111,9 @@ test("an episode not live yet: its latest saved title counts; a live one's unpub
 	await s.refresh();
 	assert.equal(s.row("ec_links", "l4").episode_label, "#314: Saved later");
 	assert.equal(s.row("ec_links", "l1").episode_label, "#313: Year in Review");
+	s.db.exec(`UPDATE revisions SET data = '{"title":"Saved later","episode_number":null}'`); // its number cleared
+	assert.deepEqual(await s.refresh(), ["l4: episode_label"]);
+	assert.equal(s.row("ec_links", "l4").episode_label, "Saved later");
 });
 
 test("trash: trashed records are left alone, and a trashed episode's copies are cleared", async () => {

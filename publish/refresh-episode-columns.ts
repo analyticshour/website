@@ -53,11 +53,18 @@ if (site.cloudflare) {
 	} catch {}
 	if (!token) die(`the keychain has no ${site.cloudflare} (docs/credentials.md)`);
 }
-const ids = d1Ids(siteDir, site.d1);
-const run = token ? d1Run(ids.accountId, ids.databaseId, site.d1, token) : localRun(siteDir, site.d1);
+let run = localRun(siteDir, site.d1);
+if (token) {
+	try {
+		const { accountId, databaseId } = d1Ids(siteDir, site.d1);
+		run = d1Run(accountId, databaseId, site.d1, token);
+	} catch (e: any) {
+		die(e.message);
+	}
+}
 
-const read = (): Promise<Entry[]> =>
-	readEntries(run).catch((e: any) => die(`${e.message}${/no such column/.test(e.message) ? ". Run schema/2026-12-22-episode-columns.sh on it first (on production: npm run deploy:production)" : ""}`));
+const read = (context = ""): Promise<Entry[]> =>
+	readEntries(run).catch((e: any) => die(`${context}${e.message}${/no such column/.test(e.message) ? ". Run schema/2026-12-22-episode-columns.sh on it first (on production: npm run deploy:production)" : ""}`));
 const each = (what: (c: Collection) => string) => (Object.keys(COPIED) as Collection[]).map(what).join(", ");
 
 const entries = await read();
@@ -92,8 +99,9 @@ if (dry) {
 		console.log(`restore point: ${bookmark}\n  to undo: npx wrangler d1 time-travel restore ${site.d1} --bookmark=${bookmark} (from site/; it also undoes anything else saved to the site since)`);
 	}
 	const start = Date.now();
-	await writeCopies(run, todo).catch((e: any) => die(`${e.message}. Some records may be written already; run it again for the rest`));
-	const left = changed(await read());
+	// Locally the values go on wrangler's command line, whose statements have a size limit.
+	await writeCopies(run, todo, token ? 500 : 100).catch((e: any) => die(`${e.message}. Some records may be written already; run it again for the rest`));
+	const left = changed(await read("written, but it couldn't be read back (run --dry-run to check): "));
 	console.log(`wrote ${todo.length} records (${each((c) => `${count(todo, c)} ${NAMES[c]}`)}) in ${((Date.now() - start) / 1000).toFixed(1)} s`);
 	if (left.length) {
 		console.error(`read back: ${left.length} still differ (changed meanwhile?). Run it again:\n${left.map(describe).join("\n")}`);

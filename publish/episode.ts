@@ -8,15 +8,14 @@
 // The bundle (publish/README.md) is the runbook's working copy; EmDash is the
 // episode's final home. The script writes it through EmDash's content API:
 // the episode, its guests and topics, its Last Calls and links (every link with
-// its Episode set, a Last Call's links too), and its sponsor links. (The episode
-// columns of the admin's lists on those records go in by SQL, last:
-// lib/episode-columns.ts.) Then it runs
+// its Episode set, a Last Call's links too), and its sponsor links. Then it runs
 // the completeness check (lib/check.ts) on what the site holds. All pass: the
 // episode is scheduled for 1:05 AM Eastern on its release date. Any fail: it
 // stays a draft and the check lists what is missing, except that an episode Tim
 // scheduled in the admin stays scheduled, and the run ends with the failures in
 // a banner and exit code 1 (Tim, Dec 20). --draft keeps it a draft whatever the
-// check says.
+// check says. Last, it copies the episode columns of the admin's lists onto those
+// links and Last Calls, by SQL (lib/episode-columns.ts).
 //
 // It works in stages. A key the bundle leaves out is left as it is on the site,
 // so an early run can create a shell (number, working title, release date,
@@ -142,10 +141,14 @@ const keychain = (service: string): string => {
 // slug, which may change until it goes live, so it is also looked for by its
 // bundle folder (and then moved to the new slug's key).
 const siteDir = resolve(repo, "site");
-let run: Run;
+let run!: Run;
 if (site.d1) {
-	const { accountId, databaseId } = d1Ids(siteDir, site.d1);
-	run = d1Run(accountId, databaseId, site.d1, keychain(site.cloudflare!));
+	try {
+		const { accountId, databaseId } = d1Ids(siteDir, site.d1);
+		run = d1Run(accountId, databaseId, site.d1, keychain(site.cloudflare!));
+	} catch (e: any) {
+		die(e.message);
+	}
 } else run = localRun(siteDir, "aph-site-staging");
 const store: RecordStore = storeOver(run, `${site.d1 ? `D1 ${site.d1}` : "local D1 aph-site-staging"}, table ${TABLE}`);
 const recKey = recordKey(m.episode_number, m.slug);
@@ -261,7 +264,7 @@ async function fields(collection: string, need: string[]): Promise<{ fields: Map
 	const col = body?.data?.item ?? body?.item;
 	const map = new Map<string, Field>((col?.fields ?? []).map((f: Field) => [f.slug, f]));
 	const missing = need.filter((f) => !map.has(f));
-	if (missing.length) die(`${url}: ${collection} has no field(s) ${missing.join(", ")}; nothing was written`);
+	if (missing.length) die(`${url}: ${collection} has no field(s) ${missing.join(", ")}; nothing was written${missing.some((f) => ["episode_label", "episode_date", "link_titles"].includes(f)) ? ". Run schema/2026-12-22-episode-columns.sh on it first (on production: npm run deploy:production)" : ""}`);
 	return { fields: map, hasSeo: col?.hasSeo === true };
 }
 const ep = await fields(EPISODES, ["title", "episode_number", "audio_url", "show_notes", "featured_image", "photo_credit", "transcript_source", "transcript", "legacy_path"]);
