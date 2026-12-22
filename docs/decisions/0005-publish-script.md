@@ -24,6 +24,13 @@ Limits:
   removal in the admin.
 - It **never touches pages** (nor hosts, sponsors or imported episodes; it adds
   guest terms and sponsor links for its own episodes).
+- It writes through the content API, except the **episode columns** of the
+  admin's Links and Last Calls lists (`episode_label`, `episode_date`,
+  `link_titles`; Tim, Dec 21; #111). Those it copies by SQL onto the links and
+  Last Calls its record names, at the end of each run, with the code
+  `publish/refresh-episode-columns.ts` uses (0002, fourth exception). They are
+  left out of the write record's hashes, so neither script's copies ever count
+  as an edit made in the admin.
 - It takes a **restore point** (D1 Time Travel bookmark) before writing.
 - **Only Tim runs it.** On production it asks for a typed confirmation, so it
   needs a terminal.

@@ -8,7 +8,9 @@
 // The bundle (publish/README.md) is the runbook's working copy; EmDash is the
 // episode's final home. The script writes it through EmDash's content API:
 // the episode, its guests and topics, its Last Calls and links (every link with
-// its Episode set, a Last Call's links too), and its sponsor links. Then it runs
+// its Episode set, a Last Call's links too), and its sponsor links. (The episode
+// columns of the admin's lists on those records go in by SQL, last:
+// lib/episode-columns.ts.) Then it runs
 // the completeness check (lib/check.ts) on what the site holds. All pass: the
 // episode is scheduled for 1:05 AM Eastern on its release date. Any fail: it
 // stays a draft and the check lists what is missing, except that an episode Tim
@@ -34,17 +36,18 @@
 // memory, never printed: the content and media token, staging's Access service
 // token, and the Cloudflare token for the restore point.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { BundleError, htmlBlocks, readBundle, releaseInstant, slugify, transcriptBlocks, type Bundle, type BundleLink } from "./lib/bundle.ts";
 import { completeness, type Facts } from "./lib/check.ts";
+import { changed, readEntries, writeCopies } from "./lib/episode-columns.ts";
 import { decide, hash, recordKey, type Child, type WriteRecord } from "./lib/record.ts";
-import { d1Store, localStore, type RecordStore } from "./lib/store.ts";
+import { d1Ids, d1Run, localRun, restorePointOf, storeOver, TABLE, type RecordStore, type Run } from "./lib/store.ts";
 import { isHostName, loadCorrections } from "../import/lib/guests.ts";
 import { contentHash, imageFieldValue, mediaIdentity, TargetLibrary } from "../import/lib/media.ts";
 import { withoutKeys } from "../import/lib/pt-keys.ts";
@@ -138,19 +141,13 @@ const keychain = (service: string): string => {
 // numbered episode's is found by its number. A bonus episode's is keyed by its
 // slug, which may change until it goes live, so it is also looked for by its
 // bundle folder (and then moved to the new slug's key).
-function d1Ids(name: string): { accountId: string; databaseId: string } {
-	const cfg = readFileSync(resolve(repo, "site", "wrangler.jsonc"), "utf8");
-	const accountId = /"account_id":\s*"([0-9a-f]{32})"/.exec(cfg)?.[1];
-	const databaseId = new RegExp(`"database_name":\\s*"${name}",\\s*"database_id":\\s*"([0-9a-f-]{36})"`).exec(cfg)?.[1];
-	if (!accountId || !databaseId) die(`site/wrangler.jsonc has no account id or D1 database ${name}`);
-	return { accountId: accountId!, databaseId: databaseId! };
-}
-const store: RecordStore = site.d1
-	? (() => {
-			const { accountId, databaseId } = d1Ids(site.d1);
-			return d1Store(accountId, databaseId, site.d1, keychain(site.cloudflare!));
-		})()
-	: localStore(resolve(repo, "site"), "aph-site-staging");
+const siteDir = resolve(repo, "site");
+let run: Run;
+if (site.d1) {
+	const { accountId, databaseId } = d1Ids(siteDir, site.d1);
+	run = d1Run(accountId, databaseId, site.d1, keychain(site.cloudflare!));
+} else run = localRun(siteDir, "aph-site-staging");
+const store: RecordStore = storeOver(run, `${site.d1 ? `D1 ${site.d1}` : "local D1 aph-site-staging"}, table ${TABLE}`);
 const recKey = recordKey(m.episode_number, m.slug);
 let oldRecKey: string | null = null;
 let before: WriteRecord | null = null;
@@ -270,8 +267,8 @@ async function fields(collection: string, need: string[]): Promise<{ fields: Map
 const ep = await fields(EPISODES, ["title", "episode_number", "audio_url", "show_notes", "featured_image", "photo_credit", "transcript_source", "transcript", "legacy_path"]);
 for (const f of ["show_notes", "photo_credit", "transcript"]) if (ep.fields.get(f)!.type !== "portableText") die(`${url}: episodes.${f} is not rich text; nothing was written`);
 if (!ep.hasSeo) die(`${url}: episodes has SEO turned off; nothing was written`);
-const lf = (await fields(LINKS, ["episode", "label", "url", "kind", "position", "last_call", "last_status", "archive_url", "last_checked"])).fields;
-const cf = (await fields(LAST_CALLS, ["episode", "giver_role", "giver_name", "description", "timestamp"])).fields;
+const lf = (await fields(LINKS, ["episode", "label", "url", "kind", "position", "last_call", "last_status", "archive_url", "last_checked", "episode_label", "episode_date"])).fields;
+const cf = (await fields(LAST_CALLS, ["episode", "giver_role", "giver_name", "description", "timestamp", "episode_label", "episode_date", "link_titles"])).fields;
 const sf = (await fields(SPONSOR_LINKS, ["episode", "sponsor", "url"])).fields;
 const rel = {
 	linkEpisode: lf.get("episode")!.validation?.relation ?? die("links.episode has no relation"),
@@ -415,12 +412,7 @@ if (!dry && siteName === "production") {
 }
 let restorePoint: string | null = null;
 if (!dry && site.d1) {
-	const out = spawnSync("npx", ["wrangler", "d1", "time-travel", "info", site.d1], {
-		cwd: resolve(repo, "site"),
-		encoding: "utf8",
-		env: { ...process.env, CLOUDFLARE_API_TOKEN: keychain(site.cloudflare!) },
-	});
-	restorePoint = /bookmark is '([0-9a-f-]+)'/.exec(`${out.stdout}${out.stderr}`)?.[1] ?? null;
+	restorePoint = restorePointOf(siteDir, site.d1, keychain(site.cloudflare!));
 	if (!restorePoint) die(`couldn't take a restore point for ${site.d1} (wrangler d1 time-travel info); nothing was written`);
 	console.log(`restore point: ${restorePoint}\n  to undo: npx wrangler d1 time-travel restore ${site.d1} --bookmark=${restorePoint} (from site/; files uploaded since stay in R2)`);
 }
@@ -915,6 +907,22 @@ if (!dry) {
 	await save();
 }
 finished = true;
+
+// The episode columns of the admin's lists (#111; lib/episode-columns.ts), on the
+// links and Last Calls this script made. Last, because they copy the title and
+// date the episode ended up with. They aren't in the record's hashes, so neither
+// this nor the refresh script makes a record look edited in the admin.
+let columnsFailed: string | null = null;
+if (!dry) {
+	try {
+		const mine = new Set([...Object.values(record.links), ...Object.values(record.lastCalls)].map((c) => c.id));
+		const outdated = changed((await readEntries(run)).filter((e) => mine.has(e.id)));
+		await writeCopies(run, outdated);
+		if (outdated.length) console.log(`  episode columns: ${outdated.length} link(s) and Last Call(s) updated`);
+	} catch (e: any) {
+		columnsFailed = e.message;
+	}
+}
 console.log(`\n${label}: ${result}${dry ? "\ndry run: nothing written" : `\nwrite record: ${recKey} (${store.where})`}`);
 if (!dry) console.log(`Preview it: admin → Episodes → ${facts.title ?? m.title} → Preview (${url}/_emdash/admin)`);
 if (heldDespite) {
@@ -927,4 +935,5 @@ if (liveEarly) {
 	const bar = "!".repeat(78);
 	console.error(`\n${bar}\n${label} HAS BEEN LIVE since ${liveEarly}, before its release time ${releaseAt}.\nThe script never unpublishes. If that wasn't meant: unpublish it in the admin, then rerun with\n--reschedule (the script clears the early date and schedules it for its release time).\nIf it was meant, rerun with --at ${liveEarly} and this stops.\n${bar}`);
 }
-if (conflicts.length || heldDespite || liveEarly) process.exitCode = 1;
+if (columnsFailed) console.error(`\nThe episode is written, but not the episode columns of the admin's Links and Last Calls lists (${columnsFailed}).\nRun this again, or publish/refresh-episode-columns.ts.`);
+if (conflicts.length || heldDespite || liveEarly || columnsFailed) process.exitCode = 1;

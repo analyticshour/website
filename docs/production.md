@@ -358,6 +358,9 @@ node publish/episode.ts ~/APH/episodes/314-the-slug --site production
   keeps the early publish date, which would date the page (and its address) by the
   mistake; the script clears it before scheduling (tested on staging, Dec 20).
 - Rerun as often as needed: a rerun with nothing new changes nothing.
+- It also fills in the episode columns of the admin's Links and Last Calls lists, on the
+  records it writes. After changing the episode's title or date in the admin, rerun this
+  or see "Refresh the episode columns" below.
 - `--draft` keeps it a draft this run (and takes it off the schedule); to hold a scheduled one
   across runs, unschedule it in the admin instead (a draft the script made stays one only
   with `--draft` on each run); `--at 2027-01-05T06:05:00Z`
@@ -412,6 +415,36 @@ with `--site staging`:
 | After | Move the test entries, their links, Last Calls and sponsor links to the trash in the admin; check they're gone from search and the sitemap |
 
 Then on production, Jan 3–4: #314's dry run, then the real run, then Tim previews.
+
+## Refresh the episode columns (#111)
+
+Tim only, from the main checkout on main (`git pull` first). In the admin, the Links and
+Last Calls lists show and sort by each record's episode (`#313: Title` and its date), and
+Last Calls also show their links' titles. EmDash can't look these up, so they are copies
+on each record ("auto-filled" in the form; don't edit them, a refresh puts them back).
+`publish/episode.ts` keeps them right on the links and Last Calls it writes. For
+everything else, run this **after changing an episode's title or date in the admin, or
+adding or changing a link or Last Call by hand**:
+
+```bash
+node publish/refresh-episode-columns.ts --site production --dry-run
+```
+
+```bash
+node publish/refresh-episode-columns.ts --site production
+```
+
+- The dry run lists what would change, with counts. The real run asks for `refresh <count>`,
+  prints a restore point, writes, and reads everything back. All 4,400 records take about
+  half a minute; a second run writes nothing.
+- It writes only the copied fields, by SQL, never an episode or anything the site shows
+  (decision 0002, fourth exception). It needs `aph-cloudflare-production-token`, which it
+  reads from the keychain itself.
+- To find an episode's records, type `#313` or part of its title in the list's search box.
+- An empty Episode column means the record has no episode, or a refresh is due. A record
+  without an episode date shows its updated date in the Date column.
+- "Saved changes not yet published": that record gets the old copies back when its changes
+  are published. Run it again after that.
 
 ## Guests, once (#50)
 

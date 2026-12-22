@@ -3,10 +3,13 @@
 // One row per episode, keyed "episode-314" or "bonus-<slug>". Kept with the
 // content it describes, so a D1 restore point takes both back together.
 //
+// lib/episode-columns.ts uses the same ways of running SQL.
 // Staging and production go through Cloudflare's D1 API with the restore-point
 // token; local goes through `wrangler d1 execute --local` (wrangler dev's copy).
 
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { WriteRecord } from "./record.ts";
 
 export type StoredRecord = { key: string; record: WriteRecord };
@@ -57,9 +60,10 @@ export function storeOver(run: Run, where: string): RecordStore {
 }
 
 /** Staging and production: Cloudflare's D1 API. The token is the D1 restore-point token, never printed. */
-export function d1Store(accountId: string, databaseId: string, databaseName: string, token: string, fetcher: typeof fetch = fetch, waitMs = 1000): RecordStore {
+export function d1Run(accountId: string, databaseId: string, databaseName: string, token: string, fetcher: typeof fetch = fetch, waitMs = 1000): Run {
 	// Each statement is safe to repeat (a read, an upsert of the same row, a rename that then matches
-	// nothing), so a network error, a timeout, a 429 or a 5xx is retried, three more times with backoff.
+	// nothing, the episode columns' same values again), so a network error, a timeout, a 429 or a 5xx
+	// is retried, three more times with backoff.
 	const run: Run = async (sql, params) => {
 		for (let attempt = 0; ; attempt++) {
 			try {
@@ -90,7 +94,22 @@ export function d1Store(accountId: string, databaseId: string, databaseName: str
 			});
 		return body.result?.[0]?.results ?? [];
 	};
-	return storeOver(run, `D1 ${databaseName}, table ${TABLE}`);
+	return run;
+}
+
+/** A D1 database's ids, from site/wrangler.jsonc. */
+export function d1Ids(siteDir: string, name: string): { accountId: string; databaseId: string } {
+	const cfg = readFileSync(resolve(siteDir, "wrangler.jsonc"), "utf8");
+	const accountId = /"account_id":\s*"([0-9a-f]{32})"/.exec(cfg)?.[1];
+	const databaseId = new RegExp(`"database_name":\\s*"${name}",\\s*"database_id":\\s*"([0-9a-f-]{36})"`).exec(cfg)?.[1];
+	if (!accountId || !databaseId) throw new Error(`site/wrangler.jsonc has no account id or D1 database ${name}`);
+	return { accountId, databaseId };
+}
+
+/** A D1 Time Travel bookmark for the database as it is now; null if wrangler gives none. */
+export function restorePointOf(siteDir: string, name: string, token: string): string | null {
+	const out = spawnSync("npx", ["--no-install", "wrangler", "d1", "time-travel", "info", name], { cwd: siteDir, encoding: "utf8", env: { ...process.env, CLOUDFLARE_API_TOKEN: token } });
+	return /bookmark is '([0-9a-f-]+)'/.exec(`${out.stdout}${out.stderr}`)?.[1] ?? null;
 }
 
 /** SQL text for wrangler's --command, which takes no parameters: each ? becomes a quoted literal. */
@@ -106,8 +125,8 @@ export function inline(sql: string, params: (string | null)[]): string {
 }
 
 /** Local: wrangler dev's database, through wrangler (slow, but only for trying the script out). */
-export function localStore(siteDir: string, databaseName: string): RecordStore {
-	const run: Run = async (sql, params) => {
+export function localRun(siteDir: string, databaseName: string): Run {
+	return async (sql, params) => {
 		const out = spawnSync("npx", ["--no-install", "wrangler", "d1", "execute", databaseName, "--local", "--json", "--command", inline(sql, params)], {
 			cwd: siteDir,
 			encoding: "utf8",
@@ -118,5 +137,4 @@ export function localStore(siteDir: string, databaseName: string): RecordStore {
 		const parsed = JSON.parse(out.stdout) as { results?: Record<string, unknown>[] }[];
 		return parsed[0]?.results ?? [];
 	};
-	return storeOver(run, `local D1 ${databaseName}, table ${TABLE}`);
 }

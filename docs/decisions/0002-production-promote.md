@@ -51,7 +51,14 @@ deploy must never carry content.
   the Kind, and one link's label, that Tim reviewed in a Sheet, on existing
   links on #250 and later. Only those two fields, only the links listed in the
   reviewed CSV, and never a link edited in the admin since the export. It takes
-  a restore point first, and only Tim runs it.
+  a restore point first, and only Tim runs it. A fourth exception (Tim, Dec 21;
+  #111): `publish/refresh-episode-columns.ts` writes the copied fields behind the
+  admin's Links and Last Calls lists, and only those: `episode_label` and
+  `episode_date` on both, `link_titles` on Last Calls. It writes them by SQL
+  (EmDash 1.7.1 keeps values written that way when a record is saved, and it
+  makes no revisions), only where they differ, after a restore point, and only
+  Tim runs it. There is no recurring job and no save hook: an episode's date
+  and title rarely change.
 - **Until cutover**, production's workers.dev address is behind Cloudflare
   Access (issue #47 said Access off; changed Dec 14 so nobody sees or claims
   the site before launch). No noindex tag anywhere (editor previews and the Propose a Topic

@@ -113,6 +113,8 @@ For #314 it runs once, at the end.
 3. If the episode is scheduled, takes it off the schedule before writing anything (a
    run that stops partway leaves a draft and says so; the next run carries on). Writes the episode, its guests and topics, its Last Calls and links (each link
    with its Episode set, a Last Call's links too), and the sponsor links.
+   The episode columns of the admin's Links and Last Calls lists are copied onto its
+   links and Last Calls at the very end (#111); they never count as admin edits.
 4. Runs the completeness check on what the site holds: title, number, audio URL
    (fetched: it must answer with audio), featured image, photo credit, SEO description
    (under 160 characters), show notes, transcript, publish date (still ahead), sponsors (listed, and

@@ -221,6 +221,10 @@
 			"supports": ["revisions"],
 			"routable": false,
 			"titleField": "giver_name",
+			"admin": {
+				"listColumns": ["episode_label", "link_titles"]
+			},
+			"dateField": "episode_date",
 			"fields": [
 				{
 					"slug": "episode",
@@ -265,6 +269,23 @@
 						"relationSide": "child",
 						"targetCollection": "links"
 					}
+				},
+				{
+					"slug": "episode_label",
+					"label": "Episode (auto-filled)",
+					"type": "string",
+					"searchable": true
+				},
+				{
+					"slug": "episode_date",
+					"label": "Episode date (auto-filled)",
+					"type": "datetime"
+				},
+				{
+					"slug": "link_titles",
+					"label": "Link titles (auto-filled)",
+					"type": "string",
+					"searchable": true
 				}
 			]
 		},
@@ -275,6 +296,10 @@
 			"supports": ["revisions"],
 			"routable": false,
 			"titleField": "label",
+			"admin": {
+				"listColumns": ["episode_label"]
+			},
+			"dateField": "episode_date",
 			"fields": [
 				{
 					"slug": "episode",
@@ -352,6 +377,17 @@
 					"slug": "archive_url",
 					"label": "Archive URL (used when the link is dead or hijacked)",
 					"type": "url"
+				},
+				{
+					"slug": "episode_label",
+					"label": "Episode (auto-filled)",
+					"type": "string",
+					"searchable": true
+				},
+				{
+					"slug": "episode_date",
+					"label": "Episode date (auto-filled)",
+					"type": "datetime"
 				}
 			]
 		},
