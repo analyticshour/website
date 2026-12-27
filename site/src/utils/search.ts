@@ -38,7 +38,7 @@ const SYNONYMS = [
 	["ab testing", "a b testing", "ab test", "a b test", "ab tests", "a b tests"],
 ].map((group) => group.map((s) => s.split(" ")));
 
-const SMALL_WORDS = new Set(
+export const SMALL_WORDS = new Set(
 	"a an and are as at be by did do does for from how in is it of on or that the this to was what when where who why with".split(" "),
 );
 

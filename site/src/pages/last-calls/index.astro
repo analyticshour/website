@@ -1,0 +1,316 @@
+---
+// The Last Calls catalog (#17): every link given as a Last Call, newest first,
+// 50 to a page. Filters, all in the address so a view can be shared: ?kind=,
+// ?person=, ?from= and ?to= (episode dates, YYYY-MM-DD) and ?q= (words).
+// A Last Call with no link isn't listed. The reading
+// and filtering are in utils/last-calls.ts.
+import { env } from "cloudflare:workers";
+import EpisodeLink from "../../components/EpisodeLink.astro";
+import Base from "../../layouts/Base.astro";
+import { episodeTitle, episodeUrl, formatEpisodeDate } from "../../utils/episodes";
+import { filterLastCalls, LAST_CALLS_PER_PAGE, lastCallFilters, lastCallOptions, lastCallsUrl, recentLastCallLinks, type LastCallLink } from "../../utils/last-calls";
+import type { Query } from "../../utils/search";
+
+const db = (env as unknown as { DB: D1Database }).DB;
+const query: Query = async <T,>(sql: string, params: (string | number)[] = []) => (await db.prepare(sql).bind(...params).all<T>()).results;
+
+let all: LastCallLink[] | null = null;
+try {
+	all = await recentLastCallLinks(query);
+} catch (e) {
+	console.error(`[last-calls] ${e instanceof Error ? `${e.name} ${e.message}` : e}`);
+	Astro.response.status = 503;
+}
+
+const options = lastCallOptions(all ?? []);
+const params = Astro.url.searchParams;
+const filters = lastCallFilters(params, options);
+const found = filterLastCalls(all ?? [], filters);
+const pages = Math.max(1, Math.ceil(found.length / LAST_CALLS_PER_PAGE));
+const page = Math.min(Math.max(1, Math.trunc(Number(params.get("page"))) || 1), pages);
+// The form sends its empty fields too, and an address can ask for what isn't
+// there: go to the address of what is shown, so that is the one people share.
+const own = new URL(lastCallsUrl(filters, page), Astro.url);
+if (all && ["q", "kind", "person", "from", "to", "page"].some((name) => params.get(name) !== own.searchParams.get(name))) return Astro.redirect(own.pathname + own.search);
+
+const shown = found.slice((page - 1) * LAST_CALLS_PER_PAGE, page * LAST_CALLS_PER_PAGE);
+const filtered = Object.values(filters).some(Boolean);
+const count = `${found.length.toLocaleString("en-US")} ${found.length === 1 ? "link" : "links"}`;
+const heading = `Last Calls${filters.person && ` from ${filters.person}`}${filters.kind && `: ${filters.kind}`}`;
+---
+
+<Base
+	title={page > 1 ? `${heading} (page ${page})` : heading}
+	description="Every book, article, podcast and tool the hosts and guests of the Analytics Power Hour have shared as a Last Call, by kind, person and date."
+	designed
+>
+	<section class="band">
+		<div class="container band-inner">
+			<div class="eyebrow band-eyebrow">From the end of the show</div>
+			<h1>{heading}</h1>
+			<p class="intro">We end most episodes by going around the horn and getting a “last call” from everyone: something they've read or seen or heard that they found noteworthy or interesting. Search and filter to dig into that smorgasbord of references!</p>
+			{
+				all && (
+					<form method="get" action="/last-calls/" class="filters">
+						<label class="field words">
+							<span>Search Last Calls</span>
+							<input type="search" name="q" value={filters.q} maxlength="200" placeholder="Title, person or episode" />
+						</label>
+						<label class="field">
+							<span>Kind</span>
+							<select name="kind">
+								<option value="">All kinds</option>
+								{options.kinds.map((k) => (
+									<option value={k} selected={k === filters.kind}>{k}</option>
+								))}
+							</select>
+						</label>
+						<label class="field">
+							<span>Shared by</span>
+							<select name="person">
+								<option value="">Everyone</option>
+								{([["Hosts", options.hosts], ["Guests", options.guests]] as const).map(([label, names]) =>
+									names.length ? (
+										<optgroup label={label}>
+											{names.map((n) => (
+												<option value={n} selected={n === filters.person}>{n}</option>
+											))}
+										</optgroup>
+									) : null,
+								)}
+							</select>
+						</label>
+						<label class="field">
+							<span>Episodes from</span>
+							<input type="date" name="from" value={filters.from} />
+						</label>
+						<label class="field">
+							<span>Episodes to</span>
+							<input type="date" name="to" value={filters.to} />
+						</label>
+						<div class="actions">
+							<button type="submit">Show</button>
+							{filtered && <a href="/last-calls/">Clear</a>}
+						</div>
+					</form>
+				)
+			}
+		</div>
+	</section>
+
+	<div class="container list">
+		{
+			!all ? (
+				<p>
+					The Last Calls can't be loaded right now. Please try again later, or browse <a href="/episodes/">all episodes</a>.
+				</p>
+			) : (
+				<p class="count" role="status">
+					{found.length ? count : filtered ? "No Last Calls match. Try removing a filter." : "No Last Calls yet."}
+					{pages > 1 && `, page ${page} of ${pages}`}
+				</p>
+			)
+		}
+		{
+			shown.length > 0 && (
+				<ol class="calls">
+					{shown.map(({ link, giver, episode }) => {
+						const date = formatEpisodeDate(episode.publishedAt, "short");
+						return (
+							<li>
+								<div class="what">
+									<EpisodeLink link={link} />
+								</div>
+								<div class="meta">
+									{giver && <span class="giver">{giver}</span>}
+									<a href={episodeUrl(episode) ?? "/episodes/"}>{episodeTitle(episode)}</a>
+									{date && <span class="date">{date}</span>}
+								</div>
+							</li>
+						);
+					})}
+				</ol>
+			)
+		}
+		{
+			pages > 1 && (
+				<nav class="pager" aria-label="Pages">
+					{page > 1 ? <a href={lastCallsUrl(filters, page - 1)}>← Newer</a> : <span />}
+					{page < pages ? <a href={lastCallsUrl(filters, page + 1)}>Older →</a> : <span />}
+				</nav>
+			)
+		}
+	</div>
+</Base>
+
+<style>
+	.band {
+		background: var(--navy);
+		color: #fff;
+	}
+	.band-inner {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding-top: 40px;
+		padding-bottom: 48px;
+	}
+	.band-eyebrow {
+		color: var(--aqua);
+	}
+	.band h1 {
+		margin: 0;
+		font-weight: 700;
+		font-size: clamp(32px, 4.6vw, 54px);
+		line-height: 1.08;
+		letter-spacing: -0.02em;
+	}
+	.intro {
+		margin: 0;
+		max-width: 640px;
+		font-size: 17px;
+		color: var(--on-navy);
+	}
+	.filters {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+		gap: 16px;
+		align-items: end;
+		margin-top: 6px;
+	}
+	.words {
+		grid-column: 1 / -1;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-width: 0;
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--on-navy);
+	}
+	.field input,
+	.field select {
+		width: 100%;
+		min-width: 0;
+		height: 44px;
+		padding: 0 14px;
+		border: 1px solid var(--navy-line);
+		border-radius: 10px;
+		background: var(--navy-panel);
+		color: #fff;
+		/* The browser's own calendar button and lists, in light on dark. */
+		color-scheme: dark;
+		font: 16px var(--body);
+	}
+	.field input::placeholder {
+		color: var(--on-navy-muted);
+		opacity: 1;
+	}
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+	}
+	.actions button {
+		min-height: 44px;
+		padding: 0 24px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: var(--aqua);
+		color: var(--navy);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.actions a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: #fff;
+		text-decoration-color: var(--aqua);
+		text-underline-offset: 3px;
+	}
+	.list {
+		padding-top: 32px;
+		padding-bottom: 72px;
+	}
+	.count {
+		margin: 0 0 16px;
+		color: var(--muted);
+	}
+	.calls {
+		list-style: none;
+		margin: 0;
+		padding: 0 24px;
+		background: var(--card);
+		border-radius: var(--radius-card);
+	}
+	.calls li {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 18px 0;
+	}
+	.calls li + li {
+		border-top: 1px solid var(--line-soft);
+	}
+	.what {
+		display: flex;
+		gap: 12px;
+		align-items: baseline;
+		min-width: 0;
+		font-size: 18px;
+		font-weight: 500;
+		line-height: 1.4;
+	}
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 14px;
+		font-size: 14px;
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+	.giver {
+		font-weight: 600;
+	}
+	.meta a {
+		color: inherit;
+		text-decoration-color: var(--line);
+		text-underline-offset: 3px;
+	}
+	.meta a:hover {
+		color: var(--text-hover);
+	}
+	.pager {
+		display: flex;
+		justify-content: space-between;
+		gap: 16px;
+		margin-top: 32px;
+		font-weight: 600;
+	}
+	.pager a {
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+	@media (max-width: 860px) {
+		.filters {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.actions {
+			grid-column: 1 / -1;
+		}
+	}
+	@media (max-width: 600px) {
+		.calls {
+			padding: 0 18px;
+		}
+		.what {
+			flex-direction: column;
+			gap: 6px;
+		}
+	}
+</style>

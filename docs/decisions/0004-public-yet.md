@@ -7,8 +7,8 @@ Status: accepted · Date: 2026-12-16
 An episode is public when it is **published**, not in the trash, and its
 **publish date has passed**. One without a publish date isn't public.
 
-The home page, `/episodes/`, episode pages, search and the sitemap all use this
-one rule (`site/src/utils/public-yet.ts`). A hidden episode's page is a 404,
+The home page, `/episodes/`, episode pages, `/last-calls/`, search and the sitemap
+all use this one rule (`site/src/utils/public-yet.ts`). A hidden episode's page is a 404,
 except to an editor previewing it. When the date passes, the episode appears by
 itself. The site has no RSS feed of its own: the podcast feed is Libsyn's.
 
