@@ -119,3 +119,7 @@ h3 {
 .page-plain.page-wide {
 	max-width: var(--max-width);
 }
+/* Videos fill the column: keep them the size they are in the narrow one. */
+.page-wide :is(.emdash-iframe, .emdash-embed) {
+	max-width: 712px;
+}

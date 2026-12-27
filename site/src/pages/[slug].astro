@@ -109,9 +109,9 @@ const seo = getSeoMeta(page, {
 	path: `${Astro.url.pathname.replace(/\/$/, "")}/`,
 	defaultDescription: snippet(paragraphs) ?? undefined,
 });
-// External links open in a new tab, as on episode pages.
 // Long pages, as wide as /episodes/ (Tim, Dec 27); the rest keep the narrow column.
 const wide = slug === "about" || slug === "faq";
+// External links open in a new tab, as on episode pages.
 const ptComponents = { mark: { link: LinkMark }, type: blocks };
 ---
 
