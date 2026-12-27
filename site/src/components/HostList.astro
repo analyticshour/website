@@ -16,7 +16,7 @@ const { hosts } = Astro.props;
 		{hosts.map((h) => (
 			<li class="host">
 				<div class="photo">
-					<HostPhoto photo={h.photo} sizes="(max-width: 640px) 260px, 180px" />
+					<HostPhoto photo={h.photo} sizes="(max-width: 640px) 260px, 220px" />
 				</div>
 				<div class="text">
 					<h3>{h.name}</h3>
@@ -58,7 +58,7 @@ const { hosts } = Astro.props;
 		box-shadow: var(--shadow-card);
 	}
 	.photo {
-		flex: 0 0 180px;
+		flex: 0 0 220px;
 	}
 	.text {
 		flex: 1 1 0;
@@ -72,6 +72,7 @@ const { hosts } = Astro.props;
 	}
 	.text p {
 		margin: 12px 0 8px;
+		max-width: 720px;
 		font-size: 17px;
 		line-height: 1.7;
 	}

@@ -22,12 +22,14 @@ interface Props {
 	/** The page lays itself out edge to edge (home, episode). Otherwise the
 	 * slot sits in a plain readable column. */
 	designed?: boolean;
+	/** The plain column as wide as the header and /episodes/, for long pages. */
+	wide?: boolean;
 	/** An editor's preview of something that may not be public yet: a robots
 	 * noindex tag, and not cached here (EmDash also sends it as private, no-store). */
 	preview?: boolean;
 }
 
-const { title, pageTitle, description, image, canonical, content, designed = false, preview = false } =
+const { title, pageTitle, description, image, canonical, content, designed = false, wide = false, preview = false } =
 	Astro.props;
 const settingsResult = await getSiteSettingsWithCacheHint();
 if (Astro.cache?.enabled && !preview) Astro.cache.set(settingsResult.cacheHint);
@@ -94,7 +96,7 @@ const pageCtx = createPublicPageContext({
 		<SiteHeader />
 
 		<main id="main">
-			{designed ? <slot /> : <div class="page-plain"><slot /></div>}
+			{designed ? <slot /> : <div class:list={["page-plain", { "page-wide": wide }]}><slot /></div>}
 		</main>
 
 		<SiteFooter />

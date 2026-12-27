@@ -110,6 +110,8 @@ const seo = getSeoMeta(page, {
 	defaultDescription: snippet(paragraphs) ?? undefined,
 });
 // External links open in a new tab, as on episode pages.
+// Long pages, as wide as /episodes/ (Tim, Dec 27); the rest keep the narrow column.
+const wide = slug === "about" || slug === "faq";
 const ptComponents = { mark: { link: LinkMark }, type: blocks };
 ---
 
@@ -118,6 +120,7 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 	pageTitle={seo.ogTitle}
 	description={seo.description}
 	canonical={seo.canonical}
+	wide={wide}
 	content={{ collection: "pages", id: page.data.id, slug }}
 >
 	<article class="page-body">
