@@ -102,6 +102,6 @@ test("no page reads episodes around the rule", () => {
 	assert.deepEqual(files.filter((f) => /getEmDash(Collection|Entry)(<[^(]*>)?\(\s*["']episodes["']/.test(text(f))), ["utils/episodes.ts"]);
 	// SQL: only where publicYetSql is used.
 	const sql = files.filter((f) => /\bec_episodes\b/.test(text(f)) && !f.endsWith("public-yet.ts"));
-	assert.deepEqual(sql.sort(), ["utils/search.ts", "utils/sitemap.ts"]);
+	assert.deepEqual(sql.sort(), ["utils/last-calls.ts", "utils/search.ts", "utils/sitemap.ts"]);
 	for (const f of sql) assert.match(text(f), /\$\{publicYetSql\(/, f);
 });

@@ -1,5 +1,6 @@
 import { extractPlainText, getEmDashCollection, getEmDashEntry, getEmDashReferences, type PortableTextBlock } from "emdash";
 import { parseEpisodePath, showsAtPath } from "./episode-path";
+import { seconds } from "./last-calls";
 import { isPublicYet, publicYetFilter } from "./public-yet";
 import { rebroadcastOf } from "./search";
 
@@ -180,12 +181,6 @@ export async function allReferences<D>(collection: string, id: string, field: st
 		cursor = page.nextCursor;
 	} while (cursor);
 	return { entries, tags };
-}
-
-/** Seconds in "0:47:12", for ordering; a missing or unreadable time sorts last. */
-function seconds(timestamp: string | undefined): number {
-	const parts = (timestamp ?? "").split(":").map(Number);
-	return timestamp && parts.every(Number.isFinite) ? parts.reduce((s, n) => s * 60 + n, 0) : Number.MAX_SAFE_INTEGER;
 }
 
 /**
