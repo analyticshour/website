@@ -158,7 +158,7 @@ node import/pages.ts --url http://localhost:4321 --report import/reports/pages-<
 
 ## Hosts
 
-`hosts.ts` creates the show's hosts in the `hosts` collection from `data/hosts.json`, with the photos in `site/public/hosts/`. The home page and `/hosts/` show the active ones in `sort_name` order.
+`hosts.ts` creates the show's hosts in the `hosts` collection from `data/hosts.json`, with the photos in `site/public/hosts/`. The home page and the About page show the active ones in `sort_name` order.
 
 ```bash
 node import/hosts.ts --url http://localhost:4321 --dry-run

@@ -3,7 +3,7 @@ import { getEmDashCollection, type EmDashCollections } from "emdash";
 
 export type HostData = EmDashCollections["hosts"];
 
-/** Active hosts in sort_name order (then name): /hosts/ and the home page. */
+/** Active hosts in sort_name order (then name): the About page and the home page. */
 export async function activeHosts() {
 	const { entries, error, cacheHint } = await getEmDashCollection("hosts");
 	if (error) throw error;

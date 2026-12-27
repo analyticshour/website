@@ -480,7 +480,7 @@ After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
    alone. No other field changes; only the 3 Last Calls are republished.
 4. Check `/episodes/?guest=josh-crowhurst` (the seven year-in-review episodes), an
    episode page's "With …" line (on every episode with a guest),
-   `/guests/josh-crowhurst/` (to the filter), `/guests/moe-kiss/` (to /hosts/),
+   `/guests/josh-crowhurst/` (to the filter), `/guests/moe-kiss/` (to /about/#hosts),
    `/guests/jim-cain/` (to #200), and #51's
    Last Calls (Moe as Host).
 

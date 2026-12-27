@@ -103,7 +103,7 @@ const UPLOADS_RE = /^https?:\/\/(?:www\.)?analyticshour\.io\/wp-content\/uploads
 async function withMedia(p: (typeof pages)[number]): Promise<PTBlock[]> {
 	const out: PTBlock[] = [];
 	for (const b of p.content) {
-		// About's host pictures were the only images, and they're on /hosts/ now.
+		// About's host pictures were the only images, and the hosts are shown from their collection now.
 		if (b._type === "image") return die(`${p.slug}: no rule for images`);
 		const defs = (b.markDefs as { _type: string; _key: string; href?: string }[] | undefined) ?? [];
 		const next = [];

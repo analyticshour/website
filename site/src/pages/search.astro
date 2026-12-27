@@ -7,6 +7,7 @@ import SearchPages from "../components/SearchPages.astro";
 import SearchSnippet from "../components/SearchSnippet.astro";
 import Base from "../layouts/Base.astro";
 import { episodeTitle, episodeUrl, formatEpisodeDate, type EpisodeData } from "../utils/episodes";
+import { LIBRARIAN } from "../utils/links";
 import { searchEpisodes, searchPages, SearchUnavailableError, type EpisodeResults, type PageHit, type Query } from "../utils/search";
 
 const q = (Astro.url.searchParams.get("q") ?? "").trim().slice(0, 200);
@@ -115,6 +116,11 @@ const href = (page: number) => `/search/?${new URLSearchParams({ q, ...(page > 1
 		}
 
 		{pagesBelow.length > 0 && <SearchPages pages={pagesBelow} />}
+
+		<p>
+			Have a question rather than a search term? <a href={LIBRARIAN} target="_blank" rel="noopener">Ask the Librarian</a>, a free add-on
+			for Claude and ChatGPT that quotes the show's transcripts.
+		</p>
 	</div>
 </Base>
 
