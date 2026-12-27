@@ -151,14 +151,14 @@ node import/pages.ts --url http://localhost:4321 --report import/reports/pages-<
 - The survey dataset (.xlsx) is uploaded through the survey page's `attachment` field, whose allowlist accepts it (EmDash's default list doesn't), and attached to the page. The page links to `/survey/listener-survey-2024-data.xlsx`, a route that redirects to whatever file is attached, so nothing depends on an environment's media IDs. To replace the file, change the attachment in the admin.
 - It reads the WordPress export, so running it against another site (production) brings the WordPress text, not edits made on staging.
 - `--only <slug>` handles one page and leaves the rest (and the survey dataset) unread. To bring a page in again, change its slug and then delete it: a page in the trash keeps its slug, and the import stops with `SLUG_CONFLICT`.
-- About's "Your Hosts" section becomes a link to `/hosts/` (see Hosts, below).
+- About's "Your Hosts" section is left out: the page shows the hosts collection there (see Hosts, below).
 - Which pages, and their slugs: `PAGES` in `lib/map-page.ts` (`/welcome/` becomes `/about/`). Redirects for moved and dropped pages are in `site/astro.config.mjs`.
 - The first heading becomes the page title. Collapsible questions and accordion sections become headings with their text below. Sidebars are left out.
 - EmDash's WordPress importer drops iframes, `feed://` links and underlines, and merged some Privacy Policy headings into a paragraph. `REPAIRS` in `lib/map-page.ts` restores them from the live pages (Dec 12); the import stops if a repair no longer fits the source.
 
 ## Hosts
 
-`hosts.ts` creates the show's hosts in the `hosts` collection from `data/hosts.json`, with the photos in `site/public/hosts/`. The home page and `/hosts/` show the active ones in `sort_name` order.
+`hosts.ts` creates the show's hosts in the `hosts` collection from `data/hosts.json`, with the photos in `site/public/hosts/`. The home page and the About page show the active ones in `sort_name` order.
 
 ```bash
 node import/hosts.ts --url http://localhost:4321 --dry-run

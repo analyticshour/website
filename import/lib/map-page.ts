@@ -128,18 +128,14 @@ const ABOUT_HOSTS = ["Michael Helbling", "Moe Kiss", "Tim Wilson", "Julie Hoyer"
 const REPAIRS: Record<string, { note: string; run: Repair }[]> = {
 	about: [
 		{
-			note: '"Your Hosts" section replaced with a link to /hosts/',
+			note: '"Your Hosts" section left out: the page shows the hosts collection there',
 			// The section is the rest of the page. Anything unexpected in it stops the import.
 			run: (blocks) => {
 				const i = only(blocks, "Your Hosts", (t, b) => b.style === "h2" && t === "Your Hosts");
 				const shape = blocks.slice(i + 1).map((b) => (b._type === "image" ? "image" : b.style === "h3" ? blockText(b).trim() : b._type === "block" && b.style === "normal" ? "text" : `${b._type} ${b.style}`));
 				const expected = ABOUT_HOSTS.flatMap((name) => ["image", name, "text"]);
 				if (JSON.stringify(shape) !== JSON.stringify(expected)) throw new Error(`Your Hosts: expected ${expected.join(", ")}; found ${shape.join(", ")}`);
-				const key = `${blocks[i]._key}-link`;
-				const line = textBlock(key, "normal", "Meet the hosts");
-				spans(line)[0].marks = [`${key}-l`];
-				line.markDefs = [{ _type: "link", _key: `${key}-l`, href: "/hosts/" }];
-				return [...blocks.slice(0, i), line];
+				return blocks.slice(0, i);
 			},
 		},
 	],

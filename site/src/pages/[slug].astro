@@ -4,9 +4,11 @@ import { PortableText } from "emdash/ui";
 import { env } from "cloudflare:workers";
 import { blocks } from "../components/blocks";
 import LinkMark from "../components/marks/Link.astro";
+import HostList from "../components/HostList.astro";
 import ProposeTopicForm from "../components/ProposeTopicForm.astro";
 import Base from "../layouts/Base.astro";
 import { snippet } from "../utils/episodes";
+import { activeHosts } from "../utils/hosts";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 import { isDateArchive } from "../utils/to-episodes";
 import {
@@ -91,6 +93,10 @@ if (showTopicForm && isPost) {
 		}
 	}
 }
+// The hosts are shown under the About page's text.
+const about = slug === "about" ? await activeHosts() : null;
+if (about && Astro.cache?.enabled) Astro.cache.set(about.cacheHint);
+
 const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
 
 // Description: the SEO description if set, else how the page's text starts,
@@ -103,6 +109,8 @@ const seo = getSeoMeta(page, {
 	path: `${Astro.url.pathname.replace(/\/$/, "")}/`,
 	defaultDescription: snippet(paragraphs) ?? undefined,
 });
+// Long pages, as wide as /episodes/ (Tim, Dec 27); the rest keep the narrow column.
+const wide = slug === "about" || slug === "faq";
 // External links open in a new tab, as on episode pages.
 const ptComponents = { mark: { link: LinkMark }, type: blocks };
 ---
@@ -112,12 +120,15 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 	pageTitle={seo.ogTitle}
 	description={seo.description}
 	canonical={seo.canonical}
+	wide={wide}
 	content={{ collection: "pages", id: page.data.id, slug }}
 >
 	<article class="page-body">
 		<h1 {...page.edit.title}>{page.data.title}</h1>
 
 		<PortableText value={page.data.content} components={ptComponents} />
+
+		{about && about.hosts.length > 0 && <HostList hosts={about.hosts} />}
 
 		{
 			showTopicForm && (

@@ -15,6 +15,9 @@ export function isExternal(href: string | null | undefined, here: URL): boolean 
 	return u.host !== here.host && !OWN_HOSTS.has(u.hostname);
 }
 
+/** The APH Librarian (an app for Claude and ChatGPT): its own site has the install links. */
+export const LIBRARIAN = "https://mcp.analyticshour.io/";
+
 /** Request a sticker: the site's own form (#75). */
 export const STICKER_FORM = "/request-a-sticker/";
 

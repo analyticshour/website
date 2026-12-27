@@ -1,0 +1,101 @@
+---
+// The show's hosts, on the About page: the active ones, by last name (sort_name),
+// from the `hosts` collection (edited in the admin). /hosts/ redirects here.
+import type { HostData } from "../utils/hosts";
+import HostPhoto from "./HostPhoto.astro";
+
+interface Props {
+	hosts: HostData[];
+}
+const { hosts } = Astro.props;
+---
+
+<section id="hosts" aria-labelledby="hosts-heading">
+	<h2 id="hosts-heading">Your hosts</h2>
+	<ul class="hosts">
+		{hosts.map((h) => (
+			<li class="host">
+				<div class="photo">
+					<HostPhoto photo={h.photo} sizes="(max-width: 640px) 260px, 220px" />
+				</div>
+				<div class="text">
+					<h3>{h.name}</h3>
+					{h.bio && <p>{h.bio}</p>}
+					{h.linkedin_url && (
+						<a class="linkedin" href={h.linkedin_url} target="_blank" rel="noopener">
+							LinkedIn<span class="visually-hidden">: {h.name}</span>
+						</a>
+					)}
+				</div>
+			</li>
+		))}
+	</ul>
+</section>
+
+<style>
+	section {
+		margin-top: 48px;
+	}
+	h2 {
+		margin: 0 0 24px;
+		font-size: 32px;
+		letter-spacing: -0.01em;
+	}
+	.hosts {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 28px;
+	}
+	.host {
+		display: flex;
+		gap: 32px;
+		align-items: flex-start;
+		padding: 28px;
+		background: var(--card);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-card);
+	}
+	.photo {
+		flex: 0 0 220px;
+	}
+	.text {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+	.text h3 {
+		margin: 0;
+		font-size: 24px;
+		line-height: 1.2;
+		letter-spacing: -0.01em;
+	}
+	.text p {
+		margin: 12px 0 8px;
+		max-width: 720px;
+		font-size: 17px;
+		line-height: 1.7;
+	}
+	/* More specific than the page's own link style. */
+	.host .text a.linkedin {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		font-weight: 600;
+		text-decoration-color: var(--aqua);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 6px;
+	}
+	@media (max-width: 640px) {
+		.host {
+			flex-direction: column;
+			gap: 20px;
+			padding: 20px;
+		}
+		.photo {
+			flex: none;
+			width: 100%;
+			max-width: 260px;
+		}
+	}
+</style>
