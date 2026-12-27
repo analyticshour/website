@@ -68,6 +68,7 @@ before(async () => {
 	link("draft", "new", "moe", 9, { status: "draft" });
 	link("binned", "new", "moe", 9, { deleted_at: "2026-01-01T00:00:00.000Z" });
 	link("no-label", "new", "moe", 9, { label: "" });
+	link("no-url", "new", "moe", 9, { url: null });
 	link("of-trashed", "old", "trashed", 9);
 	link("not-out", "future", "soon", 1);
 	link("not-out-2", "scheduled", "due", 1);
@@ -122,6 +123,8 @@ test("searches titles, givers and episodes", () => {
 	assert.deepEqual(find("q=M%C3%A5rten"), ["o2"]);
 	assert.deepEqual(find("q=birth+of+the+word"), ["o1"], "small words don't count");
 	assert.deepEqual(find("q=%23130"), ["o1", "o2"]);
+	assert.deepEqual(find("q=episode+130"), ["o1", "o2"]);
+	assert.deepEqual(find("q=book+moe"), ["m1"], "a kind");
 	assert.deepEqual(find("q=duarte+wilson"), ["o1"]);
 	assert.deepEqual(find("q=%25"), []);
 });

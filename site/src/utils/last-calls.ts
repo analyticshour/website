@@ -7,7 +7,7 @@
 // Imports nothing that needs Astro, so the tests load this file in plain Node.
 import type { EpisodeData, LinkData } from "./episodes.ts";
 import { publicYetSql } from "./public-yet.ts";
-import { SMALL_WORDS, words, type Query } from "./search.ts";
+import { episodeNumber, SMALL_WORDS, words, type Query } from "./search.ts";
 
 export const LAST_CALLS_PER_PAGE = 50;
 
@@ -51,8 +51,8 @@ const relation = (slug: string) => `(SELECT id FROM _emdash_relations WHERE slug
 /**
  * Every Last Call link of the public episodes (public-yet.ts), newest episode
  * first, then in the order given. The same links the episode pages show in
- * their Last Calls box (episodeLinks): the link's own Episode and its Last
- * Call's must be the same one.
+ * their Last Calls box (episodeLinks), but for those with no address, which are
+ * left out: the link's own Episode and its Last Call's must be the same one.
  *
  * In a reference, the link (or Last Call) is the relation's parent and what it
  * points at the child. The CROSS JOINs keep SQLite to this order, starting from
@@ -70,7 +70,7 @@ export async function lastCallLinks(query: Query): Promise<LastCallLink[]> {
 			CROSS JOIN _emdash_content_references ce ON ce.relation_id = ${relation("last_calls_episode")} AND ce.parent_group = c.translation_group AND ce.child_group = le.child_group
 			CROSS JOIN ec_episodes e ON e.translation_group = le.child_group
 		WHERE given.relation_id = ${relation("links_last_call")}
-			AND l.status = 'published' AND l.deleted_at IS NULL AND l.label <> ''
+			AND l.status = 'published' AND l.deleted_at IS NULL AND l.label <> '' AND l.url <> ''
 			AND c.status = 'published' AND c.deleted_at IS NULL
 			AND ${publicYetSql("e")}`,
 	);
@@ -158,21 +158,23 @@ const plain = (text: string) => ` ${(fold(text).toLowerCase().match(/[\p{L}\p{N}
 
 /**
  * The Last Calls that match every filter. Each word searched for must start a
- * word of the link's title, its giver's name or the episode's number and title;
- * one of up to three letters must be the whole word ("AI" isn't "air").
+ * word of the link's title or Kind, its giver's name or the episode's number and
+ * title; one of up to three letters must be the whole word ("AI" isn't "air").
+ * "Episode 300" finds that episode's too, as in the site's search.
  */
 export function filterLastCalls(all: LastCallLink[], f: LastCallFilters): LastCallLink[] {
 	const asked = words(fold(f.q));
 	const main = asked.filter((w) => !SMALL_WORDS.has(w));
 	const terms = (main.length ? main : asked).map((w) => (w.length <= 3 ? ` ${w} ` : ` ${w}`));
+	const number = episodeNumber(f.q);
 	// Only punctuation: nothing to look for, so nothing is found.
 	if (f.q && !terms.length) return [];
 	return all.filter((x) => {
 		if (f.kind && x.link.kind !== f.kind) return false;
 		if (f.person && x.giver !== f.person) return false;
 		if ((f.from && x.day < f.from) || (f.to && x.day > f.to)) return false;
-		if (!terms.length) return true;
-		const text = plain(`${x.link.label} ${x.giver} ${x.episode.episode_number ?? ""} ${x.episode.title}`);
+		if (!terms.length || (number !== null && x.episode.episode_number === number)) return true;
+		const text = plain(`${x.link.label} ${x.link.kind ?? ""} ${x.giver} ${x.episode.episode_number ?? ""} ${x.episode.title}`);
 		return terms.every((t) => text.includes(t));
 	});
 }

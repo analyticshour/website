@@ -2,7 +2,7 @@
 // The Last Calls catalog (#17): every link given as a Last Call, newest first,
 // 50 to a page. Filters, all in the address so a view can be shared: ?kind=,
 // ?person=, ?from= and ?to= (episode dates, YYYY-MM-DD) and ?q= (words).
-// A Last Call with no link isn't listed, as on the episode pages. The reading
+// A Last Call with no link isn't listed. The reading
 // and filtering are in utils/last-calls.ts.
 import { env } from "cloudflare:workers";
 import EpisodeLink from "../../components/EpisodeLink.astro";
@@ -36,7 +36,7 @@ if (all && ["q", "kind", "person", "from", "to", "page"].some((name) => params.g
 const shown = found.slice((page - 1) * LAST_CALLS_PER_PAGE, page * LAST_CALLS_PER_PAGE);
 const filtered = Object.values(filters).some(Boolean);
 const count = `${found.length.toLocaleString("en-US")} ${found.length === 1 ? "link" : "links"}`;
-const heading = filters.person ? `Last Calls from ${filters.person}` : "Last Calls";
+const heading = `Last Calls${filters.person && ` from ${filters.person}`}${filters.kind && `: ${filters.kind}`}`;
 ---
 
 <Base
@@ -106,7 +106,7 @@ const heading = filters.person ? `Last Calls from ${filters.person}` : "Last Cal
 				</p>
 			) : (
 				<p class="count" role="status">
-					{found.length ? count : filtered ? "No Last Calls match. Try fewer words or a wider date range." : "No Last Calls yet."}
+					{found.length ? count : filtered ? "No Last Calls match. Try removing a filter." : "No Last Calls yet."}
 					{pages > 1 && `, page ${page} of ${pages}`}
 				</p>
 			)
