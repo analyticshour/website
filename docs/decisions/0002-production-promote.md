@@ -57,8 +57,11 @@ deploy must never carry content.
   `episode_date` on both, `link_titles` on Last Calls. It writes them by SQL
   (EmDash 1.7.1 keeps values written that way when a record is saved, and it
   makes no revisions), only where they differ, after a restore point, and only
-  Tim runs it. There is no recurring job and no save hook: an episode's date
-  and title rarely change.
+  Tim runs it. There is no recurring job for these and no save hook: an
+  episode's date and title rarely change. A fifth exception (Tim, Dec 28; #18,
+  0006): an admin's answers at `/link-check/` change a link's `url`,
+  `last_status`, `archive_url` and `last_checked`, by SQL. The monthly job that
+  finds the links writes only its own tables.
 - **Until cutover**, production's workers.dev address is behind Cloudflare
   Access (issue #47 said Access off; changed Dec 14 so nobody sees or claims
   the site before launch). No noindex tag anywhere (editor previews and the Propose a Topic
