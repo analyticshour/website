@@ -1,0 +1,365 @@
+---
+// The monthly link check's findings (#18), for EmDash admins only: anyone else,
+// signed in or not, gets a 404. Never cached, and not in the sitemap (it isn't
+// a content entry). Each answer changes the link on the site at once. Answers
+// are POSTed back here, from this site's own pages only.
+// ?show=open (the default) lists only what waits for an answer, so it is empty
+// once everything is handled; ?show=answered, what was answered this month.
+// As on /sticker-requests/: if route caching is ever turned on, this page must
+// stay out of it.
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import { answerLinks, group, LINK_CHECK_PATH, listLinks, progress, undoAnswer, webAddress, type Answer, type LinkCheckEnv, type Problem, type ReviewLink } from "../../utils/link-check";
+import { ADMIN_ROLE, sameOrigin } from "../../utils/sticker-requests";
+
+const NO_STORE = { "Cache-Control": "private, no-store" };
+const role = Astro.locals.user?.role;
+if (typeof role !== "number" || role < ADMIN_ROLE) return new Response("Not found", { status: 404, headers: NO_STORE });
+Astro.response.headers.set("Cache-Control", NO_STORE["Cache-Control"]);
+const db = env as unknown as LinkCheckEnv;
+const answered = Astro.url.searchParams.get("show") === "answered";
+const view = (show: boolean, extra = "") => `${LINK_CHECK_PATH}?show=${show ? "answered" : "open"}${extra}`;
+
+if (Astro.request.method === "POST") {
+	if (!sameOrigin(Astro.request, Astro.url)) return new Response("Forbidden", { status: 403, headers: NO_STORE });
+	const data = await Astro.request.formData().catch(() => null);
+	const ids = String(data?.get("ids") ?? "").split(",").filter(Boolean);
+	const action = String(data?.get("action") ?? "");
+	if (!ids.length || !["archive", "text", "address", "fine", "undo"].includes(action)) return new Response("Bad request", { status: 400, headers: NO_STORE });
+	if (action === "undo") return Astro.redirect(view(true, `&done=${(await undoAnswer(db, ids[0])) ? "undone" : "kept"}`), 303);
+	const url = action === "address" ? webAddress(String(data?.get("url") ?? "")) : null;
+	if (action === "address" && !url) return Astro.redirect(view(false, "&done=address"), 303);
+	const n = await answerLinks(db, ids, action as Answer, url);
+	console.log(`[link-check] ${action}: ${n} of ${ids.length}`);
+	return Astro.redirect(view(false, `&done=${n}&of=${ids.length}`), 303);
+} else if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
+	return new Response(null, { status: 405, headers: { Allow: "GET, POST", ...NO_STORE } });
+}
+
+const [open, done, now] = await Promise.all([listLinks(db, "open"), listLinks(db, "answered"), progress(db)]);
+const { clear, other, refused } = group(open);
+
+const count = (n: number, one = "link") => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+const result = Astro.url.searchParams.get("done");
+const of = Number(Astro.url.searchParams.get("of"));
+const notice =
+	result === "undone" ? "Undone: the link is open again."
+	: result === "kept" ? "Not undone: the link has been edited since."
+	: result === "address" ? "That isn't a web address. It should start with http:// or https://."
+	: result && /^\d+$/.test(result) ? `${count(Number(result))} done.${Number(result) < of ? ` ${count(of - Number(result))} left alone: changed since the page was opened, or with unpublished changes in the admin.` : ""}`
+	: null;
+
+const PROBLEMS: Record<Problem, string> = { dead: "Dead", hijacked: "Hijacked", moved: "Moved", down: "Not working", refused: "Couldn't check" };
+const ANSWERS: Record<Answer, string> = { archive: "Archived copy", text: "Plain text", address: "New address", fine: "It's fine" };
+const episode = (l: ReviewLink) => (l.episode_number === null ? l.episode_title : `#${l.episode_number}`);
+const ids = (links: ReviewLink[]) => links.map((l) => l.link_id).join(",");
+const external = { target: "_blank", rel: "noopener noreferrer" };
+const sections = [
+	{ title: "Dead, with an archived copy", links: clear, bulk: true },
+	{ title: clear.length ? "The rest" : "", links: other, bulk: false },
+];
+---
+
+<Base title="Link check" wide>
+	<article class="check">
+		<h1>Link check</h1>
+		<nav class="views" aria-label="Which links">
+			<a href={view(false)} aria-current={answered ? undefined : "page"}>Open ({open.length})</a>
+			<a href={view(true)} aria-current={answered ? "page" : undefined}>Answered this month ({done.length})</a>
+			<span class="progress">
+				{!now.started ? "The first check hasn't started." : now.finished ? "This month's check is finished." : `Checking: ${count(now.waiting)} to go.`}
+			</span>
+		</nav>
+		{notice && <p class="notice" role="status">{notice}</p>}
+
+		{
+			answered ? (
+				<ul class="rows">
+					{done.map((l) => (
+						<li>
+							<span class="tag">{l.answer && ANSWERS[l.answer]}</span>
+							<span class="what">
+								<a href={l.answer === "archive" ? l.archive_url : (l.new_url ?? l.url)} {...external}>{l.label}</a> <small title={l.episode_title}>{episode(l)}</small>
+							</span>
+							<form method="post" action={LINK_CHECK_PATH}>
+								<input type="hidden" name="ids" value={l.link_id} />
+								<button name="action" value="undo">Undo</button>
+							</form>
+						</li>
+					))}
+				</ul>
+			) : (
+				<>
+					{!open.length && <p>Nothing to review.</p>}
+					{sections.map(
+						({ title, links, bulk }) =>
+							links.length > 0 && (
+								<section>
+									{title && (
+										<div class="head">
+											<h2>{title} ({links.length})</h2>
+											{bulk && (
+												<form method="post" action={LINK_CHECK_PATH} data-confirm={`Use the archived copy for ${count(links.length)}?`}>
+													<input type="hidden" name="ids" value={ids(links)} />
+													<button class="main" name="action" value="archive">Use the archived copy for all {links.length}</button>
+												</form>
+											)}
+										</div>
+									)}
+									<ul class="rows">
+										{links.map((l) => (
+											<li>
+												<span class:list={["tag", l.problem]}>{PROBLEMS[l.problem]}</span>
+												<span class="what">
+													<small title={l.episode_title}>{episode(l)}</small> <a href={l.url} title={`${l.label}\n${l.url}`} {...external}>{l.label}</a>
+													<small class="detail" title={l.detail}>{l.detail}</small>
+												</span>
+												{l.pending ? (
+													<small>Has unpublished changes: finish them in the admin</small>
+												) : (
+													<form method="post" action={LINK_CHECK_PATH}>
+														<input type="hidden" name="ids" value={l.link_id} />
+														{l.archive_url && <a href={l.archive_url} {...external}>See copy</a>}
+														{l.archive_url && <button name="action" value="archive">Use copy</button>}
+														<button name="action" value="text">Plain text</button>
+														<button name="action" value="fine">It's fine</button>
+														<details>
+															<summary>New address</summary>
+															<span class="address">
+																<input type="url" name="url" value={l.final_url ?? ""} placeholder="https://" aria-label={`New address for ${l.label}`} />
+																<button name="action" value="address">Save</button>
+															</span>
+														</details>
+													</form>
+												)}
+											</li>
+										))}
+									</ul>
+								</section>
+							),
+					)}
+					{refused.length > 0 && (
+						<section>
+							<div class="head">
+								<h2>Sites that refuse automated checks ({refused.reduce((n, [, links]) => n + links.length, 0)})</h2>
+								<form method="post" action={LINK_CHECK_PATH} data-confirm="Mark every link on these sites as fine for a year?">
+									<input type="hidden" name="ids" value={ids(refused.flatMap(([, links]) => links))} />
+									<button class="main" name="action" value="fine">All are fine</button>
+								</form>
+							</div>
+							<p class="help">These probably work, but only a person can tell. “Fine” leaves them out of the check for a year.</p>
+							<ul class="rows">
+								{refused.map(([site, links]) => (
+									<li>
+										<details class="site">
+											<summary>{site} ({links.length})</summary>
+											<ul>
+												{links.map((l) => (
+													<li>
+														<a href={l.url} {...external}>{l.label}</a> <small title={l.episode_title}>{episode(l)}</small> <small class="detail">{l.detail}</small>
+														{!l.pending && (
+															<form method="post" action={LINK_CHECK_PATH}>
+																<input type="hidden" name="ids" value={l.link_id} />
+																<button name="action" value="text">Plain text</button>
+																<button name="action" value="fine">It's fine</button>
+															</form>
+														)}
+													</li>
+												))}
+											</ul>
+										</details>
+										<form method="post" action={LINK_CHECK_PATH}>
+											<input type="hidden" name="ids" value={ids(links)} />
+											<button name="action" value="fine">{links.length === 1 ? "It's fine" : `All ${links.length} are fine`}</button>
+										</form>
+									</li>
+								))}
+							</ul>
+						</section>
+					)}
+				</>
+			)
+		}
+	</article>
+</Base>
+
+<script>
+	for (const form of document.querySelectorAll<HTMLFormElement>("form[data-confirm]")) {
+		form.addEventListener("submit", (event) => {
+			if (!confirm(form.dataset.confirm)) event.preventDefault();
+		});
+	}
+	// Enter in the address box saves the address; the form's first button is another answer.
+	for (const input of document.querySelectorAll<HTMLInputElement>(".address input")) {
+		input.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter") return;
+			event.preventDefault();
+			input.form?.requestSubmit(input.parentElement!.querySelector("button"));
+		});
+	}
+</script>
+
+<style>
+	.check {
+		font-size: 15px;
+		line-height: 1.4;
+	}
+	h1 {
+		margin: 0 0 8px;
+		font-size: 32px;
+		line-height: 1.1;
+	}
+	h2 {
+		margin: 0;
+		font-size: 17px;
+	}
+	section {
+		margin-top: 20px;
+	}
+	.views,
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 16px;
+	}
+	.views a[aria-current] {
+		font-weight: 700;
+		color: var(--text);
+		text-decoration: none;
+	}
+	.progress,
+	small,
+	.help {
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.help {
+		margin: 2px 0 0;
+	}
+	.notice {
+		margin: 10px 0 0;
+		padding: 6px 12px;
+		border-radius: 8px;
+		background: var(--aqua-panel);
+		color: var(--aqua-panel-text);
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.rows {
+		margin-top: 8px;
+		border-top: 1px solid var(--line-soft);
+	}
+	.rows > li {
+		display: flex;
+		align-items: center;
+		gap: 4px 10px;
+		padding: 3px 0;
+		border-bottom: 1px solid var(--line-soft);
+	}
+	.what,
+	.site {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.detail {
+		margin-left: 6px;
+	}
+	.tag {
+		flex: none;
+		width: 88px;
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	.tag.hijacked,
+	.tag.dead {
+		color: #b3261e;
+	}
+	form {
+		flex: 0 0 auto;
+		max-width: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px;
+		margin: 0;
+		font-size: 13px;
+	}
+	button,
+	form summary {
+		min-height: 26px;
+		padding: 2px 9px;
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		background: #fff;
+		color: var(--text);
+		font: 600 13px/20px var(--body);
+		cursor: pointer;
+	}
+	form summary {
+		list-style: none;
+	}
+	form summary::-webkit-details-marker {
+		display: none;
+	}
+	button:hover,
+	form summary:hover {
+		border-color: var(--text-hover);
+	}
+	button.main {
+		border-color: var(--text-hover);
+	}
+	form details {
+		position: relative;
+	}
+	.address {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 4px);
+		z-index: 1;
+		display: flex;
+		gap: 4px;
+		padding: 8px;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--card);
+	}
+	.address input {
+		width: min(420px, 60vw);
+		padding: 2px 8px;
+		font: 14px var(--body);
+	}
+	li:has(> .site) {
+		align-items: flex-start;
+	}
+	.site summary {
+		cursor: pointer;
+	}
+	.site li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 8px;
+		padding: 3px 0 3px 18px;
+	}
+	@media (min-width: 761px) {
+		.rows > li > .what {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+	@media (max-width: 760px) {
+		.rows > li {
+			flex-wrap: wrap;
+		}
+		.rows > li > .what {
+			flex-basis: calc(100% - 100px);
+		}
+	}
+</style>

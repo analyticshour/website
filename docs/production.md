@@ -13,6 +13,7 @@ The reasoning is in `docs/decisions/0002-production-promote.md`.
 | R2 | `aph-media-production` | Media, and EmDash's backups under `backups/` |
 | KV | `aph-production-session` | Astro sessions |
 | Cron | every minute | EmDash maintenance and backups; Propose a Topic retries |
+| Cron | every two minutes, `1-59/2 * * * *` | The monthly link check (#18), nothing else; production only |
 
 Worker secrets (`wrangler secret put <NAME> --env production`, value piped from
 the keychain, never typed or printed; see `docs/credentials.md`):
@@ -662,6 +663,21 @@ no content: both are code pages.
   its sender asks. A deleted request is gone from the site at once; D1 Time
   Travel keeps the database's history for 30 days, and EmDash's own backups
   don't copy this table.
+
+### Link check, once (#18)
+
+The promote that ships it creates its tables (`schema/2026-12-28-create-link-checks.sh`)
+and its cron. Nothing to set: the Slack DM uses `STICKER_SLACK_WEBHOOK_URL`. The
+first check starts on the 1st of the month (UTC), or within minutes of a deploy up
+to the 20th; the page at /link-check/ (signed
+in as an admin) says how many links are left. Its log lines are tagged `[link-check]`.
+
+The day after it starts, check in the dashboard (Workers & Pages → aph-site-production →
+Settings or Metrics → Cron events) that the `1-59/2 * * * *` runs succeed. If many
+end with "Exceeded CPU Limit", set `LINKS_PER_RUN` to 1 in
+`site/src/utils/link-check.ts`: the check then takes about five days instead of
+three. To stop the check, take its cron out of `env.production` in
+`site/wrangler.jsonc` and deploy; `site/test/link-check.test.ts` expects it there.
 
 ### Michael's sign-in (decided Dec 14)
 

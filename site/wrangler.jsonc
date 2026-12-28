@@ -127,9 +127,11 @@
 				"bindings": [{ "name": "EMDASH_ROOMS", "class_name": "EmDashRoom" }],
 			},
 			// EmDash maintenance, its daily backups (when on in Settings) and the
-			// Propose a Topic retries, as on staging.
+			// Propose a Topic retries, as on staging. The second is the monthly link
+			// check's (#18; LINK_CHECK_CRON in src/utils/link-check.ts, the same
+			// text): it looks at a few links per run, and most runs find nothing to do.
 			"triggers": {
-				"crons": ["* * * * *"],
+				"crons": ["* * * * *", "1-59/2 * * * *"],
 			},
 		},
 	},
