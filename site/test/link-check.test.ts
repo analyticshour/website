@@ -321,6 +321,8 @@ test("judging a page that answered", () => {
 	assert.equal(problem("https://a.com/x", "https://a.com/x", "Page not found | A", "The great article"), "dead");
 	assert.equal(problem("https://a.com/x", "https://a.com/x", "Just a moment...", "The great article"), "refused");
 	assert.equal(problem("https://a.com/x", "https://a.com/x", "404 - Page not found", "Tim's home page"), "dead");
+	assert.equal(problem("https://moz.com/x", "https://moz.com/x", "Page Not Found - Moz", "Moz Keyword Explorer"), "dead");
+	assert.equal(problem("https://a.com/x", "https://a.com/x", "404 Not Found: a history of the error", "A history of 404"), null);
 	assert.equal(problem("https://a.com/x", "https://a.com/x", "Slot gacor with best odds", "Working with data"), "hijacked");
 	assert.equal(problem("https://dbt.com/x", "https://getdbt.com/", "dbt", "dbt"), null);
 	assert.equal(problem("https://doi.org/10.1/x", "https://b.com/x", "Something", "The great article"), null);

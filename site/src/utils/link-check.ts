@@ -83,7 +83,10 @@ export function judge(start: string, end: string, title: string, label: string):
 	if (WALL.test(title) || (end !== start && /\/(?:login|log-in|signin|sign-in|authwall|uas\/login)\b/i.test(path(end)))) return look("refused", "asks for a sign-in or a bot check");
 	const fits = sharesWord(title, label);
 	if (HIJACKED.test(title) && !fits) return look("hijacked", `now shows “${title.slice(0, 80)}”`);
-	if (GONE.test(title) && !fits) return look("dead", `the page says “${title.slice(0, 80)}”`);
+	// An error page often names its own site, and so may the label: that is no match.
+	const siteName = host(end);
+	const own = [...wordsOf(title)].filter((w) => !siteName.includes(w)).join(" ");
+	if (GONE.test(title) && !sharesWord(own, label)) return look("dead", `the page says “${title.slice(0, 80)}”`);
 	if (SHORTENERS.has(host(start))) return look(null);
 	const elsewhere = site(start) !== site(end);
 	if (!elsewhere && !path(end) && !new URL(end).search && path(start)) return look("moved", "now leads to the site's home page");
