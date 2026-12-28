@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, test } from "node:test";
-import { applySeed } from "emdash";
+import { applySeed, ContentRepository } from "emdash";
 import { runMigrations } from "emdash/db";
 import { createDialect } from "emdash/db/sqlite";
 import { Kysely } from "kysely";
-import { answerLinks, archiveCopy, group, judge, LINK_CHECK_CRON, listLinks, lookAt, progress, runLinkCheck, slackText, undoAnswer, webAddress, type LinkCheckEnv } from "../src/utils/link-check.ts";
+import { answerLinks, archiveCopy, group, judge, LINK_CHECK_CRON, listLinks, lookAt, next, progress, runLinkCheck, slackText, undoAnswer, webAddress, type LinkCheckEnv } from "../src/utils/link-check.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "aph-link-check-"));
 const file = join(dir, "test.db");
@@ -187,6 +187,83 @@ test("answers change the link and can be undone", async () => {
 	assert.deepEqual((await listLinks(env, "open")).map((l) => l.link_id).sort(), ["address", "fine", "gone"]);
 });
 
+test("two answers in the same instant: only the first counts", async () => {
+	link("fine");
+	web = { "https://fine.example/page": DEAD, "https://web.archive.org/*": COPY };
+	await run("2027-01-01T00:01:00Z", 27);
+	const now = new Date("2027-01-03T00:00:00Z");
+	assert.equal(await answerLinks(env, ["fine"], "fine", null, now), 1);
+	assert.equal(await answerLinks(env, ["fine"], "text", null, now), 0);
+	assert.equal(stored("fine").last_status, null);
+	assert.equal(stored("fine").version, 1);
+});
+
+test("publishing the link again in the admin keeps the answer, and an undo", async () => {
+	link("gone");
+	const publish = async () => {
+		const emdash = new Kysely<any>({ dialect: createDialect({ url: `file:${file}` }) });
+		try {
+			await new ContentRepository(emdash).publish("links", "gone");
+		} finally {
+			await emdash.destroy();
+		}
+	};
+	await publish();
+	assert.ok((db.prepare("SELECT live_revision_id AS id FROM ec_links WHERE id = 'gone'").get() as any).id);
+	web = { "https://gone.example/page": DEAD, "https://web.archive.org/*": COPY };
+	await run("2027-01-01T00:01:00Z", 27);
+	assert.equal(await answerLinks(env, ["gone"], "address", "https://new.example/"), 1);
+	await publish();
+	assert.equal(stored("gone").url, "https://new.example/");
+	db.exec("UPDATE ec_links SET updated_at = (SELECT answered_at FROM link_checks WHERE link_id = 'gone') WHERE id = 'gone'");
+	assert.equal(await undoAnswer(env, "gone", new Date(Date.now() + 1000)), true);
+	await publish();
+	assert.equal(stored("gone").url, "https://gone.example/page");
+	assert.equal(await answerLinks(env, ["gone"], "archive"), 1);
+	await publish();
+	assert.equal(stored("gone").last_status, "dead");
+	assert.equal(stored("gone").archive_url, ARCHIVE);
+});
+
+test("a problem that changed needs another look, and loses the old copy", async () => {
+	link("wall");
+	web = { "https://wall.example/page": { status: 403 }, "https://web.archive.org/*": COPY };
+	await run("2027-01-01T00:01:00Z", 27);
+	assert.equal(row("wall")!.state, "open");
+	web["https://wall.example/page"] = DEAD;
+	await run("2027-02-01T00:01:00Z", 3);
+	assert.equal(row("wall")!.state, "suspect");
+	await run("2027-02-02T00:01:00Z", 3);
+	assert.deepEqual([row("wall")!.state, row("wall")!.problem, row("wall")!.archive_url], ["open", "dead", ARCHIVE]);
+
+	// One that is broken differently every day still gets listed.
+	const at = (day: number) => new Date(Date.UTC(2027, 2, day));
+	let state: any = { state: "ok", problem: null, first_seen: null, archive_url: null };
+	const seen = [];
+	for (const day of [1, 2, 3, 4]) {
+		state = next(state, { problem: day % 2 ? "down" : "dead", detail: "", finalUrl: null }, at(day));
+		seen.push(state.state);
+	}
+	assert.deepEqual(seen, ["suspect", "suspect", "suspect", "open"]);
+});
+
+test("no check starts late in the month, and a failed start waits", async () => {
+	link("fine");
+	await run("2026-12-28T00:01:00Z", 1);
+	assert.deepEqual(await progress(env), { waiting: 0, started: false, finished: false });
+	const batch = d1.batch;
+	let tries = 0;
+	d1.batch = async () => {
+		tries++;
+		throw new Error("D1 is down");
+	};
+	await run("2027-01-01T00:01:00Z", 13);
+	d1.batch = batch;
+	assert.equal(tries, 3, "every six hours");
+	await run("2027-01-01T18:01:00Z", 2);
+	assert.equal((await progress(env)).finished, true);
+});
+
 test("a link edited since, or with unpublished changes, is left alone", async () => {
 	link("gone");
 	link("draft");
@@ -217,17 +294,18 @@ test("a run that was stopped halfway is made up for, and Slack is tried again", 
 	link("gone");
 	web = { "https://gone.example/page": DEAD, "https://web.archive.org/*": { status: 503 }, "https://slack.test/hook": { status: 500 } };
 	await run("2027-01-01T00:01:00Z", 1.1);
-	db.exec("UPDATE link_checks SET tries = 4, due_at = '2027-01-01T02:00:00.000Z', state = 'suspect'");
+	db.exec("UPDATE link_checks SET tries = 4, due_at = '2027-01-01T02:00:00.000Z'");
 	await run("2027-01-01T02:01:00Z", 1);
 	assert.equal(row("gone")!.detail, "the check never finished");
-	await run("2027-01-02T02:01:00Z", 8);
+	assert.equal(row("gone")!.state, "suspect");
+	await run("2027-01-02T02:01:00Z", 32);
 	assert.equal(row("gone")!.archive_url, null, "the Archive never answered");
 	assert.equal((await listLinks(env, "open")).length, 1);
-	assert.ok(slack.length >= 2 && slack.length <= 5, `once an hour, not every run (${slack.length})`);
+	assert.ok(slack.length >= 2 && slack.length <= 9, `once an hour, not every run (${slack.length})`);
 	web["https://slack.test/hook"] = {};
-	await run("2027-01-02T10:01:00Z", 3);
+	await run("2027-01-03T10:01:00Z", 3);
 	const sent = slack.length;
-	await run("2027-01-02T13:01:00Z", 5);
+	await run("2027-01-03T13:01:00Z", 5);
 	assert.equal(slack.length, sent);
 });
 
@@ -242,6 +320,12 @@ test("judging a page that answered", () => {
 	assert.equal(problem("https://a.com/x", "https://a.com/x", "Molly's Game: poker", "Molly's Game"), null);
 	assert.equal(problem("https://a.com/x", "https://a.com/x", "Page not found | A", "The great article"), "dead");
 	assert.equal(problem("https://a.com/x", "https://a.com/x", "Just a moment...", "The great article"), "refused");
+	assert.equal(problem("https://a.com/x", "https://a.com/x", "404 - Page not found", "Tim's home page"), "dead");
+	assert.equal(problem("https://a.com/x", "https://a.com/x", "Slot gacor with best odds", "Working with data"), "hijacked");
+	assert.equal(problem("https://dbt.com/x", "https://getdbt.com/", "dbt", "dbt"), null);
+	assert.equal(problem("https://doi.org/10.1/x", "https://b.com/x", "Something", "The great article"), null);
+	assert.equal(problem("https://a.com/x", "https://b.com/x.pdf", "", "The great article"), null);
+	assert.equal(problem("https://a.com/index.html", "https://a.com/", "A", "My label"), null);
 	assert.equal(problem("https://a.com/x", "https://a.com/login?next=x", "Log in", "The great article"), "refused");
 });
 

@@ -668,10 +668,11 @@ no content: both are code pages.
 
 The promote that ships it creates its tables (`schema/2026-12-28-create-link-checks.sh`)
 and its cron. Nothing to set: the Slack DM uses `STICKER_SLACK_WEBHOOK_URL`. The
-first check starts within minutes of the deploy; the page at /link-check/ (signed
+first check starts on the 1st of the month (UTC), or within minutes of a deploy up
+to the 20th; the page at /link-check/ (signed
 in as an admin) says how many links are left. Its log lines are tagged `[link-check]`.
 
-The next day, check in the dashboard (Workers & Pages → aph-site-production →
+The day after it starts, check in the dashboard (Workers & Pages → aph-site-production →
 Settings or Metrics → Cron events) that the `1-59/2 * * * *` runs succeed. If many
 end with "Exceeded CPU Limit", set `LINKS_PER_RUN` to 1 in
 `site/src/utils/link-check.ts`: the check then takes about five days instead of

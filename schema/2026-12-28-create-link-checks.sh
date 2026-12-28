@@ -22,15 +22,16 @@
 #   first_seen, checked_at   when the problem was first seen; the last look
 #   archive_url    the Internet Archive copy proposed
 #   answer, answered_at   archive, text, address or fine; when it was given
+#   answer_id      marks the rows one click answered
 #   new_url        the address given, for the answer "address"
 #   quiet_until    "fine" keeps the link out of the check until then
 #   before         what the answer replaced in the link, JSON, for Undo
 #
 # link_check_runs: this month's run.
 #   month          2027-01 (UTC)
-#   started_at     when its links were queued
+#   started_at     when its links were queued; NULL if that failed
 #   notified_at    when it finished, and the Slack message went if one was due
-#   notify_after   a failed Slack message is tried again after this
+#   try_after      a failed start or Slack message is tried again after this
 #
 # Additive. Run it before deploying the code that uses it. Written and read by
 # site/src/utils/link-check.ts.
@@ -82,6 +83,7 @@ d1 "CREATE TABLE IF NOT EXISTS link_checks (
 	checked_at TEXT,
 	archive_url TEXT,
 	answer TEXT CHECK (answer IN ('archive', 'text', 'address', 'fine')),
+	answer_id TEXT,
 	answered_at TEXT,
 	new_url TEXT,
 	quiet_until TEXT,
@@ -91,9 +93,9 @@ CREATE INDEX IF NOT EXISTS link_checks_due ON link_checks (due_at) WHERE due_at 
 CREATE INDEX IF NOT EXISTS link_checks_state ON link_checks (state);
 CREATE TABLE IF NOT EXISTS link_check_runs (
 	month TEXT PRIMARY KEY NOT NULL,
-	started_at TEXT NOT NULL,
+	started_at TEXT,
 	notified_at TEXT,
-	notify_after TEXT
+	try_after TEXT
 );"
 
 show after

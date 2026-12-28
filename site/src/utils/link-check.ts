@@ -21,8 +21,13 @@ const SITE = "https://analyticshour.io";
 
 const LINKS_PER_RUN = 2;
 const HOUR = 3_600_000;
+/** No check starts later in the month than this day (a first deploy, say): the next one would cut it short. */
+const LAST_START_DAY = 20;
+const START_AGAIN_MS = 6 * HOUR;
 /** A problem counts only when it is still there this much later. */
 const SECOND_LOOK_MS = 24 * HOUR;
+/** A link broken in a different way each day counts after this long. */
+const CHANGING_MS = 72 * HOUR;
 /** "It's fine" keeps a link quiet this long. */
 const QUIET_MS = 365 * 24 * HOUR;
 /** Looks that never got as far as a result (the run was stopped), and refused archive lookups, before giving up. */
@@ -51,8 +56,8 @@ const HIJACKED =
 /** A bot wall that answers 200. */
 const WALL = /^(?:just a moment|attention required|access denied|robot check|are you a robot|security check|please verify|verifying you are human)\b/i;
 const GONE = /^(?:(?:error )?404\b|(?:page|file|site|content) (?:not found|no longer exists)|not found\b)|\b(?:page not found|404 not found)\b/i;
-/** Short links always lead somewhere else, so where they lead isn't news. */
-const SHORTENERS = new Set("a.co aka.ms amzn.to apple.co bit.ly buff.ly dlvr.it fb.me g.co goo.gl hubs.la hubs.li hubs.ly is.gd lnkd.in ow.ly spoti.fi t.co tinyurl.com youtu.be".split(" "));
+/** Short links and DOIs always lead somewhere else, so where they lead isn't news. */
+const SHORTENERS = new Set("doi.org dx.doi.org a.co aka.ms amzn.to apple.co bit.ly buff.ly dlvr.it fb.me g.co goo.gl hubs.la hubs.li hubs.ly is.gd lnkd.in ow.ly spoti.fi t.co tinyurl.com youtu.be".split(" "));
 const REFUSALS = new Set([401, 403, 405, 406, 429, 451, 503, 999]);
 
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, "").toLowerCase();
@@ -61,7 +66,11 @@ function site(url: string): string {
 	const parts = host(url).split(".");
 	return parts.slice(/^(?:co|com|org|net|ac|gov|edu)$/.test(parts.at(-2) ?? "") && parts.length > 2 ? -3 : -2).join(".");
 }
-const wordsOf = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
+/** Words that say nothing about whether two titles are of the same thing, an error page's own among them. */
+const COMMON = new Set(
+	"about all and are but can error for found from get has have her his home how into its more new not one our out page site that the their them there they this was web website what when which who why will with you your 404".split(" "),
+);
+const wordsOf = (text: string) => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((w) => !COMMON.has(w)));
 function sharesWord(a: string, b: string): boolean {
 	const other = wordsOf(b);
 	return [...wordsOf(a)].some((w) => other.has(w));
@@ -70,7 +79,7 @@ function sharesWord(a: string, b: string): boolean {
 /** What a page that answered says about the link: `start` as stored, `end` where it led. */
 export function judge(start: string, end: string, title: string, label: string): Look {
 	const look = (problem: Problem | null, detail = ""): Look => ({ problem, detail, finalUrl: end === start ? null : end });
-	const path = (url: string) => new URL(url).pathname.replace(/\/+$/, "");
+	const path = (url: string) => new URL(url).pathname.replace(/\/(?:index\.\w+)?\/*$/, "");
 	if (WALL.test(title) || (end !== start && /\/(?:login|log-in|signin|sign-in|authwall|uas\/login)\b/i.test(path(end)))) return look("refused", "asks for a sign-in or a bot check");
 	const fits = sharesWord(title, label);
 	if (HIJACKED.test(title) && !fits) return look("hijacked", `now shows “${title.slice(0, 80)}”`);
@@ -78,7 +87,8 @@ export function judge(start: string, end: string, title: string, label: string):
 	if (SHORTENERS.has(host(start))) return look(null);
 	const elsewhere = site(start) !== site(end);
 	if (!elsewhere && !path(end) && !new URL(end).search && path(start)) return look("moved", "now leads to the site's home page");
-	if (elsewhere && !fits) return look("moved", `now leads to ${host(end)}${title ? `: “${title.slice(0, 80)}”` : ""}`);
+	// A PDF, say, has no title to compare: it gets the benefit of the doubt.
+	if (elsewhere && title && !fits) return look("moved", `now leads to ${host(end)}: “${title.slice(0, 80)}”`);
 	return look(null);
 }
 
@@ -216,10 +226,19 @@ const checkable = `l.status = 'published' AND l.deleted_at IS NULL AND l.label <
 /**
  * The month's first run: queue every link, spread over the first hour so that
  * one site's links don't come together. Answers from last month go, except
- * "it's fine" while it lasts; whatever is still open stays open.
+ * "it's fine" while it lasts; whatever is still open stays open. The attempt is
+ * recorded first, on its own: this is the one step that reads every link, so if
+ * it fails it waits for hours instead of using up the day's database reads.
  */
 async function startMonth(env: LinkCheckEnv, month: string, now: Date): Promise<void> {
 	const at = now.toISOString();
+	const claim = await env.DB.prepare(
+		`INSERT INTO link_check_runs (month, try_after) VALUES (?, ?)
+			ON CONFLICT (month) DO UPDATE SET try_after = excluded.try_after WHERE started_at IS NULL AND try_after <= ?`,
+	)
+		.bind(month, new Date(now.getTime() + START_AGAIN_MS).toISOString(), at)
+		.run();
+	if (!claim.meta.changes) return;
 	await env.DB.batch([
 		env.DB.prepare(`DELETE FROM link_checks WHERE (state = 'answered' AND (quiet_until IS NULL OR quiet_until <= ?))
 			OR NOT EXISTS (SELECT 1 FROM ${withEpisode} WHERE l.id = link_checks.link_id AND l.url = link_checks.url AND ${checkable})`).bind(at),
@@ -230,7 +249,7 @@ async function startMonth(env: LinkCheckEnv, month: string, now: Date): Promise<
 				ON CONFLICT (link_id) DO UPDATE SET stage = 'look', tries = 0, due_at = excluded.due_at WHERE link_checks.state <> 'answered'`,
 		).bind(at),
 		env.DB.prepare(`DELETE FROM link_check_runs WHERE month < ?`).bind(month),
-		env.DB.prepare(`INSERT INTO link_check_runs (month, started_at) VALUES (?, ?) ON CONFLICT (month) DO NOTHING`).bind(month, at),
+		env.DB.prepare(`UPDATE link_check_runs SET started_at = ?, try_after = NULL WHERE month = ?`).bind(at, month),
 	]);
 	console.log(`[link-check] ${month}: started`);
 }
@@ -250,14 +269,18 @@ type Due = {
 };
 
 /** What a look changes in the link's row. */
-export function next(row: Pick<Due, "state" | "first_seen" | "archive_url">, look: Look, now: Date) {
+export function next(row: Pick<Due, "state" | "problem" | "first_seen" | "archive_url">, look: Look, now: Date) {
 	const at = now.toISOString();
 	const found = { problem: look.problem, detail: look.detail, final_url: look.finalUrl };
 	if (!look.problem) return { ...found, state: "ok", stage: "look", first_seen: null, archive_url: null, due_at: null };
-	const confirmed = row.state === "open" || (row.state === "suspect" && !!row.first_seen && now.getTime() - Date.parse(row.first_seen) >= SECOND_LOOK_MS);
+	const same = row.problem === look.problem;
+	const since = row.state === "suspect" && row.first_seen ? now.getTime() - Date.parse(row.first_seen) : 0;
+	const confirmed = row.state === "open" ? same : since >= (same ? SECOND_LOOK_MS : CHANGING_MS);
 	if (!confirmed) {
+		// Seen for the first time, or not the problem seen before: another look, a day on.
 		const first = (row.state === "suspect" && row.first_seen) || at;
-		return { ...found, state: "suspect", stage: "look", first_seen: first, archive_url: null, due_at: new Date(Date.parse(first) + SECOND_LOOK_MS).toISOString() };
+		const due = same && since ? Date.parse(first) + SECOND_LOOK_MS : now.getTime() + SECOND_LOOK_MS;
+		return { ...found, state: "suspect", stage: "look", first_seen: first, archive_url: null, due_at: new Date(due).toISOString() };
 	}
 	// A refusal says nothing about the page, so it needs no copy.
 	const lookup = look.problem !== "refused" && !row.archive_url;
@@ -272,7 +295,7 @@ async function step(env: LinkCheckEnv, row: Due, now: Date): Promise<void> {
 	const last = row.tries + 1 >= MAX_TRIES;
 
 	if (row.stage === "archive") {
-		const copy = await archiveCopy(row.url, row.episode_date, row.problem ?? "dead");
+		const copy = row.tries >= MAX_TRIES ? null : await archiveCopy(row.url, row.episode_date, row.problem ?? "dead");
 		// No answer: again in an hour, then without a copy.
 		if (copy === undefined && !last) return;
 		await env.DB.prepare(`UPDATE link_checks SET archive_url = ?, due_at = NULL, stage = 'look', tries = 0 WHERE link_id = ? AND due_at = ?`)
@@ -296,8 +319,13 @@ export async function runLinkCheck(env: LinkCheckEnv, now = new Date()): Promise
 	try {
 		const month = now.toISOString().slice(0, 7);
 		const at = now.toISOString();
-		const run = await env.DB.prepare(`SELECT notified_at, notify_after FROM link_check_runs WHERE month = ?`).bind(month).first<{ notified_at: string | null; notify_after: string | null }>();
-		if (!run) return await startMonth(env, month, now);
+		const run = await env.DB.prepare(`SELECT started_at, notified_at, try_after FROM link_check_runs WHERE month = ?`)
+			.bind(month)
+			.first<{ started_at: string | null; notified_at: string | null; try_after: string | null }>();
+		if (!run?.started_at) {
+			if (now.getUTCDate() <= LAST_START_DAY && (!run?.try_after || run.try_after <= at)) await startMonth(env, month, now);
+			return;
+		}
 
 		const due = await env.DB.prepare(
 			`SELECT c.link_id, c.url, c.due_at, c.state, c.stage, c.tries, c.problem, c.first_seen, c.archive_url,
@@ -311,7 +339,7 @@ export async function runLinkCheck(env: LinkCheckEnv, now = new Date()): Promise
 			for (const r of await Promise.allSettled(due.results.map((row) => step(env, row, now)))) if (r.status === "rejected") console.error(`[link-check] a check failed: ${(r.reason as Error).message}`);
 			return;
 		}
-		if (run.notified_at || (run.notify_after && run.notify_after > at)) return;
+		if (run.notified_at || (run.try_after && run.try_after > at)) return;
 		if (await env.DB.prepare(`SELECT 1 AS waiting FROM link_checks WHERE due_at IS NOT NULL LIMIT 1`).first()) return;
 		await notify(env, month, now);
 	} catch (error) {
@@ -332,7 +360,7 @@ async function notify(env: LinkCheckEnv, month: string, now: Date): Promise<void
 	if (open.length) {
 		// Claim the hour first, so that two runs can't both send it, and a failed message is sent again.
 		const at = now.toISOString();
-		const claim = await env.DB.prepare(`UPDATE link_check_runs SET notify_after = ? WHERE month = ? AND notified_at IS NULL AND (notify_after IS NULL OR notify_after <= ?)`)
+		const claim = await env.DB.prepare(`UPDATE link_check_runs SET try_after = ? WHERE month = ? AND notified_at IS NULL AND (try_after IS NULL OR try_after <= ?)`)
 			.bind(new Date(now.getTime() + HOUR).toISOString(), month, at)
 			.run();
 		if (!claim.meta.changes) return;
@@ -397,7 +425,7 @@ export type Progress = { waiting: number; finished: boolean; started: boolean };
 /** How far this month's check is. */
 export async function progress(env: LinkCheckEnv): Promise<Progress> {
 	const row = await env.DB.prepare(
-		`SELECT (SELECT COUNT(*) FROM link_checks WHERE due_at IS NOT NULL) AS waiting, (SELECT COUNT(*) FROM link_check_runs) AS runs`,
+		`SELECT (SELECT COUNT(*) FROM link_checks WHERE due_at IS NOT NULL) AS waiting, (SELECT COUNT(*) FROM link_check_runs WHERE started_at IS NOT NULL) AS runs`,
 	).first<{ waiting: number; runs: number }>();
 	return { waiting: row?.waiting ?? 0, started: !!row?.runs, finished: !!row?.runs && !row.waiting };
 }
@@ -413,26 +441,38 @@ export function webAddress(value: string): string | null {
 }
 
 /**
+ * Brings the links' published revisions in line with what was just written to
+ * them (`at` is their new updated date). Without it, publishing such a link
+ * again in the admin would put back the address and status it had before.
+ */
+const syncRevisions = (env: LinkCheckEnv, at: string, list: string) =>
+	env.DB.prepare(
+		`UPDATE revisions SET data = json_set(revisions.data, '$.url', l.url, '$.last_status', l.last_status, '$.archive_url', l.archive_url, '$.last_checked', l.last_checked)
+		FROM ec_links l WHERE revisions.id = l.live_revision_id AND l.updated_at = ? AND l.id IN (SELECT value FROM json_each(?))`,
+	).bind(at, list);
+
+/**
  * Records an answer and changes the links to match, in one transaction. Only
  * links that are open, unchanged since the check and with nothing unpublished
  * waiting in the admin are touched, and only their address, status, archived
- * copy and check date. Written by SQL like the episode columns (0002, fourth
- * exception), but with the version and updated date moved on, since this is an
- * edit: a form left open in the admin then can't save over it. Returns how
- * many were answered.
+ * copy and check date. Written by SQL (0002, fifth exception), with the version
+ * and updated date moved on, since this is an edit: a form left open in the
+ * admin then can't save over it. Returns how many were answered.
  */
 export async function answerLinks(env: LinkCheckEnv, ids: string[], answer: Answer, newUrl: string | null = null, now = new Date()): Promise<number> {
 	if (!ids.length || (answer === "address") !== !!newUrl) return 0;
 	const at = now.toISOString();
 	const list = JSON.stringify(ids);
 	const quiet = answer === "fine" ? new Date(now.getTime() + QUIET_MS).toISOString() : null;
+	// Marks the rows this call answered, so that the link's own change follows from nothing else.
+	const token = crypto.randomUUID();
 	const statements = [
 		env.DB.prepare(
-			`UPDATE link_checks SET state = 'answered', stage = 'look', tries = 0, due_at = NULL, answer = ?, answered_at = ?, quiet_until = ?, new_url = ?,
+			`UPDATE link_checks SET state = 'answered', stage = 'look', tries = 0, due_at = NULL, answer = ?, answer_id = ?, answered_at = ?, quiet_until = ?, new_url = ?,
 				before = (SELECT json_object('last_status', l.last_status, 'archive_url', l.archive_url, 'last_checked', l.last_checked) FROM ec_links l WHERE l.id = link_checks.link_id)
 			WHERE state = 'open' AND link_id IN (SELECT value FROM json_each(?)) ${answer === "archive" ? "AND archive_url IS NOT NULL" : ""}
 				AND EXISTS (SELECT 1 FROM ec_links l WHERE l.id = link_checks.link_id AND l.url = link_checks.url AND l.deleted_at IS NULL AND NOT ${pendingSql("l")})`,
-		).bind(answer, at, quiet, newUrl, list),
+		).bind(answer, token, at, quiet, newUrl, list),
 	];
 	if (answer !== "fine")
 		statements.push(
@@ -442,8 +482,9 @@ export async function answerLinks(env: LinkCheckEnv, ids: string[], answer: Answ
 					archive_url = CASE WHEN c.answer = 'archive' THEN c.archive_url END,
 					last_checked = c.checked_at, version = ec_links.version + 1, updated_at = ?
 				FROM link_checks c
-				WHERE c.link_id = ec_links.id AND c.state = 'answered' AND c.answered_at = ? AND c.link_id IN (SELECT value FROM json_each(?))`,
-			).bind(at, at, list),
+				WHERE c.link_id = ec_links.id AND c.answer_id = ? AND c.link_id IN (SELECT value FROM json_each(?))`,
+			).bind(at, token, list),
+			syncRevisions(env, at, list),
 		);
 	const [answered] = await env.DB.batch(statements);
 	return answered.meta.changes ?? 0;
@@ -452,20 +493,21 @@ export async function answerLinks(env: LinkCheckEnv, ids: string[], answer: Answ
 /** Takes an answer back: the link gets what it had, and is open again. False if it was edited since. */
 export async function undoAnswer(env: LinkCheckEnv, id: string, now = new Date()): Promise<boolean> {
 	const at = now.toISOString();
-	const unchanged = `EXISTS (SELECT 1 FROM ec_links l WHERE l.id = link_checks.link_id AND l.url = COALESCE(link_checks.new_url, link_checks.url) AND l.deleted_at IS NULL AND NOT ${pendingSql("l")}
-		AND (link_checks.answer = 'fine' OR l.updated_at = link_checks.answered_at))`;
-	const [, reopened] = await env.DB.batch([
+	const token = crypto.randomUUID();
+	const [reopened] = await env.DB.batch([
+		// Only while the link is still as the answer left it.
+		env.DB.prepare(
+			`UPDATE link_checks SET state = 'open', answer_id = ?, answered_at = NULL, quiet_until = NULL
+			WHERE link_id = ? AND state = 'answered' AND (answer = 'fine' OR EXISTS (SELECT 1 FROM ec_links l WHERE l.id = link_checks.link_id
+				AND l.url = COALESCE(link_checks.new_url, link_checks.url) AND l.updated_at = link_checks.answered_at AND l.deleted_at IS NULL AND NOT ${pendingSql("l")}))`,
+		).bind(token, id),
 		env.DB.prepare(
 			`UPDATE ec_links SET url = c.url, last_status = json_extract(c.before, '$.last_status'), archive_url = json_extract(c.before, '$.archive_url'),
 				last_checked = json_extract(c.before, '$.last_checked'), version = ec_links.version + 1, updated_at = ?
-			FROM (SELECT * FROM link_checks WHERE link_id = ? AND state = 'answered' AND answer <> 'fine' AND ${unchanged}) c
-			WHERE c.link_id = ec_links.id`,
-		).bind(at, id),
-		// After the first statement a changed link has a new updated date, so look for that one.
-		env.DB.prepare(
-			`UPDATE link_checks SET state = 'open', answer = NULL, answered_at = NULL, quiet_until = NULL, new_url = NULL, before = NULL
-			WHERE link_id = ? AND state = 'answered' AND (answer = 'fine' OR EXISTS (SELECT 1 FROM ec_links l WHERE l.id = link_checks.link_id AND l.url = link_checks.url AND l.updated_at = ?))`,
-		).bind(id, at),
+			FROM link_checks c WHERE c.link_id = ec_links.id AND c.answer_id = ? AND c.answer <> 'fine'`,
+		).bind(at, token),
+		syncRevisions(env, at, JSON.stringify([id])),
+		env.DB.prepare(`UPDATE link_checks SET answer = NULL, answer_id = NULL, new_url = NULL, before = NULL WHERE answer_id = ? AND link_id = ?`).bind(token, id),
 	]);
 	return (reopened.meta.changes ?? 0) > 0;
 }
