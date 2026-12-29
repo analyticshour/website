@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	canSeeStickerRequests,
+	inStickerView,
 	LIMITS,
 	quantities,
 	quantity,
@@ -9,6 +10,7 @@ import {
 	sameOrigin,
 	slackMessage,
 	STICKER_TURNSTILE_ACTION,
+	stickerView,
 	validateSticker,
 } from "../src/utils/sticker-requests.ts";
 import { TURNSTILE_ACTION } from "../src/utils/topic-submissions.ts";
@@ -94,4 +96,14 @@ test("links to the old Google Form go to the site's form, and nothing else chang
 	assert.equal(currentHref("http://docs.google.com/forms/d/e/1FAIpQLSfL5KVqtT_qhTeePqIgDhaDSf-8ovzf6a2v6usblF8xgAnmpw"), STICKER_FORM);
 	for (const other of ["https://docs.google.com/forms/d/e/somethingElse/viewform", "https://docs.google.com/forms/d/e/1FAIpQLSfL5KVqtT_qhTeePqIgDhaDSf-8ovzf6a2v6usblF8xgAnmpwX/viewform", "/faq/", "mailto:contact@analyticshour.io"])
 		assert.equal(currentHref(other), other);
+});
+
+test("the list opens on the unsent, and can show the sent or every request", () => {
+	const requests = [{ sent_at: null }, { sent_at: "2026-12-20T15:00:00.000Z" }];
+	const shown = (show: unknown) => requests.filter((r) => inStickerView(stickerView(show), r));
+	assert.deepEqual(shown("all"), requests);
+	assert.deepEqual(shown("unsent"), [requests[0]]);
+	assert.deepEqual(shown("sent"), [requests[1]]);
+	// No choice, or one that isn't there: the unsent.
+	for (const other of [null, undefined, "", "toString"]) assert.deepEqual(shown(other), [requests[0]]);
 });
