@@ -598,7 +598,8 @@ three are published and active.
   (the page adds them). Where you cut something, put "…". Don't fix or reword.
 - **Reviewer**: the name the review was posted under.
 - **Where it was posted**: Apple Podcasts, unless you change it.
-- **Year** and **Country** (optional) show after it: "Apple Podcasts, Germany · 2021".
+- **Year** shows after it: "Apple Podcasts · 2021". **Country** is for our
+  records; the site doesn't show it.
 - **Active**: untick to hide a review without deleting it.
 
 Save, then **Publish**. Reviews take their turns in the order they were added.

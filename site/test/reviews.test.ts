@@ -50,7 +50,7 @@ test("the page adds the quotation marks once", () => {
 
 test("the line under the name has whichever parts there are", () => {
 	const [r] = make(1);
-	assert.equal(reviewOrigin({ ...r, source: "Apple Podcasts", country: "Germany", year: 2021 }), "Apple Podcasts, Germany · 2021");
-	assert.equal(reviewOrigin({ ...r, source: "Apple Podcasts", year: 2024 }), "Apple Podcasts · 2024");
+	assert.equal(reviewOrigin({ ...r, source: "Apple Podcasts", year: 2021 }), "Apple Podcasts · 2021");
+	assert.equal(reviewOrigin({ ...r, source: "Apple Podcasts" }), "Apple Podcasts");
 	assert.equal(reviewOrigin(r), "");
 });

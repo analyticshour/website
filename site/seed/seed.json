@@ -248,7 +248,7 @@
 				},
 				{
 					"slug": "country",
-					"label": "Country (optional)",
+					"label": "Country (for our records, not shown)",
 					"type": "string"
 				},
 				{

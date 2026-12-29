@@ -8,7 +8,7 @@
 #     reviewer  string, required    the name the review was posted under
 #     source    string, required    where it was posted (default "Apple Podcasts")
 #     year      integer             the year it was posted
-#     country   string              optional, shown after the source
+#     country   string              optional, for our records: not shown
 #     active    boolean, default true   off = not shown on the site
 #   Title column: reviewer. Supports drafts and revisions.
 #
@@ -65,7 +65,7 @@ const FIELDS = [
 	{ slug: "reviewer", type: "string", label: "Reviewer (the name on the review)", required: true },
 	{ slug: "source", type: "string", label: "Where it was posted", required: true, defaultValue: "Apple Podcasts" },
 	{ slug: "year", type: "integer", label: "Year it was posted", required: false },
-	{ slug: "country", type: "string", label: "Country (optional)", required: false },
+	{ slug: "country", type: "string", label: "Country (for our records, not shown)", required: false },
 	{ slug: "active", type: "boolean", label: "Active (shown on the site)", required: false, defaultValue: true },
 ];
 

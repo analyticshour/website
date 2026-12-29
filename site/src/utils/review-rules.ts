@@ -8,7 +8,6 @@ export type Review = {
 	reviewer: string;
 	source?: string | null;
 	year?: number | null;
-	country?: string | null;
 	active?: boolean | null;
 };
 
@@ -34,5 +33,5 @@ export const bareQuote = (quote: string) => {
 	return inside ? inside[1].trim() : text;
 };
 
-/** "Apple Podcasts, Germany · 2021", with whichever parts there are. */
-export const reviewOrigin = (r: Review) => [[r.source, r.country].map((s) => s?.trim()).filter(Boolean).join(", "), r.year].filter(Boolean).join(" · ");
+/** "Apple Podcasts · 2021", with whichever parts there are. */
+export const reviewOrigin = (r: Review) => [r.source?.trim(), r.year].filter(Boolean).join(" · ");
