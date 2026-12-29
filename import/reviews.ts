@@ -78,17 +78,27 @@ const keychain = (service: string): string => {
 const picks = JSON.parse(readFileSync(args.data ?? resolve(here, "data", "reviews.json"), "utf8")) as Pick[];
 const feeds = new Map<string, FeedReview[]>();
 for (const feed of new Set(picks.map((p) => p.feed))) {
-	const address = `https://itunes.apple.com/${feed}/rss/customerreviews/page=1/id=${SHOW}/sortby=mostrecent/json`;
-	try {
-		if (args.feeds) feeds.set(feed, readFeed(JSON.parse(readFileSync(resolve(args.feeds, `${feed}.json`), "utf8"))));
-		else {
-			const res = await fetch(address, { signal: AbortSignal.timeout(30_000) });
-			if (!res.ok) throw new Error(`HTTP ${res.status}`);
-			feeds.set(feed, readFeed(await res.json()));
+	const ids = new Set(picks.filter((p) => p.feed === feed).map((p) => p.id));
+	const found: FeedReview[] = [];
+	// A page has up to 50 reviews, newest first, and Apple gives 10 pages: read on until the chosen ones are all there.
+	for (let page = 1; page <= 10 && ids.size; page++) {
+		const address = `https://itunes.apple.com/${feed}/rss/customerreviews/page=${page}/id=${SHOW}/sortby=mostrecent/json`;
+		let reviews: FeedReview[] = [];
+		try {
+			if (args.feeds) reviews = page === 1 ? readFeed(JSON.parse(readFileSync(resolve(args.feeds, `${feed}.json`), "utf8"))) : [];
+			else {
+				const res = await fetch(address, { signal: AbortSignal.timeout(30_000) });
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+				reviews = readFeed(await res.json());
+			}
+		} catch (e: any) {
+			die(`couldn't read Apple's reviews (${address}): ${e.message}. Nothing was written`);
 		}
-	} catch (e: any) {
-		die(`couldn't read Apple's reviews (${address}): ${e.message}. Nothing was written`);
+		if (!reviews.length) break;
+		for (const r of reviews) ids.delete(r.id);
+		found.push(...reviews);
 	}
+	feeds.set(feed, found);
 }
 const problems: string[] = [];
 const entries = picks.flatMap((p) => {

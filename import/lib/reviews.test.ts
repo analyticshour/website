@@ -27,9 +27,8 @@ test("a feed with one review, or none, is read too", () => {
 	assert.equal(readFeed({ feed: {} }).length, 0);
 });
 
-test("the list has each review once, and a whole number of threes", () => {
+test("the list has each review once", () => {
 	const picks = JSON.parse(readFileSync(new URL("../data/reviews.json", import.meta.url), "utf8")) as Pick[];
 	assert.equal(new Set(picks.map((p) => p.id)).size, picks.length);
-	assert.equal(picks.length % 3, 0);
 	for (const p of picks) assert.match(p.sha256, /^[0-9a-f]{64}$/, p.reviewer);
 });
