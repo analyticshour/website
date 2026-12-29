@@ -1,7 +1,7 @@
 // node --test publish/lib/*.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { batchProblems, editedAt, fileOf, fingerprint, fixWords, newTranscript, shared, textOf } from "./transcripts.ts";
+import { alreadyFixed, batchProblems, editedAt, fileOf, fingerprint, fixWords, newTranscript, shared, textOf } from "./transcripts.ts";
 
 const replaces = "0".repeat(32);
 const batch = (...episodes: object[]) => ({ format: 1, approved: "2026-12-29", episodes });
@@ -50,6 +50,12 @@ test("fixes change whole words only, and keep the formatting", () => {
 	assert.equal(textOf(out), "Moe: $&Monte Carlo, Moentes. $1");
 	assert.equal((out[0].children as any)[0].marks[0], "strong");
 	assert.match(textOf(blocks), /Moente Carlo/); // the original is untouched
+	// A rerun knows its own work, also when only a capital or a comma changed.
+	const old = [{ children: [{ text: "ask tim or google" }] }];
+	for (const pair of [["google", "Google"], ["tim", "tim,"]] as [string, string][]) {
+		assert.equal(alreadyFixed(old, [pair], textOf(fixWords(old, [pair]).blocks)), true);
+		assert.equal(alreadyFixed(old, [pair], textOf(old)), false);
+	}
 	assert.throws(() => fixWords(blocks, [["Absent", "x"]]), /isn't in/);
 });
 

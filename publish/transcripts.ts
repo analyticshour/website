@@ -34,7 +34,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { canon } from "./lib/record.ts";
 import { restorePointOf } from "./lib/store.ts";
-import { batchProblems, editedAt, fileOf, fingerprint, fixWords, isFix, newTranscript, SAME_RECORDING, shared, textOf, type Batch, type Block } from "./lib/transcripts.ts";
+import { alreadyFixed, batchProblems, editedAt, fileOf, fingerprint, fixWords, isFix, newTranscript, SAME_RECORDING, shared, textOf, type Batch, type Block } from "./lib/transcripts.ts";
 
 const EPISODES = "episodes";
 const SITES = {
@@ -148,7 +148,7 @@ function alreadyDone(e: Batch["episodes"][number]) {
 	if (!dry && !logged.has(e.number)) log(e.number, "found done on a rerun; written by an earlier run", isFix(e) ? null : e.difference_pct, null);
 }
 
-type Job = { number: number; was: Item; blocks: Block[]; source: string; print: string; about: string; difference?: number };
+type Job = { number: number; was: Item; blocks: Block[]; source: string; text: string; about: string; difference?: number };
 const jobs: Job[] = [];
 let done = 0;
 const ids = new Map<number, string[]>();
@@ -181,7 +181,7 @@ for (const e of batch.episodes) {
 		try {
 			// Done on an earlier run: the site holds the old transcript, saved then, with these fixes.
 			const saved = join(kept, fileOf(e.number).replace(".txt", ".json"));
-			if (existsSync(saved) && now !== e.replaces && now === fingerprint(textOf(fixWords(JSON.parse(readFileSync(saved, "utf8")).transcript ?? [], e.fix).blocks))) {
+			if (existsSync(saved) && alreadyFixed(JSON.parse(readFileSync(saved, "utf8")).transcript ?? [], e.fix, old)) {
 				alreadyDone(e);
 				continue;
 			}
@@ -196,7 +196,7 @@ for (const e of batch.episodes) {
 		const f = files.get(e.number)!;
 		source = "runbook";
 		blocks = f.blocks;
-		if (now === fingerprint(textOf(blocks)) && it.data.transcript_source === source) {
+		if (old === textOf(blocks) && it.data.transcript_source === source) {
 			alreadyDone(e);
 			continue;
 		}
@@ -205,14 +205,17 @@ for (const e of batch.episodes) {
 		if (e.other_episode && same >= SAME_RECORDING) say(`"other_episode", but it shares ${Math.round(same * 100)}% with the old transcript`);
 		about = `new transcript, ${blocks.length} turns, ${e.difference_pct}% different`;
 	}
+	const copy = join(kept, fileOf(e.number).replace(".txt", ".json"));
+	if (existsSync(copy) && textOf(JSON.parse(readFileSync(copy, "utf8")).transcript) !== old) say("this folder already keeps another old transcript of it; use a new batch folder");
 	if (now !== e.replaces) say("the site's transcript isn't the one this was compared with (changed since?)");
 	if (!e.edited_ok) {
 		const { items, total } = await client.request("GET", `${path(it.id)}/revisions?limit=100`);
-		if (total > items.length) say(`has ${total} revisions, too many to check for edits; look, then set "edited_ok": true`);
+		// EmDash drops an entry's revisions beyond the newest 50, and an old edit with them.
+		if (total >= 50) say(`has ${total} revisions, too many to be sure it wasn't edited; look, then set "edited_ok": true`);
 		const when = editedAt(items);
 		if (when) say(`its transcript was edited in the admin on ${when.slice(0, 10)}; if that can go, set "edited_ok": true`);
 	}
-	jobs.push({ number: e.number, was: it, blocks, source, print: fingerprint(textOf(blocks)), about, difference: isFix(e) ? undefined : e.difference_pct });
+	jobs.push({ number: e.number, was: it, blocks, source, text: textOf(blocks), about, difference: isFix(e) ? undefined : e.difference_pct });
 }
 if (problems.length) die(`${problems.length} problem(s) on ${site.url}; nothing was written:\n  ${problems.join("\n  ")}`);
 console.log(`${site.url}: ${jobs.length} to write, ${done} already done`);
@@ -233,7 +236,7 @@ mkdirSync(kept, { recursive: true });
 const wait = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
 
 /** Live, with the new transcript, and nothing else changed. */
-const landed = (j: Job, it: Item) => it.status === "published" && !pending(it) && fingerprint(textOf(it.data.transcript)) === j.print && String(it.data.transcript_source ?? "") === j.source;
+const landed = (j: Job, it: Item) => it.status === "published" && !pending(it) && textOf(it.data.transcript) === j.text && String(it.data.transcript_source ?? "") === j.source;
 
 async function write(j: Job) {
 	// The old one first. A rerun never overwrites it.
@@ -256,14 +259,14 @@ async function write(j: Job) {
 				left = pending(it) ? "is waiting" : "";
 				if (!left) break;
 				const { live, draft } = await client.compare(EPISODES, j.was.id);
-				if (fingerprint(textOf(draft?.transcript)) === j.print && canon({ ...draft, transcript: 0, transcript_source: 0 }) === canon({ ...live, transcript: 0, transcript_source: 0 })) {
+				if (textOf(draft?.transcript) === j.text && canon({ ...draft, transcript: 0, transcript_source: 0 }) === canon({ ...live, transcript: 0, transcript_source: 0 })) {
 					await client.discardDraft(EPISODES, j.was.id);
 					left = "";
 				}
 				break;
 			} catch {}
 		}
-		throw new Error(`saving failed (${e.message})${left ? `; an unpublished change ${left}: look at the episode in the admin, and discard the change if it is only this transcript` : "; nothing is left waiting"}`);
+		throw new Error(`saving failed (${e.message})${left ? `; an unpublished change ${left}: look at the episode in the admin, and discard the change if it is only this transcript` : "; the site shows nothing waiting"}`);
 	}
 	try {
 		await client.request("POST", `${path(j.was.id)}/publish`, { _rev: saved._rev });

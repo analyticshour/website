@@ -116,6 +116,12 @@ export function fixWords(blocks: Block[], pairs: [string, string][]): { blocks: 
 	return { blocks: out, count };
 }
 
+/** Whether the site's transcript is the saved old one with these fixes: an earlier run did it. */
+export const alreadyFixed = (saved: Block[], pairs: [string, string][], now: string): boolean => {
+	const before = textOf(saved);
+	return now !== before && now === textOf(fixWords(saved, pairs).blocks);
+};
+
 /** EmDash's dates may come without a zone ("2026-12-18 20:00:00"); they are UTC. */
 const utc = (s: string) => Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : `${s.replace(" ", "T")}Z`);
 /** When the transcript last changed after the import, from the episode's revisions; null if it didn't. */
