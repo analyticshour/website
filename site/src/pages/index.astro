@@ -3,10 +3,12 @@ import { getSiteSettings } from "emdash";
 import EpisodeCard from "../components/EpisodeCard.astro";
 import EpisodeImage from "../components/EpisodeImage.astro";
 import HostPhoto from "../components/HostPhoto.astro";
+import ListenerReviews from "../components/ListenerReviews.astro";
 import SponsorLogos from "../components/SponsorLogos.astro";
 import Base from "../layouts/Base.astro";
 import { activeHosts } from "../utils/hosts";
 import { hostsUrl } from "../utils/hosts-url";
+import { homeReviews } from "../utils/reviews";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 import { homeSponsors } from "../utils/sponsors";
 import {
@@ -45,6 +47,9 @@ if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 
 const { sponsors, tags: sponsorTags } = await homeSponsors(latest, settings.timezone || "UTC");
 if (Astro.cache?.enabled) Astro.cache.set({ tags: sponsorTags });
+
+const { reviews, tags: reviewTags } = await homeReviews(latest);
+if (Astro.cache?.enabled) Astro.cache.set({ tags: reviewTags });
 ---
 
 <Base title={siteTitle} description={siteTagline} designed>
@@ -126,6 +131,8 @@ if (Astro.cache?.enabled) Astro.cache.set({ tags: sponsorTags });
 			</section>
 		)
 	}
+
+	{reviews.length > 0 && <ListenerReviews reviews={reviews} />}
 
 	{
 		hosts.length > 0 && (

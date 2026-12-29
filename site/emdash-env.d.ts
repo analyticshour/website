@@ -116,6 +116,24 @@ export interface Post {
   terms?: Record<string, TaxonomyTerm[]>;
 }
 
+export interface Review {
+  id: string;
+  slug: string | null;
+  status: string;
+  quote: string;
+  reviewer: string;
+  source: string;
+  year?: number;
+  country?: string;
+  active?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
 export interface SponsorLink {
   id: string;
   slug: string | null;
@@ -179,6 +197,7 @@ declare module "emdash" {
     links: Link;
     pages: Page;
     posts: Post;
+    reviews: Review;
     sponsor_links: SponsorLink;
     sponsors: Sponsor;
   }

@@ -1,0 +1,108 @@
+---
+// Three listener reviews side by side, stacked on a phone: the home page.
+import { linkAttrs } from "../utils/links";
+import { APPLE_PODCASTS } from "../utils/listen-links";
+import { bareQuote, reviewOrigin, type Review } from "../utils/review-rules";
+
+interface Props {
+	reviews: Review[];
+}
+const { reviews } = Astro.props;
+---
+
+<section class="container reviews" aria-labelledby="reviews-heading">
+	<div class="head">
+		<h2 id="reviews-heading">What listeners say</h2>
+		<a class="all" href={APPLE_PODCASTS} {...linkAttrs(APPLE_PODCASTS, Astro.url)}>More reviews on Apple Podcasts →</a>
+	</div>
+	<ul>
+		{
+			reviews.map((r) => (
+				<li>
+					<figure>
+						<blockquote>“{bareQuote(r.quote)}”</blockquote>
+						<figcaption>
+							<span class="who">{r.reviewer}</span>
+							<span class="where">{reviewOrigin(r)}</span>
+						</figcaption>
+					</figure>
+				</li>
+			))
+		}
+	</ul>
+</section>
+
+<style>
+	.reviews {
+		padding-top: 56px;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
+		margin-bottom: 28px;
+	}
+	h2 {
+		margin: 0;
+		font-size: 32px;
+		letter-spacing: -0.01em;
+	}
+	.all {
+		font-weight: 600;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 28px;
+	}
+	figure {
+		box-sizing: border-box;
+		height: 100%;
+		margin: 0;
+		padding: 28px;
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		gap: 20px;
+		background: var(--card);
+		border-radius: var(--radius-card);
+	}
+	blockquote {
+		margin: 0;
+		font-size: 18px;
+		line-height: 1.55;
+		white-space: pre-line;
+	}
+	figcaption {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.who {
+		font-family: var(--heading);
+		font-weight: 600;
+		font-size: 16px;
+	}
+	.where {
+		font-size: 14px;
+		color: var(--muted);
+	}
+	/* Three across needs the room; below it, one under the other, so there is never two and a gap. */
+	@media (max-width: 860px) {
+		ul {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 16px;
+		}
+		figure {
+			padding: 24px;
+		}
+	}
+</style>
