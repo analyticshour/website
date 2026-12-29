@@ -218,6 +218,12 @@ node import/link-kinds/apply.ts --site production --dry-run
 node import/link-kinds/apply.ts --site production   # Tim, in a terminal: asks for a typed confirmation
 ```
 
+## Listener reviews (one-time)
+
+`reviews.ts` creates and publishes the listener reviews Tim chose (#14) in the `reviews` collection. `data/reviews.json` has each review's id, a hash of its text and which words to use, not the words: the text comes from Apple's review feeds, and a review that is gone or changed stops the run before anything is written. A review already in the list or its trash is left alone. How to run it: `docs/production.md`, "Listener reviews".
+
+For a local test with made-up feeds (`us.json`, `gb.json`, in Apple's shape): `node import/reviews.ts --site local --data <picks.json> --feeds <folder>`.
+
 ## Before running against staging
 
 - Run `schema/2026-12-11-add-episode-title.sh`, `schema/2026-12-12-create-links-and-last-calls.sh` and `schema/2026-12-12-create-topics-taxonomy.sh` there first. Episodes need a `title` field, links the `links` collection, topics the `topics` taxonomy. Then run the other `schema/2026-12-12-*` scripts for links and Last Calls, ending with `schema/2026-12-12-last-calls-links-view.sh`.

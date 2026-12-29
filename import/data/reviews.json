@@ -1,0 +1,17 @@
+[
+	{"reviewer": "brandopple", "feed": "us", "country": "US", "id": "9242667459", "sha256": "86c6d8241157d230e0db33670eae7be6e221cf3db7313234486a627dcc4ecd8d", "words": [[0, 16]]},
+	{"reviewer": "NickiMina", "feed": "us", "country": "US", "id": "7749193636", "sha256": "9d3cda46ef3ec210fb17b1ba6f9431a8a5d4f4f7a03360336d9488a2fb38bf21", "words": [[0, 18]]},
+	{"reviewer": "Ko2020", "feed": "us", "country": "US", "id": "9098039247", "sha256": "e2203f4c94b259f33771d6835aa62ac1a94af9b7874db88367fe4a286e165a6e", "words": [[0, 26]]},
+	{"reviewer": "keithw2021", "feed": "gb", "country": "UK", "id": "7485119027", "sha256": "02c3b9a007d67996215a6f966b6ccef87e6e4a33ef8d79e1848da915eafa66e8", "words": [[5, 25]]},
+	{"reviewer": "halcyon_jedi", "feed": "us", "country": "US", "id": "8843479435", "sha256": "f18f9717ab183541c28b47f8d6f437dba47e1c42e1867e5eadb9e7901ae14b6d", "words": [[17, 32]]},
+	{"reviewer": "LJsmom90024", "feed": "us", "country": "US", "id": "5619852719", "sha256": "1fe2636222d4281a5146c071d0218ff0128117964a54c6654df7df44087f99ce", "words": [[33, 51]]},
+	{"reviewer": "SierraSea", "feed": "us", "country": "US", "id": "10971549246", "sha256": "db88fe68408eb3ce4ce0737471165b772f8b3405fd05002446b35d832c899473", "words": [[0, 15], [31, 55]]},
+	{"reviewer": "Kevdabozz", "feed": "de", "country": "Germany", "id": "7978617164", "sha256": "464755357516cc88cf48a51c8312575f14aee4233cc8786763a436a6758b31a3", "words": [[0, 28]]},
+	{"reviewer": "jesst5272018", "feed": "us", "country": "US", "id": "12227235197", "sha256": "1c7ce56b3a8155cff030b4b218a2d95df2eb5f3557073fd248dc03101dd970bd", "words": [[0, 28]]},
+	{"reviewer": "johnnywandering", "feed": "gb", "country": "UK", "id": "6627068711", "sha256": "922b5175f91b0a3134e48b3edfc08a2ac649ba3ee15d78702e14aca21f7a3038", "words": [[0, 39]]},
+	{"reviewer": "joedom", "feed": "us", "country": "US", "id": "12592447668", "sha256": "c215162f649edd4f7120af26a935499162bc2ada67d85d6c48175e24f66cdd96", "words": [[34, 58]]},
+	{"reviewer": "GScottStukey", "feed": "us", "country": "US", "id": "8634085753", "sha256": "d350f5f40bae83cfab616c3ab835d3fb1856f4ed6c3bb800edbc951810cc3678", "words": [[11, 30], [57, 68]]},
+	{"reviewer": "Navyrickd", "feed": "us", "country": "US", "id": "14468619725", "sha256": "b1fbac033c04b1da4fddda7a02b7bd9ebfaa00e734d39010e8053324c6e8aaef", "words": [[0, 22]]},
+	{"reviewer": "hjkll32334", "feed": "us", "country": "US", "id": "5957023444", "sha256": "aaa6547777da5249ff21ed637d610d9930b6560d5dd509c897389e14ddbd279a", "words": [[20, 39]]},
+	{"reviewer": "RieslingM", "feed": "us", "country": "US", "id": "7732651344", "sha256": "fd6e18969695d52b2ab5ef56178db8b65f15596a8ea53fc00868777b70ed48c6", "words": [[19, 42]]}
+]

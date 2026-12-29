@@ -589,13 +589,27 @@ paragraph, so the import can't separate them. In the admin:
 
 Everything is in the admin, and nothing needs a deploy. The home page shows
 three reviews above the hosts, and the next three when an episode comes out. With
-12 reviews, that is four episodes before one comes back. It shows none until
+15 reviews, that is five episodes before one comes back. It shows none until
 three are published and active.
+
+**The first 15, once** (Tim), after the promote that creates the Reviews list. From
+the repository root, with `npm ci` done in `site/` (the promote does it):
+
+```bash
+node import/reviews.ts --site production --dry-run   # prints the quotes; writes nothing
+node import/reviews.ts --site production             # asks you to type "add 15"; publishes them
+```
+
+It reads the words from Apple's review feeds. A rerun leaves alone every review
+that is in the list or its trash, your edits included. If it says that a review is
+gone or has changed, it has written nothing: take that review's line out of
+`import/data/reviews.json`, or choose its words again, and rerun.
 
 **Add one.** Reviews → Add New.
 
 - **Quote**: the listener's exact words, up to about 35, without quotation marks
-  (the page adds them). Where you cut something, put "…". Don't fix or reword.
+  (the page adds them). Where you leave words out between two passages, put "…". Don't fix or
+  reword.
 - **Reviewer**: the name the review was posted under.
 - **Where it was posted**: Apple Podcasts, unless you change it.
 - **Year** shows after it: "Apple Podcasts · 2021". **Country** is for our
