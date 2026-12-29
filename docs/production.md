@@ -418,6 +418,48 @@ with `--site staging`:
 
 Then on production, Jan 3–4: #314's dry run, then the real run, then Tim previews.
 
+## Replacing old transcripts (#20)
+
+`publish/transcripts.ts` replaces the transcripts of imported episodes, a batch at a
+time (decision 0007). It may run without Tim once he has approved the batch's
+corrections. On the Mini, from the main checkout on main (`git pull` and, in `site/`,
+`npm ci` first). It reads its credentials from the keychain itself, the same items as
+`publish/episode.ts`.
+
+```bash
+node publish/transcripts.ts <batch-folder> --site production --dry-run
+node publish/transcripts.ts <batch-folder> --site production
+```
+
+The folder holds `batch.json` and one `NNN.txt` per new transcript, in the format of
+the bundle's `transcript.txt` (`publish/README.md`):
+
+```json
+{
+  "format": 1,
+  "approved": "Tim, 2026-12-30: corrections for batch 1",
+  "episodes": [
+    { "number": 90, "replaces": "<fingerprint>", "difference_pct": 93.9, "other_episode": true },
+    { "number": 30, "replaces": "<fingerprint>", "difference_pct": 4.6 },
+    { "number": 295, "replaces": "<fingerprint>", "fix": [["Moenopoly", "Monopoly"]] }
+  ]
+}
+```
+
+- `replaces` is the fingerprint of the old transcript: the SHA-256 of its lowercase
+  letters a to z and digits, first 32 characters. If the site's differs, the run stops.
+- `other_episode`: the old transcript was another episode's. `edited_ok`: Tim said a
+  transcript edited in the admin may go. `fix`: no `NNN.txt`; the old transcript stays,
+  with these whole words replaced.
+- Any problem with any episode stops the run before anything is written. A write that
+  fails stops the rest. A rerun skips what is done.
+- The run adds to the folder: `replaced/<site>/`, the old transcripts, and `log.jsonl`,
+  what was written and when. Keep both.
+- The script can't tell its own earlier write from an edit in the admin. To replace an
+  episode a second time, Tim says so, and it goes in a new batch folder with `edited_ok`.
+- To undo one episode, paste its old transcript back in the admin, or restore a revision
+  there. To undo a whole batch soon after, use the restore point the run prints.
+
 ## Refresh the episode columns (#111)
 
 Tim only, from the main checkout on main (`git pull` first). In the admin, the Links and
