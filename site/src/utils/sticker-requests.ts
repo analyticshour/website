@@ -176,12 +176,12 @@ export async function listStickerRequests(env: StickerEnv): Promise<StickerReque
 	return results;
 }
 
-/** What the list shows (?show=): every request, or only those not sent, or only those sent. */
-export const STICKER_VIEWS = ["all", "unsent", "sent"] as const;
+/** What the list shows (?show=): only requests not sent (the default), only those sent, or every one. */
+export const STICKER_VIEWS = ["unsent", "sent", "all"] as const;
 export type StickerView = (typeof STICKER_VIEWS)[number];
 
-/** The view asked for; anything else is every request. */
-export const stickerView = (value: unknown): StickerView => STICKER_VIEWS.find((v) => v === value) ?? "all";
+/** The view asked for; anything else is those not sent. */
+export const stickerView = (value: unknown): StickerView => STICKER_VIEWS.find((v) => v === value) ?? "unsent";
 
 export const inStickerView = (view: StickerView, request: Pick<StickerRequestRow, "sent_at">) =>
 	view === "all" || (view === "sent") === Boolean(request.sent_at);

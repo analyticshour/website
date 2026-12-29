@@ -98,12 +98,12 @@ test("links to the old Google Form go to the site's form, and nothing else chang
 		assert.equal(currentHref(other), other);
 });
 
-test("the list shows every request, only the unsent or only the sent", () => {
+test("the list opens on the unsent, and can show the sent or every request", () => {
 	const requests = [{ sent_at: null }, { sent_at: "2026-12-20T15:00:00.000Z" }];
 	const shown = (show: unknown) => requests.filter((r) => inStickerView(stickerView(show), r));
 	assert.deepEqual(shown("all"), requests);
 	assert.deepEqual(shown("unsent"), [requests[0]]);
 	assert.deepEqual(shown("sent"), [requests[1]]);
-	// No choice, or one that isn't there: every request.
-	for (const other of [null, undefined, "", "toString"]) assert.deepEqual(shown(other), requests);
+	// No choice, or one that isn't there: the unsent.
+	for (const other of [null, undefined, "", "toString"]) assert.deepEqual(shown(other), [requests[0]]);
 });
