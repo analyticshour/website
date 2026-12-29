@@ -592,6 +592,17 @@ three reviews above the hosts, and the next three when an episode comes out. Wit
 12 reviews, that is four episodes before one comes back. It shows none until
 three are published and active.
 
+**The first 15, once** (Tim), after the promote that creates the Reviews list. From
+the repository root, with `npm ci` done in `site/` (the promote does it):
+
+```bash
+node import/reviews.ts --site production --dry-run   # prints the quotes; writes nothing
+node import/reviews.ts --site production             # asks you to type "add 15"; publishes them
+```
+
+It reads the words from Apple's review feeds. A rerun adds nothing and leaves
+your edits alone.
+
 **Add one.** Reviews → Add New.
 
 - **Quote**: the listener's exact words, up to about 35, without quotation marks

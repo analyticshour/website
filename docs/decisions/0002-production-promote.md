@@ -61,7 +61,10 @@ deploy must never carry content.
   episode's date and title rarely change. A fifth exception (Tim, Dec 28; #18,
   0006): an admin's answers at `/link-check/` change a link's `url`,
   `last_status`, `archive_url` and `last_checked`, by SQL. The monthly job that
-  finds the links writes only its own tables.
+  finds the links writes only its own tables. A sixth exception, one time (Tim,
+  Dec 29; #14): `import/reviews.ts` creates and publishes the 15 listener
+  reviews Tim chose. It changes nothing that exists, takes a restore point
+  first, and only Tim runs it.
 - **Until cutover**, production's workers.dev address is behind Cloudflare
   Access (issue #47 said Access off; changed Dec 14 so nobody sees or claims
   the site before launch). No noindex tag anywhere (editor previews and the Propose a Topic
