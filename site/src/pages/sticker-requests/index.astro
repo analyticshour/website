@@ -4,6 +4,7 @@
 // never cached and never shows in the sitemap (it isn't a content entry).
 // An admin marks a request sent, or deletes one when its sender asks.
 // Changes are POSTed back here, from this site's own pages only.
+// ?show=unsent or ?show=sent lists only those; without it, every request.
 // Base.astro gives every page a cache hint. Route caching is off (astro.config
 // has no cache); if it is ever turned on, this page must stay out of it, or a
 // cached copy could be served before the admin check below runs.
@@ -13,12 +14,16 @@ import { formatEpisodeDate } from "../../utils/episodes";
 import {
 	canSeeStickerRequests,
 	deleteStickerRequest,
+	inStickerView,
 	listStickerRequests,
 	markStickerRequestSent,
 	sameOrigin,
 	STICKER_KINDS,
 	STICKER_LIST_PATH,
+	STICKER_VIEWS,
+	stickerView,
 	type StickerEnv,
+	type StickerView,
 } from "../../utils/sticker-requests";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
@@ -27,6 +32,12 @@ if (!canSeeStickerRequests(Astro.locals.user)) {
 }
 Astro.response.headers.set("Cache-Control", NO_STORE["Cache-Control"]);
 const db = env as unknown as StickerEnv;
+
+/** The list's address in a view, with what was just done. */
+const listUrl = (view: StickerView, done?: string) => {
+	const params = new URLSearchParams({ ...(view !== "all" && { show: view }), ...(done && { done }) });
+	return params.size ? `${STICKER_LIST_PATH}?${params}` : STICKER_LIST_PATH;
+};
 
 const DONE: Record<string, string> = {
 	deleted: "Request deleted.",
@@ -46,59 +57,92 @@ if (Astro.request.method === "POST") {
 	// Logs carry the ID and what was done, never the request.
 	console.log(`[sticker-requests] ${id} ${found ? action : "not found"}`);
 	const done = found ? (action === "delete" ? "deleted" : action) : "missing";
-	return Astro.redirect(`${STICKER_LIST_PATH}?done=${done}`, 303);
+	// Back to the view the change was made in.
+	return Astro.redirect(listUrl(stickerView(data?.get("show")), done), 303);
 } else if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
 	return new Response(null, { status: 405, headers: { Allow: "GET, POST", ...NO_STORE } });
 }
 
 const requests = await listStickerRequests(db);
 const notice = DONE[Astro.url.searchParams.get("done") ?? ""];
-const waiting = requests.filter((r) => !r.sent_at).length;
+const view = stickerView(Astro.url.searchParams.get("show"));
+const shown = requests.filter((r) => inStickerView(view, r));
+const views = STICKER_VIEWS.map((v) => ({
+	view: v,
+	label: { all: "All", unsent: "Not sent", sent: "Sent" }[v],
+	count: requests.filter((r) => inStickerView(v, r)).length,
+}));
 const day = (iso: string | null) => (iso ? formatEpisodeDate(new Date(iso), "short") : null);
 ---
 
-<Base title="Sticker requests">
+<Base title="Sticker requests" wide>
 	<article class="requests">
 		<h1>Sticker requests</h1>
-		<p class="summary">
-			{requests.length === 0 ? "No requests." : `${requests.length} ${requests.length === 1 ? "request" : "requests"}, ${waiting} not sent yet. Newest first.`}
-			{" "}Only admins can see this page. Delete a request when the person who sent it asks.
-		</p>
+		<p class="summary">Newest first. Only admins can see this page. Delete a request when the person who sent it asks.</p>
+		<nav class="views" aria-label="Which requests">
+			{views.map((v) => <a href={listUrl(v.view)} aria-current={v.view === view ? "page" : undefined}>{v.label} ({v.count})</a>)}
+		</nav>
 		{notice && <p class="notice" role="status">{notice}</p>}
 
-		<ul class="list">
-			{
-				requests.map((r) => (
-					<li class:list={["request", { sent: r.sent_at }]}>
-						<div class="who">
-							<h2>{r.name}</h2>
-							<a href={`mailto:${r.email}`}>{r.email}</a>
-						</div>
-						<p class="stickers">
-							{STICKER_KINDS.map((k) => `${k.short}: ${r[k.column]}`).join(" · ")}
-						</p>
-						<pre class="address">{r.address}</pre>
-						<p class="meta">
-							Requested {day(r.submitted_at)}
-							{r.test === 1 && <span class="tag">test</span>}
-							{r.sent_at ? <span class="tag done">stickers sent {day(r.sent_at)}</span> : <span class="tag todo">not sent yet</span>}
-						</p>
-						<div class="actions">
-							<form method="post" action={STICKER_LIST_PATH}>
-								<input type="hidden" name="id" value={r.id} />
-								<input type="hidden" name="action" value={r.sent_at ? "unsent" : "sent"} />
-								<button type="submit">{r.sent_at ? "Mark not sent" : "Mark sent"}</button>
-							</form>
-							<form method="post" action={STICKER_LIST_PATH} class="delete" data-name={r.name}>
-								<input type="hidden" name="id" value={r.id} />
-								<input type="hidden" name="action" value="delete" />
-								<button type="submit">Delete</button>
-							</form>
-						</div>
-					</li>
-				))
-			}
-		</ul>
+		{shown.length === 0 && <p>{requests.length === 0 ? "No requests." : view === "sent" ? "None sent yet." : "Every request has been sent."}</p>}
+		{
+			shown.length > 0 && (
+				<table>
+					<thead>
+						<tr>
+							<th scope="col">Name</th>
+							<th scope="col">Address</th>
+							<th scope="col">Stickers</th>
+							<th scope="col">Status</th>
+							<th scope="col"><span class="visually-hidden">Actions</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						{shown.map((r) => (
+							<tr class:list={{ sent: r.sent_at }}>
+								<th scope="row" class="who">
+									{r.name}
+									<a href={`mailto:${r.email}`}>{r.email}</a>
+								</th>
+								<td class="where">
+									<div class="address">
+										<pre>{r.address}</pre>
+										<button type="button" class="copy" aria-label={`Copy ${r.name}'s address`}>Copy</button>
+									</div>
+								</td>
+								<td class="stickers">
+									{STICKER_KINDS.map((k) => (
+										<span class:list={{ none: r[k.column] === 0 }}><b>{r[k.column]}</b> {k.short}</span>
+									))}
+								</td>
+								<td class="status">
+									{r.sent_at ? `Sent ${day(r.sent_at)}` : <strong>Not sent</strong>}
+									{r.test === 1 && <span class="tag">test</span>}
+									<small>Requested {day(r.submitted_at)}</small>
+								</td>
+								<td>
+									<div class="actions">
+										<form method="post" action={STICKER_LIST_PATH}>
+											<input type="hidden" name="id" value={r.id} />
+											<input type="hidden" name="show" value={view} />
+											<input type="hidden" name="action" value={r.sent_at ? "unsent" : "sent"} />
+											<button type="submit">{r.sent_at ? "Mark not sent" : "Mark sent"}</button>
+										</form>
+										<form method="post" action={STICKER_LIST_PATH} class="delete" data-name={r.name}>
+											<input type="hidden" name="id" value={r.id} />
+											<input type="hidden" name="show" value={view} />
+											<input type="hidden" name="action" value="delete" />
+											<button type="submit">Delete</button>
+										</form>
+									</div>
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			)
+		}
+		<p class="visually-hidden" role="status" id="copy-status"></p>
 	</article>
 </Base>
 
@@ -108,107 +152,210 @@ const day = (iso: string | null) => (iso ? formatEpisodeDate(new Date(iso), "sho
 			if (!confirm(`Delete ${form.dataset.name}'s request for good? This can't be undone.`)) event.preventDefault();
 		});
 	}
+
+	// Copies the address alone, line breaks included. If the browser won't, the
+	// address is selected, ready to copy by hand.
+	const status = document.querySelector("#copy-status")!;
+	for (const button of document.querySelectorAll<HTMLButtonElement>("button.copy")) {
+		const address = button.parentElement!.querySelector("pre")!;
+		let reset: ReturnType<typeof setTimeout>;
+		button.addEventListener("click", async () => {
+			let said = "Copied";
+			try {
+				await navigator.clipboard.writeText(address.textContent ?? "");
+			} catch {
+				getSelection()?.selectAllChildren(address);
+				said = "Selected";
+			}
+			button.textContent = said;
+			status.textContent = said === "Copied" ? "Address copied." : "Couldn't copy. The address is selected: copy it from the keyboard.";
+			clearTimeout(reset);
+			reset = setTimeout(() => {
+				button.textContent = "Copy";
+				status.textContent = "";
+			}, 2000);
+		});
+	}
 </script>
 
 <style>
-	.requests h1 {
-		margin: 0 0 12px;
-		font-size: clamp(32px, 4.6vw, 48px);
+	.requests {
+		font-size: 15px;
+		line-height: 1.4;
+	}
+	h1 {
+		margin: 0 0 8px;
+		font-size: 32px;
 		line-height: 1.1;
-		letter-spacing: -0.02em;
 	}
 	.summary {
-		margin: 0 0 20px;
+		margin: 0 0 12px;
 		color: var(--muted);
 	}
-	.notice {
-		margin: 0 0 20px;
-		padding: 12px 16px;
-		border-radius: 12px;
-		background: var(--aqua-panel);
-		color: var(--aqua-panel-text);
-	}
-	.list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		gap: 16px;
-	}
-	.request {
-		background: var(--card);
-		border: 1px solid var(--line-soft);
-		border-radius: var(--radius-card);
-		padding: 20px 24px;
-		display: grid;
-		gap: 12px;
-	}
-	.request.sent {
-		opacity: 0.75;
-	}
-	.who {
+	.views {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px 16px;
-		align-items: baseline;
+		margin-bottom: 12px;
 	}
-	.who h2 {
-		margin: 0;
-		font-size: 20px;
+	.views a[aria-current] {
+		font-weight: 700;
+		text-decoration: none;
 	}
-	.stickers {
-		margin: 0;
-		font-weight: 600;
+	.notice {
+		margin: 0 0 12px;
+		padding: 6px 12px;
+		border-radius: 8px;
+		background: var(--aqua-panel);
+		color: var(--aqua-panel-text);
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		background: var(--card);
+		border: 1px solid var(--line-soft);
+	}
+	th,
+	td {
+		padding: 8px 12px;
+		text-align: left;
+		vertical-align: top;
+		border-bottom: 1px solid var(--line-soft);
+	}
+	thead th {
+		font-size: 13px;
+		color: var(--muted);
+	}
+	tr.sent {
+		background: var(--page);
+	}
+	.who {
+		overflow-wrap: anywhere;
+	}
+	.who a {
+		display: block;
+		font-weight: 400;
 	}
 	.address {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+	}
+	pre {
+		flex: 1;
+		min-width: 0;
 		margin: 0;
-		font: 16px/1.5 var(--body);
+		font: inherit;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	.meta {
-		margin: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		align-items: center;
-		font-size: 14px;
+	.stickers span {
+		display: block;
+		white-space: nowrap;
+	}
+	.stickers .none {
+		color: var(--muted);
+	}
+	.stickers .none b {
+		font-weight: 400;
+	}
+	.status {
+		white-space: nowrap;
+	}
+	.status small {
+		display: block;
+		font-size: 13px;
 		color: var(--muted);
 	}
 	.tag {
-		padding: 2px 10px;
-		border-radius: var(--radius-pill);
+		margin-left: 6px;
+		padding: 1px 8px;
 		border: 1px solid var(--line);
-		font-size: 13px;
-	}
-	.tag.todo {
-		border-color: var(--text-hover);
-		color: var(--text);
+		border-radius: var(--radius-pill);
+		font-size: 12px;
 	}
 	.actions {
 		display: flex;
-		gap: 12px;
+		justify-content: flex-end;
+		gap: 6px;
 	}
-	.actions form {
+	form {
 		margin: 0;
 	}
-	.actions button {
-		min-height: 40px;
-		padding: 0 18px;
+	button {
+		min-height: 28px;
+		padding: 2px 10px;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-pill);
+		border-radius: 6px;
 		background: #fff;
 		color: var(--text);
-		font: 600 14px var(--body);
+		font: 600 13px/20px var(--body);
+		white-space: nowrap;
 		cursor: pointer;
 	}
-	.actions button:hover {
+	button:hover {
 		border-color: var(--text-hover);
 	}
-	.actions .delete button {
+	/* Room for "Selected", so the address doesn't move. */
+	.copy {
+		flex: none;
+		min-width: 76px;
+	}
+	.delete button {
 		color: #b3261e;
 	}
-	.actions .delete button:hover {
+	.delete button:hover {
 		border-color: #b3261e;
+	}
+	/* The other columns are as wide as their text; these two share the rest. */
+	@media (min-width: 1101px) {
+		.who {
+			width: 21%;
+		}
+		.where {
+			width: 32%;
+		}
+	}
+	/* No room for columns: each request stacks. */
+	@media (max-width: 1100px) {
+		table,
+		tbody,
+		tr,
+		tbody th,
+		td {
+			display: block;
+		}
+		thead {
+			display: none;
+		}
+		tr {
+			padding: 10px 0;
+			border-bottom: 1px solid var(--line-soft);
+		}
+		tbody th,
+		td {
+			padding: 3px 12px;
+			border: 0;
+		}
+		.address {
+			max-width: 480px;
+		}
+		.stickers span {
+			display: inline-block;
+			margin-right: 14px;
+		}
+		.actions {
+			justify-content: flex-start;
+		}
+	}
+	/* Half a window: the address beside the rest. */
+	@media (min-width: 601px) and (max-width: 1100px) {
+		tr {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+		}
+		.where {
+			grid-area: 1 / 2 / span 4;
+		}
 	}
 </style>
