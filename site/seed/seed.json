@@ -215,6 +215,51 @@
 			]
 		},
 		{
+			"slug": "reviews",
+			"label": "Reviews",
+			"labelSingular": "Review",
+			"supports": ["drafts", "revisions"],
+			"routable": false,
+			"titleField": "reviewer",
+			"fields": [
+				{
+					"slug": "quote",
+					"label": "Quote (their exact words, up to about 35; … where you cut)",
+					"type": "text",
+					"required": true
+				},
+				{
+					"slug": "reviewer",
+					"label": "Reviewer (the name on the review)",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "source",
+					"label": "Where it was posted",
+					"type": "string",
+					"required": true,
+					"defaultValue": "Apple Podcasts"
+				},
+				{
+					"slug": "year",
+					"label": "Year it was posted",
+					"type": "integer"
+				},
+				{
+					"slug": "country",
+					"label": "Country (for our records, not shown)",
+					"type": "string"
+				},
+				{
+					"slug": "active",
+					"label": "Active (shown on the site)",
+					"type": "boolean",
+					"defaultValue": true
+				}
+			]
+		},
+		{
 			"slug": "last_calls",
 			"label": "Last Calls",
 			"labelSingular": "Last Call",

@@ -585,6 +585,26 @@ paragraph, so the import can't separate them. In the admin:
 | 7 | Tim Wilson | host | 0:58:18 |
 | 8 | Michael Helbling | host | 1:00:00 |
 
+## Listener reviews: adding, changing or hiding one (#14)
+
+Everything is in the admin, and nothing needs a deploy. The home page shows
+three reviews above the hosts, and the next three when an episode comes out. With
+12 reviews, that is four episodes before one comes back. It shows none until
+three are published and active.
+
+**Add one.** Reviews → Add New.
+
+- **Quote**: the listener's exact words, up to about 35, without quotation marks
+  (the page adds them). Where you cut something, put "…". Don't fix or reword.
+- **Reviewer**: the name the review was posted under.
+- **Where it was posted**: Apple Podcasts, unless you change it.
+- **Year** shows after it: "Apple Podcasts · 2021". **Country** is for our
+  records; the site doesn't show it.
+- **Active**: untick to hide a review without deleting it.
+
+Save, then **Publish**. Reviews take their turns in the order they were added.
+Adding or hiding one can change which three are showing now.
+
 ## Launch checklist
 
 In this order (done Dec 18, ahead of #313; decisions README):
