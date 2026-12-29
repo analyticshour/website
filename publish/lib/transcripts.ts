@@ -11,11 +11,13 @@ type Common = {
 	replaces: string;
 	/** Tim said a transcript edited by hand since the import may be replaced. */
 	edited_ok?: boolean;
-	/** How much the new words differ from the old, for the log. */
-	difference_pct?: number;
 };
 /** A new transcript, in the batch folder as NNN.txt. `other_episode`: the old one was another episode's, so it is expected to share nothing. */
-export type Replace = Common & { other_episode?: boolean };
+export type Replace = Common & {
+	/** How much the new words differ from the old, for the log. */
+	difference_pct: number;
+	other_episode?: boolean;
+};
 /** The old transcript with some words put right. */
 export type Fix = Common & { fix: [string, string][] };
 export type Batch = { format: 1; approved: string; episodes: (Replace | Fix)[] };
@@ -23,8 +25,11 @@ export type Batch = { format: 1; approved: string; episodes: (Replace | Fix)[] }
 export const isFix = (e: Replace | Fix): e is Fix => "fix" in e;
 export const fileOf = (n: number) => `${String(n).padStart(3, "0")}.txt`;
 
-/** The import's last day; a transcript that changed after it was edited in the admin. */
-export const IMPORTED = "2026-12-19T00:00:00Z";
+/**
+ * The day of the last import, Dec 18, from its start: a transcript whose words changed since then
+ * counts as edited in the admin. If that import itself changed one, it is refused too, and someone looks.
+ */
+export const IMPORTED = "2026-12-18T00:00:00Z";
 export const MAX_EPISODES = 50;
 const MIN_WORDS = 1000;
 /** Two transcripts of one recording share well over half of their five-word runs; two episodes, almost none. */
@@ -50,7 +55,7 @@ export function batchProblems(b: any): string[] {
 		if (seen.has(e.number)) out.push(`${at} is listed twice`);
 		seen.add(e.number);
 		if (!/^[0-9a-f]{32}$/.test(e.replaces ?? "")) out.push(`${at}: replaces must be a fingerprint`);
-		if (e.difference_pct !== undefined && typeof e.difference_pct !== "number") out.push(`${at}: difference_pct must be a number`);
+		if ("fix" in e ? e.difference_pct !== undefined : !(typeof e.difference_pct === "number" && e.difference_pct >= 0 && e.difference_pct <= 100)) out.push(`${at}: ${"fix" in e ? "difference_pct doesn't go with fix" : "difference_pct must be a number from 0 to 100"}`);
 		for (const k of ["edited_ok", "other_episode"]) if (e[k] !== undefined && typeof e[k] !== "boolean") out.push(`${at}: ${k} must be true or false`);
 		if ("fix" in e && "other_episode" in e) out.push(`${at}: fix and other_episode don't go together`);
 		if ("fix" in e && !(Array.isArray(e.fix) && e.fix.length && e.fix.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "string" && x.trim())))) out.push(`${at}: fix must be a list of [wrong, right]`);
@@ -111,12 +116,14 @@ export function fixWords(blocks: Block[], pairs: [string, string][]): { blocks: 
 	return { blocks: out, count };
 }
 
+/** EmDash's dates may come without a zone ("2026-12-18 20:00:00"); they are UTC. */
+const utc = (s: string) => Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : `${s.replace(" ", "T")}Z`);
 /** When the transcript last changed after the import, from the episode's revisions; null if it didn't. */
 export function editedAt(revisions: { createdAt: string; data?: Record<string, unknown> }[]): string | null {
-	const sorted = revisions.filter((r) => r.data && "transcript" in r.data).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+	const sorted = revisions.filter((r) => r.data && "transcript" in r.data).sort((a, b) => utc(a.createdAt) - utc(b.createdAt));
 	let found: string | null = null;
 	for (let i = 1; i < sorted.length; i++) {
-		if (Date.parse(sorted[i].createdAt) >= Date.parse(IMPORTED) && textOf(sorted[i].data!.transcript) !== textOf(sorted[i - 1].data!.transcript)) found = sorted[i].createdAt;
+		if (utc(sorted[i].createdAt) >= utc(IMPORTED) && textOf(sorted[i].data!.transcript) !== textOf(sorted[i - 1].data!.transcript)) found = sorted[i].createdAt;
 	}
 	return found;
 }

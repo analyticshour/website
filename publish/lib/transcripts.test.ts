@@ -10,14 +10,15 @@ const turns = (...t: string[]) => t.map((x, i) => `00:0${i}:00.00 | Tim Wilson: 
 
 test("a batch's rules", () => {
 	assert.deepEqual(batchProblems(batch({ number: 90, replaces, other_episode: true, difference_pct: 93.9 }, { number: 277, replaces, fix: [["Moente", "Monte"]] })), []);
-	assert.match(batchProblems({ ...batch({ number: 1, replaces }), approved: " " })[0], /approved/);
+	assert.match(batchProblems({ ...batch({ number: 1, replaces, difference_pct: 5 }), approved: " " })[0], /approved/);
 	assert.match(batchProblems(batch())[0], /at least one/);
-	assert.match(batchProblems(batch({ number: 1, replaces }, { number: 1, replaces })).join(), /twice/);
-	assert.match(batchProblems(batch({ number: 1 }))[0], /fingerprint/);
+	assert.match(batchProblems(batch({ number: 1, replaces, difference_pct: 5 }, { number: 1, replaces, difference_pct: 5 })).join(), /twice/);
+	assert.match(batchProblems(batch({ number: 1, difference_pct: 5 }))[0], /fingerprint/);
 	assert.match(batchProblems(batch({ number: 1, replaces, fix: [] }))[0], /fix/);
-	assert.match(batchProblems(batch({ number: 1, replaces, title: "x" }))[0], /unknown key title/);
-	assert.match(batchProblems(batch(...Array.from({ length: 51 }, (_, i) => ({ number: i + 1, replaces })))).join(), /at most 50/);
+	assert.match(batchProblems(batch({ number: 1, replaces, difference_pct: 5, title: "x" }))[0], /unknown key title/);
+	assert.match(batchProblems(batch(...Array.from({ length: 51 }, (_, i) => ({ number: i + 1, replaces, difference_pct: 5 })))).join(), /at most 50/);
 	assert.match(batchProblems(batch(null as any))[0], /not an object/);
+	for (const difference_pct of [undefined, null, -1, 101, "5"]) assert.match(batchProblems(batch({ number: 1, replaces, difference_pct }))[0], /difference_pct must be/);
 	assert.equal(fileOf(7), "007.txt");
 });
 
@@ -55,7 +56,9 @@ test("fixes change whole words only, and keep the formatting", () => {
 test("an edit since the import is found in the revisions", () => {
 	const r = (createdAt: string, text: string, title = "") => ({ createdAt, data: { title, transcript: [{ children: [{ text }] }] } });
 	assert.equal(editedAt([]), null);
-	assert.equal(editedAt([r("2026-12-15T00:00:00Z", "a"), r("2026-12-18T00:00:00Z", "b")]), null); // the import's own runs
+	assert.equal(editedAt([r("2026-12-12T00:00:00Z", "a"), r("2026-12-15T00:00:00Z", "b")]), null); // the import's own runs
 	assert.equal(editedAt([r("2026-12-22T00:00:00Z", "a", "new title"), r("2026-12-18T00:00:00Z", "a")]), null);
 	assert.equal(editedAt([r("2026-12-22T00:00:00Z", "b"), r("2026-12-18T00:00:00Z", "a"), r("2026-12-23T00:00:00Z", "b")]), "2026-12-22T00:00:00Z");
+	assert.equal(editedAt([r("2026-12-15 10:00:00", "a"), r("2026-12-18 20:00:00", "b")]), "2026-12-18 20:00:00"); // no zone: UTC
+	assert.equal(editedAt([r("2026-12-15 10:00:00", "a"), r("2026-12-17 23:59:00", "b")]), null);
 });

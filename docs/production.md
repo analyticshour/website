@@ -455,6 +455,8 @@ the bundle's `transcript.txt` (`publish/README.md`):
   fails stops the rest. A rerun skips what is done.
 - The run adds to the folder: `replaced/<site>/`, the old transcripts, and `log.jsonl`,
   what was written and when. Keep both.
+- The script can't tell its own earlier write from an edit in the admin. To replace an
+  episode a second time, Tim says so and the batch gets `edited_ok`.
 - To undo one episode, paste its old transcript back in the admin, or restore a revision
   there. To undo a whole batch soon after, use the restore point the run prints.
 

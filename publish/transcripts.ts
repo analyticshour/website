@@ -128,6 +128,26 @@ const pending = (it: Item) => !!it.draftRevisionId && it.draftRevisionId !== it.
 /** Everything but the two fields this writes. */
 const rest = (it: Item) => canon([it.slug, it.status, it.publishedAt, it.seo ?? null, Object.entries(it.data).filter(([k, v]) => k !== "transcript" && k !== "transcript_source" && v != null)]);
 
+const kept = join(dir, "replaced", args.site!);
+const logPath = join(dir, "log.jsonl");
+const logged = new Set(
+	(existsSync(logPath) ? readFileSync(logPath, "utf8") : "")
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => JSON.parse(l) as { site: string; number: number })
+		.filter((l) => l.site === args.site)
+		.map((l) => l.number),
+);
+function log(number: number, what: string, difference: number | null, bookmark: string | null) {
+	appendFileSync(logPath, `${JSON.stringify({ at: new Date().toISOString(), site: args.site, number, what, difference_pct: difference, restore_point: bookmark })}\n`);
+	logged.add(number);
+}
+/** Already as wanted. A run that stopped between writing and logging left no line, so it gets one now. */
+function alreadyDone(e: Batch["episodes"][number]) {
+	done++;
+	if (!dry && !logged.has(e.number)) log(e.number, "found done on a rerun; written by an earlier run", isFix(e) ? null : e.difference_pct, null);
+}
+
 type Job = { number: number; was: Item; blocks: Block[]; source: string; print: string; about: string; difference?: number };
 const jobs: Job[] = [];
 let done = 0;
@@ -159,11 +179,15 @@ for (const e of batch.episodes) {
 		source = String(it.data.transcript_source ?? "");
 		let fixed;
 		try {
+			// Done on an earlier run: the site holds the old transcript, saved then, with these fixes.
+			const saved = join(kept, fileOf(e.number).replace(".txt", ".json"));
+			if (existsSync(saved) && now !== e.replaces && now === fingerprint(textOf(fixWords(JSON.parse(readFileSync(saved, "utf8")).transcript ?? [], e.fix).blocks))) {
+				alreadyDone(e);
+				continue;
+			}
 			fixed = fixWords((it.data.transcript ?? []) as Block[], e.fix);
 		} catch (err: any) {
-			// Fixed on an earlier run: none of the wrong words are left, and its old transcript was saved then.
-			if (existsSync(join(dir, "replaced", args.site!, `${fileOf(e.number)}`))) done++;
-			else say(err.message);
+			say(err.message);
 			continue;
 		}
 		blocks = fixed.blocks;
@@ -173,13 +197,13 @@ for (const e of batch.episodes) {
 		source = "runbook";
 		blocks = f.blocks;
 		if (now === fingerprint(textOf(blocks)) && it.data.transcript_source === source) {
-			done++;
+			alreadyDone(e);
 			continue;
 		}
 		const same = shared(old, f.text);
 		if (old.trim() && same < SAME_RECORDING && !e.other_episode) say(`shares only ${Math.round(same * 100)}% with the old transcript: another episode's? If the old one was wrong, set "other_episode": true`);
 		if (e.other_episode && same >= SAME_RECORDING) say(`"other_episode", but it shares ${Math.round(same * 100)}% with the old transcript`);
-		about = `new transcript, ${blocks.length} turns${e.difference_pct === undefined ? "" : `, ${e.difference_pct}% different`}`;
+		about = `new transcript, ${blocks.length} turns, ${e.difference_pct}% different`;
 	}
 	if (now !== e.replaces) say("the site's transcript isn't the one this was compared with (changed since?)");
 	if (!e.edited_ok) {
@@ -188,7 +212,7 @@ for (const e of batch.episodes) {
 		const when = editedAt(items);
 		if (when) say(`its transcript was edited in the admin on ${when.slice(0, 10)}; if that can go, set "edited_ok": true`);
 	}
-	jobs.push({ number: e.number, was: it, blocks, source, print: fingerprint(textOf(blocks)), about, difference: e.difference_pct });
+	jobs.push({ number: e.number, was: it, blocks, source, print: fingerprint(textOf(blocks)), about, difference: isFix(e) ? undefined : e.difference_pct });
 }
 if (problems.length) die(`${problems.length} problem(s) on ${site.url}; nothing was written:\n  ${problems.join("\n  ")}`);
 console.log(`${site.url}: ${jobs.length} to write, ${done} already done`);
@@ -205,7 +229,6 @@ const bookmark = site.d1 && restorePointOf(siteDir, site.d1, keychain(site.cloud
 if (site.d1 && !bookmark) die(`couldn't take a restore point for ${site.d1} (wrangler d1 time-travel info); nothing was written`);
 if (bookmark) console.log(`restore point: ${bookmark}\n  to undo: npx wrangler d1 time-travel restore ${site.d1} --bookmark=${bookmark} (from site/; it also undoes anything else saved to the site since)`);
 
-const kept = join(dir, "replaced", args.site!);
 mkdirSync(kept, { recursive: true });
 const wait = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
 
@@ -215,12 +238,33 @@ const landed = (j: Job, it: Item) => it.status === "published" && !pending(it) &
 async function write(j: Job) {
 	// The old one first. A rerun never overwrites it.
 	const name = fileOf(j.number);
-	if (!existsSync(join(kept, name))) {
-		writeFileSync(join(kept, name.replace(".txt", ".json")), JSON.stringify({ transcript: j.was.data.transcript ?? null, transcript_source: j.was.data.transcript_source ?? null }, null, 1));
+	if (!existsSync(join(kept, name.replace(".txt", ".json")))) {
 		writeFileSync(join(kept, name), `${textOf(j.was.data.transcript)}\n`);
+		writeFileSync(join(kept, name.replace(".txt", ".json")), JSON.stringify({ transcript: j.was.data.transcript ?? null, transcript_source: j.was.data.transcript_source ?? null }, null, 1));
 	}
 	// _rev makes the save fail if anyone has changed the episode since it was checked.
-	const saved = await client.request("PUT", path(j.was.id), { data: { transcript: j.blocks, transcript_source: j.source }, _rev: j.was._rev });
+	let saved: { item: Item; _rev?: string };
+	try {
+		saved = await client.request("PUT", path(j.was.id), { data: { transcript: j.blocks, transcript_source: j.source }, _rev: j.was._rev });
+	} catch (e: any) {
+		// It may have been saved and only the answer lost: then a draft with this very transcript is waiting.
+		let left = "may be waiting";
+		for (const s of [2, 10, 30]) {
+			await wait(s);
+			try {
+				const it = await getEpisode(j.was.id);
+				left = pending(it) ? "is waiting" : "";
+				if (!left) break;
+				const { live, draft } = await client.compare(EPISODES, j.was.id);
+				if (fingerprint(textOf(draft?.transcript)) === j.print && canon({ ...draft, transcript: 0, transcript_source: 0 }) === canon({ ...live, transcript: 0, transcript_source: 0 })) {
+					await client.discardDraft(EPISODES, j.was.id);
+					left = "";
+				}
+				break;
+			} catch {}
+		}
+		throw new Error(`saving failed (${e.message})${left ? `; an unpublished change ${left}: look at the episode in the admin, and discard the change if it is only this transcript` : "; nothing is left waiting"}`);
+	}
 	try {
 		await client.request("POST", `${path(j.was.id)}/publish`, { _rev: saved._rev });
 	} catch (e: any) {
@@ -242,7 +286,10 @@ async function write(j: Job) {
 		}
 		if (!known) throw new Error(`publishing failed (${e.message}), and it couldn't be checked or undone: the new transcript may be waiting as an unpublished change. Look at the episode in the admin and discard it`);
 	}
-	const it = await getEpisode(j.was.id);
+	const it = await getEpisode(j.was.id).catch(async () => {
+		await wait(10);
+		return getEpisode(j.was.id);
+	});
 	if (!landed(j, it)) throw new Error("read back: the site doesn't show the new transcript; look at the episode in the admin");
 	if (rest(it) !== rest(j.was)) throw new Error("read back: another field changed too; look at the episode in the admin");
 }
@@ -255,7 +302,7 @@ for (const j of jobs) {
 		process.exit(1);
 	}
 	written++;
-	appendFileSync(join(dir, "log.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), site: args.site, number: j.number, what: j.about, difference_pct: j.difference ?? null, restore_point: bookmark })}\n`);
+	log(j.number, j.about, j.difference ?? null, bookmark);
 	console.log(`#${j.number}: written, and read back from the site`);
 }
 console.log(`done: ${written} written`);
