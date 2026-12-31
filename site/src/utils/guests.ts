@@ -1,6 +1,7 @@
 // Guests (#50): the `guests` taxonomy on episodes. /episodes/?guest=<slug>
-// lists a guest's episodes; several ?guest= show episodes with any of them.
-// No imports: the tests load this file without Astro.
+// lists a guest's episodes; the picker there offers one at a time, but an address
+// with several ?guest= shows episodes with any of them.
+// No imports: the tests load this file without Astro, and the picker in the browser.
 
 export type GuestTerm = { slug: string; label: string };
 
@@ -33,4 +34,11 @@ export function askedTerms<T extends GuestTerm>(params: URLSearchParams, name: "
 export function namesOr(labels: string[]): string {
 	if (labels.length <= 1) return labels[0] ?? "";
 	return `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`;
+}
+
+/** Whether a name has each word typed at the start of one of its words, accents and case aside. */
+export function nameMatches(name: string, typed: string): boolean {
+	const words = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[\s'’.-]+/).filter(Boolean);
+	const has = words(name);
+	return words(typed).every((t) => has.some((w) => w.startsWith(t)));
 }

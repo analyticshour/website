@@ -2,42 +2,44 @@
 // All episodes, newest first, 24 to a page, in the style of the search results (#92). Pages follow EmDash's cursor:
 // ?cursor=… for older pages; "Newer" goes back through the cursors seen so
 // far (?prev=…), and "Newest" to the first page. ?topic=<slug> keeps to one
-// topic (#8); episode pages link to it. ?guest=<slug>, once or more, keeps to
-// episodes with any of those guests (#50); episode pages link to it too. ?host=<slug>,
-// once or more, keeps to episodes with any of those hosts, or with &match=all to
-// those with all of them (#93). A topic link drops the people, and each picker
-// drops the other filters, so the filters are used one at a time (a hand-made
-// address with several gets them all, and removing one person keeps the rest).
+// topic (#8), ?guest=<slug> to one guest (#50); episode pages link to both.
+// ?host=<slug>, once or more, keeps to episodes with any of those hosts, or with
+// &match=all to those with all of them (#93). The filters combine: changing one
+// keeps the others. (An address with several ?guest= still shows episodes with
+// any of them, as it did when the picker offered that.)
 import { env } from "cloudflare:workers";
 import { getTaxonomyTermsWithCacheHint } from "emdash";
 import EpisodeResult from "../../components/EpisodeResult.astro";
 import Base from "../../layouts/Base.astro";
 import { episodeTitle, episodeUrl, formatEpisodeDate, publicEpisodes, showNotesSnippet, type EpisodeData } from "../../utils/episodes";
-import { askedHosts, EPISODE_HOSTS, episodesWithAllHosts, hostNames } from "../../utils/episode-hosts";
+import { askedHosts, currentHostsFirst, EPISODE_HOSTS, episodesWithAllHosts, hostNames } from "../../utils/episode-hosts";
 import { askedTerms, namesOr, sortGuests } from "../../utils/guests";
+import { showHosts } from "../../utils/hosts";
 import type { Query } from "../../utils/search";
 
 const PER_PAGE = 24;
 const cursor = Astro.url.searchParams.get("cursor") || undefined;
 const trail = (Astro.url.searchParams.get("prev") || "").split(",").filter(Boolean);
-const [{ data: topics, cacheHint: topicsHint }, { data: guestTerms, cacheHint: guestsHint }, { data: hostTerms, cacheHint: hostsHint }] = await Promise.all([
+const [{ data: topics, cacheHint: topicsHint }, { data: guestTerms, cacheHint: guestsHint }, { data: hostTerms, cacheHint: hostsHint }, { hosts: activeHosts, cacheHint: activeHint }] = await Promise.all([
 	getTaxonomyTermsWithCacheHint("topics", { includeCounts: false }),
 	// With counts: EmDash counts published entries, so a guest whose only episode
 	// is still a draft or scheduled isn't offered before it is out.
 	getTaxonomyTermsWithCacheHint("guests", { includeCounts: true }),
 	getTaxonomyTermsWithCacheHint(EPISODE_HOSTS, { includeCounts: true }),
+	showHosts(),
 ]);
 const allGuests = sortGuests(guestTerms.filter((g) => (g.count ?? 0) > 0));
-const allHosts = sortGuests(hostTerms.filter((h) => (h.count ?? 0) > 0));
+const allHosts = currentHostsFirst(sortGuests(hostTerms.filter((h) => (h.count ?? 0) > 0)), activeHosts);
 const asked = Astro.url.searchParams.get("topic");
 const topic = asked ? topics.find((t) => t.slug === asked) : undefined;
 const { terms: guests, unknown } = askedTerms(Astro.url.searchParams, "guest", allGuests);
 const { hosts, all: together, tidy } = askedHosts(Astro.url.searchParams, allHosts);
 
-const href = (c: string | undefined, prev: string[], only: { guests?: typeof guests; hosts?: typeof hosts; together?: boolean } = {}) => {
+const href = (c: string | undefined, prev: string[], only: { topic?: string | null; guests?: typeof guests; hosts?: typeof hosts; together?: boolean } = {}) => {
 	const q = new URLSearchParams();
 	const h = only.hosts ?? hosts;
-	if (topic) q.set("topic", topic.slug);
+	const t = only.topic === undefined ? topic?.slug : only.topic;
+	if (t) q.set("topic", t);
 	for (const x of h) q.append("host", x.slug);
 	if ((only.together ?? together) && h.length > 1) q.set("match", "all");
 	for (const x of only.guests ?? guests) q.append("guest", x.slug);
@@ -67,6 +69,7 @@ if (Astro.cache?.enabled) {
 	Astro.cache.set(topicsHint);
 	Astro.cache.set(guestsHint);
 	Astro.cache.set(hostsHint);
+	Astro.cache.set(activeHint);
 	Astro.cache.set(cacheHint);
 }
 const episodes = entries.map((e) => e.data as unknown as EpisodeData);
@@ -84,7 +87,8 @@ const description = withPeople
 	: topic
 		? `Episodes of the Analytics Power Hour on ${topic.label}, newest first, with show notes and transcripts.`
 		: "Every episode of the Analytics Power Hour, newest first, with show notes and transcripts.";
-const chosen = new Set(guests.map((g) => g.slug));
+// Anything chosen besides the topic: search engines needn't follow every combination.
+const people = hosts.length + guests.length > 0;
 const chosenHosts = new Set(hostSlugs);
 ---
 
@@ -93,90 +97,88 @@ const chosenHosts = new Set(hostSlugs);
 		<div class="container band-inner">
 			<div class="eyebrow band-eyebrow">The archive{page > 1 && ` · page ${page}`}</div>
 			<h1>{heading}</h1>
-			<nav class="topics" aria-label="Topics">
-				<a href="/episodes/" aria-current={topic || guests.length || hosts.length ? undefined : "page"}>All</a>
-				{topics.map((t) => (
-					<a href={`/episodes/?topic=${t.slug}`} aria-current={t.slug === topic?.slug ? "page" : undefined}>
-						{t.label}
-					</a>
-				))}
-			</nav>
-			{
-				allHosts.length > 0 && (
+			<div class="filters">
+				<nav class="topics" aria-label="Topics">
+					<a href={href(undefined, [], { topic: null })} aria-current={topic ? undefined : "page"}>All</a>
+					{topics.map((t) => (
+						<a href={href(undefined, [], { topic: t.slug })} aria-current={t.slug === topic?.slug ? "page" : undefined} rel={people ? "nofollow" : undefined}>
+							{t.label}
+						</a>
+					))}
+				</nav>
+				{(allHosts.length > 0 || allGuests.length > 0) && (
 					<div class="people">
-						{hosts.length > 0 && (
-							<ul class="chosen" aria-label="Hosts chosen">
-								{hosts.map((h) => (
-									<li>
-										<a href={href(undefined, [], { hosts: hosts.filter((x) => x !== h) })} aria-label={`Remove ${h.label}`}>
-											{h.label} <span aria-hidden="true">×</span>
-										</a>
-									</li>
-								))}
-							</ul>
+						{allHosts.length > 0 && (
+							<div class="filter">
+								<details name="people">
+									<summary class:list={{ set: hosts.length > 0 }}>{hosts.length ? "Update hosts" : "Filter by host"}</summary>
+									<form class="panel" method="get" action="/episodes/">
+										{topic && <input type="hidden" name="topic" value={topic.slug} />}
+										{guests.map((g) => <input type="hidden" name="guest" value={g.slug} />)}
+										<fieldset>
+											<legend class="visually-hidden">Hosts</legend>
+											{allHosts.map((h) => (
+												<label>
+													<input type="checkbox" name="host" value={h.slug} checked={chosenHosts.has(h.slug)} />
+													<span>{h.label}{h.former && <span class="former"> (emeritus)</span>}</span>
+												</label>
+											))}
+										</fieldset>
+										<fieldset class="match">
+											<legend class="visually-hidden">Show episodes with</legend>
+											<label>
+												<input type="radio" name="match" value="any" checked={!together} />
+												Any of them
+											</label>
+											<label>
+												<input type="radio" name="match" value="all" checked={together} />
+												All of them
+											</label>
+										</fieldset>
+										<button class="show" type="submit">Show episodes</button>
+									</form>
+								</details>
+								{hosts.length > 0 && (
+									<p class="chosen">
+										{hosts.length > 1 && (together ? "All of: " : "Any of: ")}{hosts.map((h) => h.label).join(", ")}
+										<a href={href(undefined, [], { hosts: [] })} aria-label="Clear hosts">Clear</a>
+									</p>
+								)}
+							</div>
 						)}
-						<details class="picker">
-							<summary>{hosts.length ? "Change hosts" : "Find episodes by host"}</summary>
-							<form method="get" action="/episodes/">
-								<fieldset class="names">
-									<legend>Hosts</legend>
-									{allHosts.map((h) => (
-										<label>
-											<input type="checkbox" name="host" value={h.slug} checked={chosenHosts.has(h.slug)} />
-											{h.label}
-										</label>
-									))}
-								</fieldset>
-								<fieldset class="match">
-									<legend>Show episodes with</legend>
-									<label>
-										<input type="radio" name="match" value="any" checked={!together} />
-										Any of them
-									</label>
-									<label>
-										<input type="radio" name="match" value="all" checked={together} />
-										All of them together
-									</label>
-								</fieldset>
-								<button type="submit">Show episodes</button>
-							</form>
-						</details>
-					</div>
-				)
-			}
-			{
-				allGuests.length > 0 && (
-					<div class="people">
-						{guests.length > 0 && (
-							<ul class="chosen" aria-label="Guests chosen">
-								{guests.map((g) => (
-									<li>
-										<a href={href(undefined, [], { guests: guests.filter((x) => x !== g) })} aria-label={`Remove ${g.label}`}>
-											{g.label} <span aria-hidden="true">×</span>
-										</a>
-									</li>
-								))}
-							</ul>
+						{allGuests.length > 0 && (
+							<div class="filter">
+								<details name="people" class="guests">
+									<summary class:list={{ set: guests.length > 0 }}>{guests.length ? "Update guest" : "Filter by guest"}</summary>
+									<div class="panel">
+										{/* Works with the script below; without it, the whole list is there to scroll. */}
+										<input class="find" type="search" placeholder="Type a name" aria-label="Type part of a guest's name" autocomplete="off" hidden />
+										<form method="get" action="/episodes/">
+											{topic && <input type="hidden" name="topic" value={topic.slug} />}
+											{hosts.map((h) => <input type="hidden" name="host" value={h.slug} />)}
+											{together && <input type="hidden" name="match" value="all" />}
+											<ul>
+												{allGuests.map((g) => (
+													<li>
+														<button type="submit" name="guest" value={g.slug} aria-current={guests.includes(g) ? "true" : undefined}>{g.label}</button>
+													</li>
+												))}
+											</ul>
+										</form>
+										<p class="none" role="status"></p>
+									</div>
+								</details>
+								{guests.length > 0 && (
+									<p class="chosen">
+										{guests.length > 1 && "Any of: "}{guests.map((g) => g.label).join(", ")}
+										<a href={href(undefined, [], { guests: [] })} aria-label="Clear guest">Clear</a>
+									</p>
+								)}
+							</div>
 						)}
-						<details class="picker">
-							<summary>{guests.length ? "Change guests" : "Find episodes by guest"}</summary>
-							<form method="get" action="/episodes/">
-								<p class="hint">Pick one or more: you'll see episodes with any of them.</p>
-								<fieldset class="names">
-									<legend class="visually-hidden">Guests</legend>
-									{allGuests.map((g) => (
-										<label>
-											<input type="checkbox" name="guest" value={g.slug} checked={chosen.has(g.slug)} />
-											{g.label}
-										</label>
-									))}
-								</fieldset>
-								<button type="submit">Show episodes</button>
-							</form>
-						</details>
 					</div>
-				)
-			}
+				)}
+			</div>
 		</div>
 	</section>
 
@@ -184,8 +186,9 @@ const chosenHosts = new Set(hostSlugs);
 		{
 			episodes.length === 0 ? (
 				<p>
-					{together ? `No episodes with ${withPeople} together.` : withPeople ? `No episodes with ${withPeople} yet.` : "No episodes yet."}{" "}
-					{together && <a href={href(undefined, [], { together: false })}>Show episodes with any of them</a>}
+					No {heading === "All episodes" ? "episodes" : `${heading[0]!.toLowerCase()}${heading.slice(1)}`}{together && !guests.length && " together"}.{" "}
+					{together && <><a href={href(undefined, [], { together: false })}>Show any of these hosts</a> or </>}
+					{(topic || people) && <a href="/episodes/">{together ? "clear all filters" : "Clear all filters"}</a>}
 				</p>
 			) : (
 				<ol class="episodes">
@@ -261,7 +264,220 @@ const chosenHosts = new Set(hostSlugs);
 		color: var(--navy);
 		font-weight: 600;
 	}
-	/* On a phone: one row that scrolls sideways, so the episodes stay in view. */
+	/* Topics, then a thin line, then the people filters. */
+	.filters {
+		display: flex;
+		align-items: flex-start;
+		gap: 24px;
+	}
+	.topics {
+		flex: 1;
+		min-width: 0;
+	}
+	.people {
+		position: relative;
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		width: 224px;
+		padding-left: 24px;
+		border-left: 1px solid var(--navy-line);
+	}
+	.filter {
+		position: relative;
+		min-width: 0;
+	}
+	/* Outlined until something is chosen: solid aqua means "on", as with the topics. */
+	summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 16px;
+		border: 1px solid var(--aqua);
+		border-radius: var(--radius-pill);
+		color: var(--aqua);
+		font-size: 15px;
+		font-weight: 600;
+		cursor: pointer;
+		list-style: none;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary::after {
+		content: "";
+		width: 7px;
+		height: 7px;
+		margin-top: -4px;
+		border: solid currentColor;
+		border-width: 0 2px 2px 0;
+		transform: rotate(45deg);
+	}
+	details[open] summary::after {
+		margin-top: 4px;
+		transform: rotate(225deg);
+	}
+	summary:hover {
+		background: var(--navy-panel);
+	}
+	summary.set {
+		background: var(--aqua);
+		color: var(--navy);
+	}
+	.chosen {
+		margin: 6px 0 4px 4px;
+		color: var(--on-navy);
+		font-size: 14px;
+		line-height: 1.4;
+	}
+	.chosen a {
+		display: inline-block;
+		padding: 4px 0;
+		color: var(--aqua);
+	}
+	/* Over the page, so opening it moves nothing. */
+	.panel {
+		position: absolute;
+		z-index: 10;
+		top: 52px;
+		right: 0;
+		width: 300px;
+		padding: 14px 20px 20px;
+		border-radius: var(--radius-card);
+		background: #fff;
+		color: var(--navy);
+		box-shadow: 0 12px 40px rgb(0 0 0 / 45%);
+		font-size: 15px;
+	}
+	.panel :focus-visible {
+		outline-color: var(--navy);
+	}
+	.panel fieldset {
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.panel label {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 40px;
+		cursor: pointer;
+	}
+	.panel label input {
+		flex: none;
+		width: 18px;
+		height: 18px;
+		margin: 0;
+		accent-color: var(--navy);
+	}
+	.former {
+		font-size: 14px;
+		opacity: 0.75;
+	}
+	.panel .match {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 20px;
+		margin-top: 8px;
+		padding-top: 8px;
+		border-top: 1px solid #dcd9e8;
+	}
+	.show {
+		width: 100%;
+		min-height: 44px;
+		margin-top: 10px;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: var(--aqua);
+		color: var(--navy);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.guests .panel {
+		padding: 14px 12px;
+	}
+	.find {
+		width: 100%;
+		min-height: 44px;
+		margin-bottom: 8px;
+		padding: 0 14px;
+		border: 1px solid #8a84a8;
+		border-radius: var(--radius-pill);
+		background: #fff;
+		color: var(--navy);
+		/* Under 16px, an iPhone zooms in on the field. */
+		font: inherit;
+		font-size: 16px;
+	}
+	.guests ul {
+		max-height: 300px;
+		margin: 0;
+		padding: 0;
+		overflow-y: auto;
+		list-style: none;
+	}
+	.guests li button {
+		width: 100%;
+		min-height: 40px;
+		padding: 6px 12px;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.guests li button:hover {
+		background: var(--aqua-panel);
+	}
+	.guests li button:focus-visible {
+		outline-offset: -3px;
+	}
+	.guests li button[aria-current] {
+		background: var(--aqua-panel);
+		font-weight: 600;
+	}
+	.none {
+		margin: 0;
+		padding: 0 12px;
+	}
+	/* No room beside the topics: the two buttons go under them, and the open one's
+	   box is as wide as both. */
+	@media (max-width: 900px) {
+		.filters {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 12px;
+		}
+		.people {
+			flex-direction: row;
+			width: auto;
+			max-width: 480px;
+			padding: 0;
+			border: 0;
+		}
+		.filter {
+			position: static;
+			flex: 1;
+		}
+		.panel {
+			left: 0;
+			width: auto;
+		}
+	}
+	@media (max-width: 360px) {
+		summary {
+			padding: 0 10px;
+			font-size: 14px;
+		}
+	}
+	/* On a phone: one row of topics that scrolls sideways, so the episodes stay in view. */
 	@media (max-width: 640px) {
 		.topics {
 			flex-wrap: nowrap;
@@ -273,105 +489,6 @@ const chosenHosts = new Set(hostSlugs);
 		.topics a {
 			flex: none;
 		}
-	}
-	.people {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-	.chosen {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.chosen a {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 44px;
-		padding: 0 16px;
-		border-radius: var(--radius-pill);
-		background: var(--aqua);
-		color: var(--navy);
-		font-size: 15px;
-		font-weight: 600;
-		text-decoration: none;
-	}
-	.picker summary {
-		display: inline-flex;
-		align-items: center;
-		min-height: 44px;
-		color: var(--on-navy);
-		font-weight: 600;
-		cursor: pointer;
-		text-decoration: underline;
-		text-decoration-color: var(--aqua);
-		text-underline-offset: 3px;
-	}
-	.picker form {
-		margin-top: 12px;
-		padding: 20px;
-		border: 1px solid var(--navy-line);
-		border-radius: var(--radius-card);
-	}
-	.hint {
-		margin: 0 0 12px;
-		color: var(--on-navy-muted);
-		font-size: 15px;
-	}
-	.picker fieldset {
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-	.picker legend {
-		padding: 0;
-		margin-bottom: 6px;
-		color: var(--on-navy-muted);
-		font-size: 15px;
-	}
-	.picker .match {
-		display: flex;
-		flex-wrap: wrap;
-		column-gap: 24px;
-		margin-top: 16px;
-	}
-	.names {
-		/* A grid, not columns: columns with a capped height grow sideways. */
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-		column-gap: 24px;
-		max-height: 360px;
-		overflow-y: auto;
-	}
-	.picker label {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 36px;
-		color: var(--on-navy);
-		font-size: 15px;
-		cursor: pointer;
-	}
-	.picker input {
-		width: 18px;
-		height: 18px;
-		accent-color: var(--aqua);
-	}
-	.picker button {
-		margin-top: 16px;
-		min-height: 44px;
-		padding: 0 20px;
-		border: 0;
-		border-radius: var(--radius-pill);
-		background: var(--aqua);
-		color: var(--navy);
-		font: inherit;
-		font-weight: 600;
-		cursor: pointer;
 	}
 	.list {
 		padding-top: 40px;
@@ -409,3 +526,43 @@ const chosenHosts = new Set(hostSlugs);
 		align-items: center;
 	}
 </style>
+
+<script>
+	import { nameMatches } from "../../utils/guests";
+
+	const boxes = [...document.querySelectorAll<HTMLDetailsElement>(".people details")];
+	document.addEventListener("click", (e) => {
+		for (const d of boxes) if (d.open && !d.contains(e.target as Node)) d.open = false;
+	});
+	document.addEventListener("keydown", (e) => {
+		const open = e.key === "Escape" && boxes.find((d) => d.open);
+		if (!open) return;
+		open.open = false;
+		open.querySelector("summary")?.focus();
+	});
+
+	// The guest list narrows as you type; Enter picks the first name left.
+	const guests = document.querySelector<HTMLDetailsElement>(".people .guests");
+	const find = guests?.querySelector<HTMLInputElement>(".find");
+	const none = guests?.querySelector<HTMLElement>(".none");
+	if (guests && find && none) {
+		const names = [...guests.querySelectorAll<HTMLLIElement>("li")];
+		const narrow = () => {
+			for (const li of names) li.hidden = !nameMatches(li.textContent ?? "", find.value);
+			none.textContent = names.every((li) => li.hidden) ? "No guest by that name." : "";
+		};
+		find.hidden = false;
+		narrow(); // the browser may have kept what was typed
+		find.addEventListener("input", narrow);
+		find.addEventListener("keydown", (e) => {
+			if (e.key !== "Enter" || !find.value.trim()) return;
+			e.preventDefault();
+			names.find((li) => !li.hidden)?.querySelector("button")?.click();
+		});
+		guests.addEventListener("toggle", () => {
+			if (!guests.open) return;
+			// Not on a touch screen, where the keyboard would cover the list.
+			if (window.matchMedia("(hover: hover)").matches) find.focus();
+		});
+	}
+</script>

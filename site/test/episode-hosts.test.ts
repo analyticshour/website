@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { askedHosts, episodesWithAllHosts, hostNames } from "../src/utils/episode-hosts.ts";
+import { askedHosts, currentHostsFirst, episodesWithAllHosts, hostNames } from "../src/utils/episode-hosts.ts";
 import type { Query } from "../src/utils/search.ts";
 
 const known = [
@@ -26,6 +26,11 @@ test("an address that says more than it needs to isn't tidy", () => {
 	assert.deepEqual(asked("host=tim-wilson&match=all"), ["tim-wilson", false, false]);
 	assert.deepEqual(asked("match=all"), ["", false, false]);
 	assert.deepEqual(asked("host=nobody&host=tim-wilson"), ["tim-wilson", false, false]);
+});
+
+test("former hosts go last: no active entry by slug or name", () => {
+	const active = [{ slug: "moe-kiss", name: "Moe K." }, { slug: "tim", name: "Tim Wilson" }];
+	assert.deepEqual(currentHostsFirst(known, active).map((h) => [h.slug, h.former]), [["moe-kiss", false], ["tim-wilson", false], ["jim-cain", true]]);
 });
 
 test("names join with or, or with and", () => {

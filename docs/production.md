@@ -571,8 +571,9 @@ the home page) and the taxonomy **Episode hosts** (the names ticked on each epis
   are several) and off the home page. Leave Episode hosts alone: their episodes stay findable.
 - **Jim Cain**, who has no entry yet: Hosts → new, with name, sort name "Cain", LinkedIn
   address, photo and bio, "Active" unticked, slug `jim-cain`; publish.
-- **Joins:** add them in Hosts, and in Episode hosts with the same slug. The host filter
-  offers them once a published episode has them.
+- **Joins:** add them in Hosts first, then in Episode hosts with the same slug. The host
+  filter offers them once a published episode has them; without an active entry in Hosts
+  it marks them "(emeritus)".
 - **To hide a host altogether,** unpublish their entry in Hosts.
 
 ## Sponsors, once

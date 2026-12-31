@@ -20,6 +20,16 @@ export function askedHosts<T extends GuestTerm>(params: URLSearchParams, known: 
 	return { hosts, all, tidy: !unknown && (match === null || all) };
 }
 
+/**
+ * The hosts with the former ones last, in the order given otherwise. Former: not
+ * among the active entries in the admin's Hosts, by slug or name.
+ */
+export function currentHostsFirst<T extends GuestTerm>(terms: T[], active: { slug?: string | null; name: string }[]): (T & { former: boolean })[] {
+	const is = new Set(active.flatMap((h) => [h.slug, h.name]));
+	const marked = terms.map((t) => ({ ...t, former: !is.has(t.slug) && !is.has(t.label) }));
+	return [...marked.filter((t) => !t.former), ...marked.filter((t) => t.former)];
+}
+
 /** "A and B", "A, B and C"; with `all` false, "A or B". */
 export function hostNames(labels: string[], all: boolean): string {
 	if (!all || labels.length <= 1) return namesOr(labels);
