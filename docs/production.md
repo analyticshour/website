@@ -98,7 +98,9 @@ What the site is built from is in `site/package.json`; the exact versions are in
   has an update. Check the staging preview, merge, and deploy with the promote above.
 - **Not in it:** EmDash and major versions of npm packages (update those by hand, in a PR of
   their own), and most indirect packages, the ones our packages bring along. Those move with
-  their parent, on a security fix, or with `npm update` now and then.
+  their parent, on a security fix, or with `npm update` now and then. That command would
+  also move EmDash: first set `emdash` and `@emdash-cms/cloudflare` in `package.json` to the
+  exact installed version, then put the ranges back and run `npm install`.
 - **Security alerts.** GitHub checks the lockfile against its list of known problems and
   emails the repository's admins about new ones; they are listed under the repository's
   Security tab. When a fixed version can be installed, Dependabot opens a PR for it
