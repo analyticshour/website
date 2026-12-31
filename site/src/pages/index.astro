@@ -312,6 +312,13 @@ if (Astro.cache?.enabled) Astro.cache.set({ tags: reviewTags });
 		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 		gap: 28px;
 	}
+	/* One column: compact cards (EpisodeCard), so closer together. Rows only: a
+	   smaller column gap would fit two columns sooner. */
+	@media (max-width: 675.98px) {
+		.cards {
+			row-gap: 20px;
+		}
+	}
 	.hosts {
 		padding-top: 56px;
 		padding-bottom: 80px;

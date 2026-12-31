@@ -1,6 +1,7 @@
 ---
 // An episode card: image, "#N · date", title. Used by the home page's recent
-// episodes.
+// episodes. On a phone, where the cards are one under the other, the image is a
+// thumbnail beside the text (#40).
 import EpisodeImage from "./EpisodeImage.astro";
 import { episodeUrl, formatEpisodeDate, type EpisodeData } from "../utils/episodes";
 
@@ -8,8 +9,8 @@ interface Props {
 	ep: EpisodeData;
 }
 const { ep } = Astro.props;
-// The card grid: as many 300px columns as fit, 28px apart.
-const SIZES = "(min-width: 1200px) 366px, (min-width: 1004px) calc((100vw - 104px) / 3), (min-width: 676px) calc((100vw - 76px) / 2), calc(100vw - 48px)";
+// The card grid: as many 300px columns as fit, 28px apart; the thumbnail when only one does.
+const SIZES = "(min-width: 1200px) 366px, (min-width: 1004px) calc((100vw - 104px) / 3), (min-width: 676px) calc((100vw - 76px) / 2), 112px";
 const url = episodeUrl(ep);
 const date = formatEpisodeDate(ep.publishedAt, "short");
 const meta = [typeof ep.episode_number === "number" ? `#${ep.episode_number}` : null, date]
@@ -45,5 +46,22 @@ const meta = [typeof ep.episode_number === "number" ? `#${ep.episode_number}` : 
 		margin: 0;
 		font-size: 21px;
 		line-height: 1.25;
+	}
+	/* Below 676px the home page's grid has one column. */
+	@media (max-width: 675.98px) {
+		.card {
+			display: grid;
+			grid-template-columns: 112px minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
+			gap: 4px 16px;
+			align-items: start;
+			overflow-wrap: anywhere;
+		}
+		.card > :global(.episode-image) {
+			grid-row: 1 / span 2;
+		}
+		h3 {
+			font-size: 18px;
+		}
 	}
 </style>
