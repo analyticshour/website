@@ -531,7 +531,7 @@ const chosenHosts = new Set(hostSlugs);
 	import { nameMatches } from "../../utils/guests";
 
 	const boxes = [...document.querySelectorAll<HTMLDetailsElement>(".people details")];
-	// (pointerdown: an iPhone sends no click for a tap on plain page.)
+	// (pointerdown: an iPhone may send no click for a tap on plain page.)
 	document.addEventListener("pointerdown", (e) => {
 		for (const d of boxes) if (d.open && !d.contains(e.target as Node)) d.open = false;
 	});
