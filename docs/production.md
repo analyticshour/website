@@ -551,6 +551,53 @@ After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
 New guests after this are added in the admin (Episodes → the episode → Guests), or by
 the publish script (#11) from the bundle.
 
+## Hosts per episode, once (#93)
+
+After the PR that adds the `episode_hosts` taxonomy is merged. Takes about 5 minutes.
+
+1. In the admin's Hosts list, check that no published host has "Active" unticked: they
+   would show under Host Emeritus from this deploy on. Then, from `site/`, on main after
+   `git pull`: `npm run deploy:production`. It prints a
+   restore point, runs `schema/2026-12-31-create-episode-hosts-taxonomy.sh` (the
+   taxonomy and its six hosts) and `schema/2026-12-31-hosts-active-label.sh` (the
+   label of a host's "Active" box), and deploys. Until step 3 the host filter isn't shown.
+2. A restore point just before the backfill, from `site/`:
+   ```bash
+   CLOUDFLARE_API_TOKEN="$(security find-generic-password -s aph-cloudflare-production-token -w)" npx wrangler d1 time-travel info aph-production
+   ```
+3. From the repository root:
+   ```bash
+   export EMDASH_TOKEN="$(security find-generic-password -s aph-production-emdash-media-token -w)"
+   node import/episode-hosts.ts --url https://analyticshour.io --dry-run
+   node import/episode-hosts.ts --url https://analyticshour.io
+   node import/episode-hosts.ts --url https://analyticshour.io   # rerun: 0 given hosts, 325 already have hosts
+   unset EMDASH_TOKEN
+   ```
+   Expect 325 episodes given hosts: Jim 37, Michael 279, Tim 295, Moe 213, Val 56,
+   Julie 61. (#314 and #315 are among them; one that isn't on the site by then is listed as
+   skipped, the numbers are lower, and its hosts go in its bundle.) The episodes "on the site but not in the file" are those after #315: tick
+   their hosts in the admin, or add `hosts` to their bundles. The hosts come from
+   `import/data/episode-hosts.json`, which says where each was found; a mistake is
+   fixed in the admin (Episodes → the episode → Episode hosts), and a rerun leaves it.
+4. Check `/episodes/?host=jim-cain` (#1 to #37, not #200) and
+   `/episodes/?host=moe-kiss&host=julie-hoyer&match=all` (only episodes with both).
+
+## Hosts: when one joins or leaves
+
+A host is in two places in the admin: **Hosts** (name, photo, bio: the About page and
+the home page) and the taxonomy **Episode hosts** (the names ticked on each episode).
+
+- **Leaves:** Hosts → the host → untick "Active", rewrite the bio if needed, publish. They
+  move from "Your hosts" to "Host Emeritus" on the About page ("Hosts Emeriti" when there
+  are several) and off the home page. Leave Episode hosts alone: their episodes stay findable.
+- **Jim Cain**, who has no entry yet: Hosts → new, with name, sort name "Cain", LinkedIn
+  address, photo and bio, "Active" unticked, slug `jim-cain`; publish.
+- **Joins:** add them in Hosts first, then in Episode hosts with the same slug. The host
+  filter offers them once a published episode has them; without an active entry in Hosts
+  it marks them "(emeritus)".
+- **To hide a host altogether,** unpublish their entry in Hosts. The host filter still
+  offers them, as "(emeritus)", while published episodes have them.
+
 ## Sponsors, once
 
 After the first promote that includes `schema/2026-12-16-create-sponsors.sh`, any

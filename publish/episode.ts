@@ -7,7 +7,7 @@
 //
 // The bundle (publish/README.md) is the runbook's working copy; EmDash is the
 // episode's final home. The script writes it through EmDash's content API:
-// the episode, its guests and topics, its Last Calls and links (every link with
+// the episode, its hosts, guests and topics, its Last Calls and links (every link with
 // its Episode set, a Last Call's links too), and its sponsor links. Then it runs
 // the completeness check (lib/check.ts) on what the site holds. All pass: the
 // episode is scheduled for 1:05 AM Eastern on its release date. Any fail: it
@@ -23,7 +23,7 @@
 // overwritten: the write record (lib/record.ts) holds what the script last
 // wrote, field by field and record by record, and anything changed in the admin
 // since is kept (bundle unchanged) or left alone and listed (bundle changed
-// too: --force <field|guests|topics|links|last_calls|sponsor_links> overwrites).
+// too: --force <field|hosts|guests|topics|links|last_calls|sponsor_links> overwrites).
 //
 // Limits (decision 0005): it only creates episodes, or updates the one its own
 // record names; it never deletes anything (a record the bundle no longer lists
@@ -50,6 +50,7 @@ import { d1Ids, d1Run, localRun, restorePointOf, storeOver, TABLE, type RecordSt
 import { isHostName, loadCorrections } from "../import/lib/guests.ts";
 import { contentHash, imageFieldValue, mediaIdentity, TargetLibrary } from "../import/lib/media.ts";
 import { withoutKeys } from "../import/lib/pt-keys.ts";
+import { EPISODE_HOSTS } from "../site/src/utils/episode-hosts.ts";
 import { covers } from "../site/src/utils/sponsor-rules.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -72,7 +73,7 @@ const SITES = {
 	},
 	production: { url: "https://analyticshour.io", token: "aph-production-emdash-media-token", access: null, d1: "aph-production", cloudflare: "aph-cloudflare-production-token" },
 } as const;
-const FORCEABLE = ["slug", "title", "episode_number", "audio_url", "show_notes", "photo_credit", "transcript", "featured_image", "seo.description", "guests", "topics", "links", "last_calls", "sponsor_links"];
+const FORCEABLE = ["slug", "title", "episode_number", "audio_url", "show_notes", "photo_credit", "transcript", "featured_image", "seo.description", "hosts", "guests", "topics", "links", "last_calls", "sponsor_links"];
 
 const { values: args, positionals } = parseArgs({
 	allowPositionals: true,
@@ -287,12 +288,22 @@ const termsOf = async (name: string) => {
 	if (!taxonomies.some((t) => t.name === name && t.collections?.includes(EPISODES))) return null;
 	return (await client.terms(name, { includeCounts: false })).items as { id: string; slug: string; label: string }[];
 };
+type Term = { id: string; slug: string; label: string };
+/** The term a bundle names, by name or slug. */
+const findTerm = (terms: Term[], name: string) => terms.find((t) => t.slug === slugify(name) || t.label.toLowerCase() === name.trim().toLowerCase());
 const topicTerms = await termsOf("topics");
 const guestTerms = await termsOf("guests");
+const hostTerms = await termsOf(EPISODE_HOSTS);
 if (m.topics?.length) {
 	if (!topicTerms) die(`${url}: there is no topics taxonomy; nothing was written`);
 	const unknown = m.topics.filter((s) => !topicTerms.some((t) => t.slug === s));
 	if (unknown.length) die(`topics ${unknown.join(", ")} are not among the site's topics (${topicTerms.map((t) => t.slug).join(", ")})`);
+}
+// Hosts are picked from the site's list, never added to it: a new host is rare, and a misspelled one would be a second host.
+if (m.hosts?.length) {
+	if (!hostTerms) die(`${url}: there is no ${EPISODE_HOSTS} taxonomy (schema/2026-12-31-create-episode-hosts-taxonomy.sh); nothing was written`);
+	const unknown = m.hosts.filter((h) => !findTerm(hostTerms, h));
+	if (unknown.length) die(`hosts ${unknown.join(", ")} are not among the site's hosts (${hostTerms.map((t) => t.label).join(", ")}). A new host is added in the admin first (docs/production.md, "Hosts: when one joins or leaves"); nothing was written`);
 }
 // Hosts are never guests, pre-host episodes included (Tim, Dec 20): the site's hosts and import/data/guests.json's.
 if (m.guests?.length || m.last_calls?.length) {
@@ -539,17 +550,19 @@ function k(key: string) {
 const epId = entry?.id ?? "";
 
 // ---------------------------------------------------------------------------
-// Guests and topics: the bundle's, plus any the admin added; one the script put
+// Hosts, guests and topics: the bundle's, plus any the admin added; one the script put
 // there earlier and the bundle dropped is taken off.
 
 const notes: string[] = [];
-async function syncTerms(taxonomy: "guests" | "topics", want: string[] | undefined, terms: { id: string; slug: string; label: string }[] | null) {
+async function syncTerms(name: "hosts" | "guests" | "topics", want: string[] | undefined, terms: { id: string; slug: string; label: string }[] | null) {
 	if (want === undefined || !terms) return;
+	const taxonomy = name === "hosts" ? EPISODE_HOSTS : name;
 	let slugs = want;
-	if (taxonomy === "guests") {
+	if (name === "hosts") slugs = [...new Set(want.map((h) => findTerm(terms, h)!.slug))];
+	if (name === "guests") {
 		slugs = [];
 		for (const name of want) {
-			const found = terms.find((t) => t.slug === slugify(name) || t.label.toLowerCase() === name.trim().toLowerCase());
+			const found = findTerm(terms, name);
 			if (found) {
 				slugs.push(found.slug);
 				continue;
@@ -568,18 +581,22 @@ async function syncTerms(taxonomy: "guests" | "topics", want: string[] | undefin
 	const path = `/content/${EPISODES}/${encodeURIComponent(epId)}/terms/${taxonomy}`;
 	const have: { id: string; slug: string }[] = epId ? (await client.request("GET", path)).terms : [];
 	const mine = record.terms[taxonomy] ?? [];
-	const dropped = force.has(taxonomy) ? have.map((t) => t.slug).filter((s) => !slugs.includes(s)) : mine.filter((s) => !slugs.includes(s));
+	const dropped = force.has(name) ? have.map((t) => t.slug).filter((s) => !slugs.includes(s)) : mine.filter((s) => !slugs.includes(s));
 	const next = [...new Set([...have.map((t) => t.slug).filter((s) => !dropped.includes(s)), ...slugs])];
 	const admin = have.map((t) => t.slug).filter((s) => !mine.includes(s) && !slugs.includes(s));
-	if (admin.length) notes.push(`${taxonomy} added in the admin, kept: ${admin.join(", ")}`);
+	if (admin.length) notes.push(`${name} added in the admin, kept: ${admin.join(", ")}`);
 	const same = next.length === have.length && next.every((s) => have.some((t) => t.slug === s));
 	if (!same) {
-		console.log(`  ${taxonomy}: ${dry ? "would set" : "set"} ${next.join(", ") || "(none)"}`);
+		console.log(`  ${name}: ${dry ? "would set" : "set"} ${next.join(", ") || "(none)"}`);
 		if (!dry) await beforeWrite();
 		if (!dry) await client.request("POST", path, { termIds: next.map((s) => terms.find((t) => t.slug === s)!.id), expected: have.map((t) => t.id) });
 	}
 	record.terms[taxonomy] = slugs;
 }
+await syncTerms("hosts", m.hosts, hostTerms);
+// Not a failed check: it holds nothing up, but without hosts the episode isn't in the site's host filter (#93).
+if (hostTerms && !m.hosts?.length && !(epId && (await client.request("GET", `/content/${EPISODES}/${encodeURIComponent(epId)}/terms/${EPISODE_HOSTS}`)).terms.length))
+	notes.push('no hosts set, so the host filter on /episodes/ won\'t find it: add "hosts" to the bundle, or tick them in the admin');
 await syncTerms("guests", m.guests, guestTerms);
 await syncTerms("topics", m.topics, topicTerms);
 await save();

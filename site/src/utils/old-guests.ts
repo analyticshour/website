@@ -12,8 +12,8 @@ const RENAMED: Record<string, string> = {
 
 /**
  * WordPress slugs that name hosts, who are hosts on every appearance (Tim, Dec 20;
- * import/data/guests.json "hosts"): to the hosts on /about/. Jim Cain isn't there (a former
- * host): his goes to #200, his return visit and the only episode WordPress filed him under
+ * import/data/guests.json "hosts"): to the hosts on /about/. Jim Cain, a former host, wasn't
+ * there then: his goes to #200, his return visit and the only episode WordPress filed him under
  * (written out here: if #200's slug ever changes in the admin, change it here too).
  */
 const HOSTS: Record<string, string> = {

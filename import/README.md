@@ -158,7 +158,7 @@ node import/pages.ts --url http://localhost:4321 --report import/reports/pages-<
 
 ## Hosts
 
-`hosts.ts` creates the show's hosts in the `hosts` collection from `data/hosts.json`, with the photos in `site/public/hosts/`. The home page and the About page show the active ones in `sort_name` order.
+`hosts.ts` creates the show's hosts in the `hosts` collection from `data/hosts.json`, with the photos in `site/public/hosts/`. The home page and the About page show the active ones in `sort_name` order, and the About page the others under Host Emeritus.
 
 ```bash
 node import/hosts.ts --url http://localhost:4321 --dry-run
@@ -167,7 +167,7 @@ node import/hosts.ts --url http://localhost:4321
 
 - Same `--url`, `EMDASH_TOKEN` and `EMDASH_HEADERS` rules as `pages.ts`. Run `schema/2026-12-12-create-hosts.sh` first; without the collection nothing is written.
 - A host that already exists (by slug or name, in any status, including the trash) is left alone, so edits made in the admin survive a rerun. Later changes to `hosts.json` don't reach an existing host either.
-- To take a host off the site, turn off `active` in the admin.
+- Turning off `active` in the admin moves a host to Host Emeritus on the About page and off the home page (#93). To take one off the site, unpublish the entry.
 
 ## Sponsors
 
@@ -185,6 +185,10 @@ node import/sponsors.ts --url http://localhost:4321
 - A rerun adds links the tracker has gained, for episodes that exist by then.
 - The tracker is read by its `Episode #` and `Stape Link` columns. Rows without a link are passed over; a bad address or an episode listed twice stops the import before it writes anything.
 - How the site uses all this: `docs/production.md`, "Sponsors".
+
+## Hosts per episode
+
+`episode-hosts.ts` gives the past episodes, up to #315, their hosts (#93) from `data/episode-hosts.json`, whose `_comment` says where they come from. One time; an episode that has a host already is left alone. How to run it on production: `docs/production.md`, "Hosts per episode, once".
 
 ## Guests
 

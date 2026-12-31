@@ -13,6 +13,7 @@ test("a shell (number, slug, title, date) is valid; so is a full manifest", () =
 	assert.deepEqual(
 		validateManifest({
 			...shell,
+			hosts: ["Tim Wilson", "moe-kiss"],
 			guests: ["Jane Doe"],
 			sponsors: [{ sponsor: "stape", url: "https://stape.io/?utm_source=aph314" }, { sponsor: "ask-y" }],
 			audio_url: "https://traffic.libsyn.com/secure/analyticshour/APH_314.mp3",
@@ -52,6 +53,7 @@ test("the manifest's rules", () => {
 	assert.match(problems({ last_calls: [{ giver_name: "Tim", giver_role: "host", confirmed: false, links: [] }] })[0], /not confirmed/);
 	assert.match(problems({ last_calls: [1, 2].map(() => ({ giver_name: "Tim", giver_role: "host", confirmed: true, links: [] })) }).join(), /two/);
 	assert.match(problems({ sponsors: [{ sponsor: "stape" }, { sponsor: "stape" }] }).join(), /twice/);
+	assert.match(problems({ hosts: "Tim Wilson" })[0], /hosts must be a list/);
 	assert.match(problems({ surprise: 1 })[0], /unknown key/);
 	assert.match(validateManifest({ ...shell, format: 2 })[0], /format/);
 	assert.match(validateManifest({ ...shell, links: [] }).join(), /go together/);

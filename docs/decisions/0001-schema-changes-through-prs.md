@@ -55,6 +55,8 @@ like field changes, not the admin:
   the current one.
 - Date column: `PUT /_emdash/api/schema/collections/{slug}` with
   `{"dateField": "publishedAt"}` (or a datetime field's slug).
+- A field's label: `PUT /_emdash/api/schema/collections/{slug}/fields/{field}`
+  with `{"label": "…"}` (`schema/2026-12-31-hosts-active-label.sh`).
 - Reference fields (added Dec 12): the CLI's `add-field --type reference`
   can't name the target, and the server refuses a reference field without
   one. `POST /_emdash/api/schema/collections/{slug}/fields` with

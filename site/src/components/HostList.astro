@@ -1,17 +1,21 @@
 ---
 // The show's hosts, on the About page: the active ones, by last name (sort_name),
 // from the `hosts` collection (edited in the admin). /hosts/ redirects here.
+// Below them, with `former`, those who left the show: Host Emeritus (#93).
 import type { HostData } from "../utils/hosts";
 import HostPhoto from "./HostPhoto.astro";
 
 interface Props {
 	hosts: HostData[];
+	former?: boolean;
 }
-const { hosts } = Astro.props;
+const { hosts, former = false } = Astro.props;
+const id = former ? "host-emeritus" : "hosts";
+const heading = !former ? "Your hosts" : hosts.length > 1 ? "Hosts Emeriti" : "Host Emeritus";
 ---
 
-<section id="hosts" aria-labelledby="hosts-heading">
-	<h2 id="hosts-heading">Your hosts</h2>
+<section id={id} aria-labelledby={`${id}-heading`}>
+	<h2 id={`${id}-heading`}>{heading}</h2>
 	<ul class="hosts">
 		{hosts.map((h) => (
 			<li class="host">
