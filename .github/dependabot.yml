@@ -1,0 +1,42 @@
+# Monthly update PRs (#95; docs/production.md, "Package updates"). Security
+# updates are separate: they are switched on in the repository's settings, come
+# whenever a fix exists, and aren't held to this schedule.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      packages:
+        applies-to: version-updates
+        patterns: ["*"]
+    ignore:
+      # Major versions are updated by hand.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # So is EmDash, every version. As update types, not by name alone, so that
+      # its security updates still come.
+      - dependency-name: "emdash"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "@emdash-cms/*"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns: ["*"]

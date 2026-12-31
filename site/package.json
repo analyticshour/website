@@ -3,6 +3,14 @@
   "version": "0.0.3",
   "private": true,
   "type": "module",
+  "packageManager": "npm@11.21.3",
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.17.0",
+      "onFail": "warn"
+    }
+  },
   "emdash": {
     "label": "Starter",
     "seed": "seed/seed.json"
@@ -29,5 +37,10 @@
     "@astrojs/check": "^0.9.10",
     "@cloudflare/workers-types": "^5.20260820.1",
     "wrangler": "^4.125.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false,
+    "workerd": true
   }
 }
