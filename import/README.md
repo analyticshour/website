@@ -23,29 +23,34 @@ Before reading or writing any episode, `transform.ts` checks the target's schema
 
 From the repository root:
 
-```bash
-# 1. A fresh local site booted from site/seed/seed.json (in its own terminal);
-#    the seed already has the links and last_calls collections. ?content=0 leaves
-#    out the seed's topics along with its sample content: the script adds them
-cd site && rm -rf .wrangler/state && npm run dev
-curl -s "http://localhost:4321/_emdash/api/setup/dev-bypass?content=0"   # local dev setup, no token
-../schema/2026-12-12-create-topics-taxonomy.sh http://localhost:4321   # from site/
-cd ..
-
-# 2. Stage a copy of the raw import: the database of a scratch EmDash site that
-#    ran EmDash's WordPress importer through the EmDash Exporter plugin, not an
-#    .xml upload (docs/production.md, "The import"; here the Dec 11 one;
-#    the older spike backup is ~/aph-spike-backups/data-2026-11-30.db; both
-#    are on Tim's MacBook), plus
-#    that site's media files (its R2 state directory)
-node import/stage.ts ~/aph-spike-backups/wp-import-2026-12-11/d1.sqlite \
-  --media ~/aph-spike-backups/wp-import-2026-12-11/wrangler-state/v3/r2
-
-# 3. Transform; run it twice: the second run should report every episode "unchanged"
-node import/transform.ts --db import/.work/raw.db --url http://localhost:4321 \
-  --source-label "copy of the Dec 11 WordPress import" \
-  --compare import/.work/raw-2026-11-30.db --compare-label "the Nov 30 source"
-```
+1. A fresh local site booted from `site/seed/seed.json`, in its own terminal. The seed
+   already has the links and last_calls collections:
+   ```bash
+   cd site && rm -rf .wrangler/state && npm run dev
+   ```
+   Then, from `site/` in another terminal, the local dev setup (no token; `?content=0`
+   leaves out the seed's topics along with its sample content) and the script that adds
+   the topics:
+   ```bash
+   curl -s "http://localhost:4321/_emdash/api/setup/dev-bypass?content=0"
+   ../schema/2026-12-12-create-topics-taxonomy.sh http://localhost:4321
+   cd ..
+   ```
+2. Stage a copy of the raw import: the database of a scratch EmDash site that ran
+   EmDash's WordPress importer through the EmDash Exporter plugin, not an .xml upload
+   (`docs/production.md`, "The import"; here the Dec 11 one; the older spike backup is
+   `~/aph-spike-backups/data-2026-11-30.db`; both are on Tim's MacBook), plus that
+   site's media files (its R2 state directory):
+   ```bash
+   node import/stage.ts ~/aph-spike-backups/wp-import-2026-12-11/d1.sqlite \
+     --media ~/aph-spike-backups/wp-import-2026-12-11/wrangler-state/v3/r2
+   ```
+3. Transform. Run it twice: the second run should report every episode "unchanged":
+   ```bash
+   node import/transform.ts --db import/.work/raw.db --url http://localhost:4321 \
+     --source-label "copy of the Dec 11 WordPress import" \
+     --compare import/.work/raw-2026-11-30.db --compare-label "the Nov 30 source"
+   ```
 
 To compare with an earlier source, stage that one first and rename the copy (`import/.work/raw-2026-11-30.db` is the Nov 30 one).
 
@@ -139,8 +144,10 @@ The reviewed Google Sheet, exported as CSV, is a corrections layer: `lib/reviewe
 
 `pages.ts` brings the WordPress pages into the `pages` collection. It is not part of the episode import and reruns of `transform.ts` never touch pages: after this import they are edited in the admin.
 
+The first command is the same as above.
+
 ```bash
-node import/stage.ts <raw-import.db> --media <r2-state-dir>   # as above
+node import/stage.ts <raw-import.db> --media <r2-state-dir>
 node import/pages.ts --url http://localhost:4321 --dry-run
 node import/pages.ts --url http://localhost:4321 --report import/reports/pages-<date>.md
 ```
@@ -219,8 +226,10 @@ Sets the Kinds Tim reviewed in a Sheet, for links on #250 and later (#110; decis
 ```bash
 node import/link-kinds/export.ts
 node import/link-kinds/apply.ts --site production --dry-run
-node import/link-kinds/apply.ts --site production   # Tim, in a terminal: asks for a typed confirmation
+node import/link-kinds/apply.ts --site production
 ```
+
+Tim runs the last one, in a terminal: it asks for a typed confirmation.
 
 ## Listener reviews (one-time)
 

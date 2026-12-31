@@ -25,11 +25,12 @@ the keychain, never typed or printed; see `docs/credentials.md`):
 | `TURNSTILE_SECRET_KEY` | keychain `aph-production-turnstile-secret`, the analyticshour.io widget's secret (since Dec 17) |
 | `STICKER_SLACK_WEBHOOK_URL` | keychain `aph-sticker-slack-webhook`, the Slack incoming webhook for "New sticker request" (#75) |
 
+From `site/`. Each `secret put` deploys the secret by itself: no deploy follows. Each
+value is checked before it is sent, so a missing keychain item can't set an empty
+secret. The first command makes the encryption key, once: generated straight into the
+keychain, never shown.
+
 ```bash
-# from site/. Each `secret put` deploys the secret by itself: no deploy follows.
-# Each value is checked before it is sent, so a missing keychain item can't set
-# an empty secret.
-# The encryption key, once: generated straight into the keychain, never shown
 key="$(npx emdash secrets generate | grep -oE 'emdash_enc_v1_[A-Za-z0-9_-]{43}')" &&
   printf 'add-generic-password -a aph -s aph-production-emdash-encryption-key -w %s\n' "$key" | security -i; unset key
 v="$(security find-generic-password -s aph-production-emdash-encryption-key -w)" && [ -n "$v" ] &&
@@ -53,9 +54,13 @@ Never add a variable in the dashboard: the next deploy deletes it.
 From `site/`, on main, after the PR is merged and `git pull`:
 
 ```bash
-npm run deploy:production -- --dry-run   # what would run; builds; changes nothing
-npm run deploy:production                # restore point, pending schema scripts, deploy
+npm run deploy:production -- --dry-run
+npm run deploy:production
 ```
+
+The first shows what would run and builds, and changes nothing. The second takes a
+restore point, runs the pending schema scripts and deploys. (Commands here have no
+comments in them: the Mac's Terminal passes a pasted `# …` on to the command.)
 
 It stops unless the checkout is a clean main equal to origin/main. (Until
 cutover it also required the workers.dev address to answer with a Cloudflare
@@ -533,9 +538,11 @@ After the PR that adds the `guests` taxonomy is merged. Takes about 4 minutes.
    export EMDASH_TOKEN="$(security find-generic-password -s aph-production-emdash-media-token -w)"
    node import/guests.ts --url https://analyticshour.io --dry-run
    node import/guests.ts --url https://analyticshour.io
-   node import/guests.ts --url https://analyticshour.io   # rerun: 0 created, 0 given guests, "hosts taken off as guests: 0", "Last Calls made a host's: 0"
+   node import/guests.ts --url https://analyticshour.io
    unset EMDASH_TOKEN
    ```
+   The last line is a rerun: 0 created, 0 given guests, "hosts taken off as guests: 0",
+   "Last Calls made a host's: 0".
    Expect 192 guest terms and about 227 episodes given guests (staging, Dec 19:
    196 and 231 in 3 min 18 s, before hosts were left out), "hosts taken off as
    guests: 0" and 3 Last Calls made a host's (Moe on #51, Val on #136 and #214).
@@ -570,9 +577,10 @@ After the PR that adds the `episode_hosts` taxonomy is merged. Takes about 5 min
    export EMDASH_TOKEN="$(security find-generic-password -s aph-production-emdash-media-token -w)"
    node import/episode-hosts.ts --url https://analyticshour.io --dry-run
    node import/episode-hosts.ts --url https://analyticshour.io
-   node import/episode-hosts.ts --url https://analyticshour.io   # rerun: 0 given hosts, 325 already have hosts
+   node import/episode-hosts.ts --url https://analyticshour.io
    unset EMDASH_TOKEN
    ```
+   The last line is a rerun: 0 given hosts, 325 already have hosts.
    Expect 325 episodes given hosts: Jim 37, Michael 279, Tim 295, Moe 213, Val 56,
    Julie 61. (#314 and #315 are among them; one that isn't on the site by then is listed as
    skipped, the numbers are lower, and its hosts go in its bundle.) The episodes "on the site but not in the file" are those after #315: tick
@@ -706,9 +714,12 @@ three are published and active.
 the repository root, with `npm ci` done in `site/` (the promote does it):
 
 ```bash
-node import/reviews.ts --site production --dry-run   # prints the quotes; writes nothing
-node import/reviews.ts --site production             # asks you to type "add 15"; publishes them
+node import/reviews.ts --site production --dry-run
+node import/reviews.ts --site production
 ```
+
+The first prints the quotes and writes nothing. The second asks you to type "add 15",
+then publishes them.
 
 It reads the words from Apple's review feeds. A rerun leaves alone every review
 that is in the list or its trash, your edits included. If it says that a review is
