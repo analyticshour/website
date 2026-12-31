@@ -28,14 +28,14 @@ interface Props {
 	/** An editor's preview of something that may not be public yet: a robots
 	 * noindex tag, and not cached here (EmDash also sends it as private, no-store). */
 	preview?: boolean;
-	/** A page only admins can open: Telltale Bot stays off it, as off previews. */
-	adminOnly?: boolean;
 }
 
-const { title, pageTitle, description, image, canonical, content, designed = false, wide = false, preview = false, adminOnly = false } =
+const { title, pageTitle, description, image, canonical, content, designed = false, wide = false, preview = false } =
 	Astro.props;
-// Off previews (of pages too, whose address carries an access token) and admin-only pages.
-const telltale = !preview && !adminOnly && !Astro.url.searchParams.has("_preview");
+// Off for anyone signed in to the admin (drafts, the admin-only pages, and no outside
+// script running with an editor's session), and off preview links opened signed out,
+// whose address carries an access token.
+const telltale = !Astro.locals.user && !preview && !Astro.url.searchParams.has("_preview");
 const settingsResult = await getSiteSettingsWithCacheHint();
 if (Astro.cache?.enabled && !preview) Astro.cache.set(settingsResult.cacheHint);
 

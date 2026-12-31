@@ -127,13 +127,16 @@ account, site "Analytics Power Hour"). It blocks nobody.
 - The tag is `site/src/components/TelltaleBot.astro`, on production only: it needs
   `TELLTALE_PATH` and `TELLTALE_KEY`, set in `env.production.vars`. Both are public.
   To take it off, remove the two vars and deploy.
-- It is left off editor previews and the admin-only pages (`/sticker-requests/`,
-  `/link-check/`). A new admin-only page needs `adminOnly` on its `<Base>`.
-- **Before the promote that ships it:** the privacy policy, edited in the production
-  admin, must say the site uses it.
-- After it: open an episode and `/about/` in an ordinary window. In Telltale, Site
-  settings > General shows "Receiving reports". The source of `/sticker-requests/`,
-  opened as an admin, has no `ttbcdn.net`.
+- It never loads for anyone signed in to the admin (so not on `/sticker-requests/`,
+  `/link-check/` or drafts), nor on a preview link opened signed out. Hosts' signed-in
+  visits are therefore not in its reports.
+- **Before the promote that ships it** (Tim): the privacy policy, edited in the
+  production admin, names it: what it reads and why, Quantable as processor, the
+  transfer to the US. Any promote after the merge turns the tag on. Also, email
+  support@telltale.bot to opt out of pooled use of our data, and tick "Opt this site
+  out of any published statistics" in its Site settings.
+- After it: open an episode and `/about/` in a private window (signed in, there is no
+  tag). In Telltale, Site settings > General shows "Receiving reports".
 - If Telltale changes its tag, copy the new one from Site settings > Installation
   into the component, keeping its two changes.
 

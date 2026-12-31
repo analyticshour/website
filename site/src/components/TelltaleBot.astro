@@ -1,8 +1,10 @@
 ---
 // Telltale Bot (#124): tells people, AI agents and bots apart, and reports them at
-// app.telltale.bot. It blocks nobody. No cookies; what it reads is in the privacy
-// policy. On only where wrangler.jsonc sets both vars: production. They are public
-// (they are in every page). See docs/production.md, "Telltale Bot".
+// app.telltale.bot. It blocks nobody. No cookies, but it keeps a random ID in session
+// storage and sends browser details, mouse, scroll and typing timing (not what is
+// typed) and the page address to its maker, Quantable; the privacy policy names it.
+// On only where wrangler.jsonc sets both vars: production. They are public (they are
+// in every page). See docs/production.md, "Telltale Bot".
 //
 // The script below is Telltale's own tag (Site settings, Installation), with two
 // changes: the path and key come from the vars, and dataLayer is null because the
