@@ -75,7 +75,7 @@ const views = STICKER_VIEWS.map((v) => ({
 const day = (iso: string | null) => (iso ? formatEpisodeDate(new Date(iso), "short") : null);
 ---
 
-<Base title="Sticker requests" wide>
+<Base title="Sticker requests" wide adminOnly>
 	<article class="requests">
 		<h1>Sticker requests</h1>
 		<p class="summary">Newest first. Only admins can see this page. Delete a request when the person who sent it asks.</p>
