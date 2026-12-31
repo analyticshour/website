@@ -66,7 +66,10 @@ deploy must never carry content.
   reviews Tim chose. It changes nothing that exists, takes a restore point
   first, and only Tim runs it. A seventh exception (Tim, Dec 29; #20, 0007):
   `publish/transcripts.ts` replaces the transcripts of imported episodes, and may
-  run without Tim once he has approved a batch's corrections.
+  run without Tim once he has approved a batch's corrections. An eighth
+  exception, one time (#93): `import/episode-hosts.ts` gives the past episodes
+  their hosts. It writes only `episode_hosts` terms, never on an episode that has
+  any, after a restore point, and only Tim runs it.
 - **Until cutover**, production's workers.dev address is behind Cloudflare
   Access (issue #47 said Access off; changed Dec 14 so nobody sees or claims
   the site before launch). No noindex tag anywhere (editor previews and the Propose a Topic

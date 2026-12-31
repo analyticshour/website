@@ -534,7 +534,9 @@ the publish script (#11) from the bundle.
 
 After the PR that adds the `episode_hosts` taxonomy is merged. Takes about 5 minutes.
 
-1. From `site/`, on main after `git pull`: `npm run deploy:production`. It prints a
+1. In the admin's Hosts list, check that no published host has "Active" unticked: they
+   would show under Host Emeritus from this deploy on. Then, from `site/`, on main after
+   `git pull`: `npm run deploy:production`. It prints a
    restore point, runs `schema/2026-12-31-create-episode-hosts-taxonomy.sh` (the
    taxonomy and its six hosts) and `schema/2026-12-31-hosts-active-label.sh` (the
    label of a host's "Active" box), and deploys. Until step 3 the host filter isn't shown.
@@ -551,7 +553,8 @@ After the PR that adds the `episode_hosts` taxonomy is merged. Takes about 5 min
    unset EMDASH_TOKEN
    ```
    Expect 325 episodes given hosts: Jim 38, Michael 279, Tim 295, Moe 213, Val 56,
-   Julie 61. The episodes "on the site but not in the file" are those after #315: tick
+   Julie 61. (#314 and #315 are among them; one that isn't on the site by then is listed as
+   skipped, the numbers are lower, and its hosts go in its bundle.) The episodes "on the site but not in the file" are those after #315: tick
    their hosts in the admin, or add `hosts` to their bundles. The hosts come from
    `import/data/episode-hosts.json`, which says where each was found; a mistake is
    fixed in the admin (Episodes → the episode → Episode hosts), and a rerun leaves it.
