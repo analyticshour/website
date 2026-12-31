@@ -1,4 +1,5 @@
 import { extractPlainText, getEmDashCollection, getEmDashEntry, getEmDashReferences, type PortableTextBlock } from "emdash";
+import { EPISODE_HOSTS } from "./episode-hosts";
 import { parseEpisodePath, showsAtPath } from "./episode-path";
 import { seconds } from "./last-calls";
 import { isPublicYet, publicYetFilter } from "./public-yet";
@@ -60,16 +61,20 @@ export function snippet(blocks: PortableTextBlock[] | null | undefined, max = 15
 	return `${(space > max * 0.6 ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s.,;:!?—–-]+$/, "")}…`;
 }
 
+/** Matches no episode: EmDash ignores an empty list instead of finding nothing. */
+const NONE = ["-"];
+
 /**
  * Public episodes (public-yet.ts), newest first; with `topic` (a slug), only
  * those on that topic; with `guests` (slugs), only those with any of them
- * (EmDash matches a list of terms as "any of").
+ * (EmDash matches a list of terms as "any of"); with `hosts`, the same for hosts;
+ * with `among` (translation_groups, from episodesWithAllHosts), only those.
  */
-export async function publicEpisodes({ topic, guests, ...options }: { limit: number; cursor?: string; topic?: string; guests?: string[] }) {
+export async function publicEpisodes({ topic, guests, hosts, among, ...options }: { limit: number; cursor?: string; topic?: string; guests?: string[]; hosts?: string[]; among?: string[] }) {
 	const { status, where } = publicYetFilter();
 	return getEmDashCollection("episodes", {
 		status,
-		where: { ...where, ...(topic ? { topics: topic } : {}), ...(guests?.length ? { guests } : {}) },
+		where: { ...where, ...(topic ? { topics: topic } : {}), ...(guests?.length ? { guests } : {}), ...(hosts?.length ? { [EPISODE_HOSTS]: hosts } : {}), ...(among ? { translation_group: among.length ? among : NONE } : {}) },
 		orderBy: { published_at: "desc" },
 		...options,
 	});

@@ -6,7 +6,7 @@ import HostPhoto from "../components/HostPhoto.astro";
 import ListenerReviews from "../components/ListenerReviews.astro";
 import SponsorLogos from "../components/SponsorLogos.astro";
 import Base from "../layouts/Base.astro";
-import { activeHosts } from "../utils/hosts";
+import { showHosts } from "../utils/hosts";
 import { hostsUrl } from "../utils/hosts-url";
 import { homeReviews } from "../utils/reviews";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
@@ -42,7 +42,7 @@ const latestUrl = latest ? episodeUrl(latest) : null;
 const settings = await getSiteSettings();
 const { siteTitle, siteTagline } = resolveStarterSiteIdentity(settings);
 
-const { hosts, cacheHint: hostsHint } = await activeHosts();
+const { hosts, cacheHint: hostsHint } = await showHosts();
 if (Astro.cache?.enabled) Astro.cache.set(hostsHint);
 
 const { sponsors, tags: sponsorTags } = await homeSponsors(latest, settings.timezone || "UTC");

@@ -186,6 +186,10 @@ node import/sponsors.ts --url http://localhost:4321
 - The tracker is read by its `Episode #` and `Stape Link` columns. Rows without a link are passed over; a bad address or an episode listed twice stops the import before it writes anything.
 - How the site uses all this: `docs/production.md`, "Sponsors".
 
+## Hosts per episode
+
+`episode-hosts.ts` gives the past episodes, up to #315, their hosts (#93) from `data/episode-hosts.json`, whose `_comment` says where they come from. One time; an episode that has a host already is left alone. How to run it on production: `docs/production.md`, "Hosts per episode, once".
+
 ## Guests
 
 `guests.ts` gives the imported episodes the guests WordPress had (#50). It reads the

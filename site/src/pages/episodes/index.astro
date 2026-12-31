@@ -3,55 +3,70 @@
 // ?cursor=… for older pages; "Newer" goes back through the cursors seen so
 // far (?prev=…), and "Newest" to the first page. ?topic=<slug> keeps to one
 // topic (#8); episode pages link to it. ?guest=<slug>, once or more, keeps to
-// episodes with any of those guests (#50); episode pages link to it too. A topic
-// link drops the guests and the guest picker drops the topic, so the two filters
-// are used one at a time (a hand-made address with both gets both, and removing
-// one guest keeps the topic).
+// episodes with any of those guests (#50); episode pages link to it too. ?host=<slug>,
+// once or more, keeps to episodes with any of those hosts, or with &match=all to
+// those with all of them (#93). A topic link drops the people, and each picker
+// drops the other filters, so the filters are used one at a time (a hand-made
+// address with several gets them all, and removing one person keeps the rest).
+import { env } from "cloudflare:workers";
 import { getTaxonomyTermsWithCacheHint } from "emdash";
 import EpisodeResult from "../../components/EpisodeResult.astro";
 import Base from "../../layouts/Base.astro";
 import { episodeTitle, episodeUrl, formatEpisodeDate, publicEpisodes, showNotesSnippet, type EpisodeData } from "../../utils/episodes";
-import { askedGuests, namesOr, sortGuests } from "../../utils/guests";
+import { askedHosts, EPISODE_HOSTS, episodesWithAllHosts, hostNames } from "../../utils/episode-hosts";
+import { askedTerms, namesOr, sortGuests } from "../../utils/guests";
+import type { Query } from "../../utils/search";
 
 const PER_PAGE = 24;
 const cursor = Astro.url.searchParams.get("cursor") || undefined;
 const trail = (Astro.url.searchParams.get("prev") || "").split(",").filter(Boolean);
-const [{ data: topics, cacheHint: topicsHint }, { data: guestTerms, cacheHint: guestsHint }] = await Promise.all([
+const [{ data: topics, cacheHint: topicsHint }, { data: guestTerms, cacheHint: guestsHint }, { data: hostTerms, cacheHint: hostsHint }] = await Promise.all([
 	getTaxonomyTermsWithCacheHint("topics", { includeCounts: false }),
 	// With counts: EmDash counts published entries, so a guest whose only episode
 	// is still a draft or scheduled isn't offered before it is out.
 	getTaxonomyTermsWithCacheHint("guests", { includeCounts: true }),
+	getTaxonomyTermsWithCacheHint(EPISODE_HOSTS, { includeCounts: true }),
 ]);
 const allGuests = sortGuests(guestTerms.filter((g) => (g.count ?? 0) > 0));
+const allHosts = sortGuests(hostTerms.filter((h) => (h.count ?? 0) > 0));
 const asked = Astro.url.searchParams.get("topic");
 const topic = asked ? topics.find((t) => t.slug === asked) : undefined;
-const { guests, unknown } = askedGuests(Astro.url.searchParams, allGuests);
+const { terms: guests, unknown } = askedTerms(Astro.url.searchParams, "guest", allGuests);
+const { hosts, all: together, tidy } = askedHosts(Astro.url.searchParams, allHosts);
 
-const href = (c: string | undefined, prev: string[], only: { guests?: typeof guests } = {}) => {
+const href = (c: string | undefined, prev: string[], only: { guests?: typeof guests; hosts?: typeof hosts; together?: boolean } = {}) => {
 	const q = new URLSearchParams();
-	const g = only.guests ?? guests;
+	const h = only.hosts ?? hosts;
 	if (topic) q.set("topic", topic.slug);
-	for (const x of g) q.append("guest", x.slug);
+	for (const x of h) q.append("host", x.slug);
+	if ((only.together ?? together) && h.length > 1) q.set("match", "all");
+	for (const x of only.guests ?? guests) q.append("guest", x.slug);
 	if (c) q.set("cursor", c);
 	if (prev.length) q.set("prev", prev.join(","));
 	const s = q.toString();
 	return s ? `/episodes/?${s}` : "/episodes/";
 };
-// No such topic or guest (renamed, mistyped): the same list without it, at its
-// own address. A page link cut short goes to the first page.
-if ((asked && !topic) || unknown) {
-	const q = new URLSearchParams();
-	if (topic) q.set("topic", topic.slug);
-	for (const g of guests) q.append("guest", g.slug);
-	return Astro.redirect(q.size ? `/episodes/?${q}` : "/episodes/");
-}
-const { entries, cacheHint, nextCursor, error } = await publicEpisodes({ limit: PER_PAGE, cursor, topic: topic?.slug, guests: guests.map((g) => g.slug) });
+// No such topic, guest or host (renamed, mistyped), or a ?match= that changes
+// nothing: the same list at its own address, so that is the one people share.
+// A page link cut short goes to the first page.
+if ((asked && !topic) || unknown || !tidy) return Astro.redirect(href(undefined, []));
+const db = (env as unknown as { DB: D1Database }).DB;
+const query: Query = async <T,>(sql: string, params: (string | number)[] = []) => (await db.prepare(sql).bind(...params).all<T>()).results;
+const hostSlugs = hosts.map((h) => h.slug);
+const { entries, cacheHint, nextCursor, error } = await publicEpisodes({
+	limit: PER_PAGE,
+	cursor,
+	topic: topic?.slug,
+	guests: guests.map((g) => g.slug),
+	...(together ? { among: await episodesWithAllHosts(query, hostSlugs) } : { hosts: hostSlugs }),
+});
 // (EmDash says so only in the message.)
 if (error && cursor && /invalid pagination cursor/i.test(error.message)) return Astro.redirect(href(undefined, []));
 if (error) throw error;
 if (Astro.cache?.enabled) {
 	Astro.cache.set(topicsHint);
 	Astro.cache.set(guestsHint);
+	Astro.cache.set(hostsHint);
 	Astro.cache.set(cacheHint);
 }
 const episodes = entries.map((e) => e.data as unknown as EpisodeData);
@@ -59,15 +74,18 @@ const page = trail.length + (cursor ? 2 : 1);
 
 const older = nextCursor ? href(nextCursor, cursor ? [...trail, cursor] : trail) : null;
 const newer = cursor ? href(trail.at(-1), trail.slice(0, -1)) : null;
+const withHosts = hosts.length ? hostNames(hosts.map((h) => h.label), together) : "";
 const withGuests = guests.length ? namesOr(guests.map((g) => g.label)) : "";
-const heading = topic && withGuests ? `Episodes on ${topic.label} with ${withGuests}` : topic ? `Episodes on ${topic.label}` : withGuests ? `Episodes with ${withGuests}` : "All episodes";
+const withPeople = [withHosts, withGuests].filter(Boolean).join(", and with ");
+const heading = topic && withPeople ? `Episodes on ${topic.label} with ${withPeople}` : topic ? `Episodes on ${topic.label}` : withPeople ? `Episodes with ${withPeople}` : "All episodes";
 const title = page > 1 ? `${heading} (page ${page})` : heading;
-const description = withGuests
-	? `Episodes of the Analytics Power Hour with ${withGuests}, newest first, with show notes and transcripts.`
+const description = withPeople
+	? `Episodes of the Analytics Power Hour with ${withPeople}, newest first, with show notes and transcripts.`
 	: topic
 		? `Episodes of the Analytics Power Hour on ${topic.label}, newest first, with show notes and transcripts.`
 		: "Every episode of the Analytics Power Hour, newest first, with show notes and transcripts.";
 const chosen = new Set(guests.map((g) => g.slug));
+const chosenHosts = new Set(hostSlugs);
 ---
 
 <Base title={title} description={description} designed>
@@ -76,7 +94,7 @@ const chosen = new Set(guests.map((g) => g.slug));
 			<div class="eyebrow band-eyebrow">The archive{page > 1 && ` · page ${page}`}</div>
 			<h1>{heading}</h1>
 			<nav class="topics" aria-label="Topics">
-				<a href="/episodes/" aria-current={topic || guests.length ? undefined : "page"}>All</a>
+				<a href="/episodes/" aria-current={topic || guests.length || hosts.length ? undefined : "page"}>All</a>
 				{topics.map((t) => (
 					<a href={`/episodes/?topic=${t.slug}`} aria-current={t.slug === topic?.slug ? "page" : undefined}>
 						{t.label}
@@ -84,8 +102,51 @@ const chosen = new Set(guests.map((g) => g.slug));
 				))}
 			</nav>
 			{
+				allHosts.length > 0 && (
+					<div class="people">
+						{hosts.length > 0 && (
+							<ul class="chosen" aria-label="Hosts chosen">
+								{hosts.map((h) => (
+									<li>
+										<a href={href(undefined, [], { hosts: hosts.filter((x) => x !== h) })} aria-label={`Remove ${h.label}`}>
+											{h.label} <span aria-hidden="true">×</span>
+										</a>
+									</li>
+								))}
+							</ul>
+						)}
+						<details class="picker">
+							<summary>{hosts.length ? "Change hosts" : "Find episodes by host"}</summary>
+							<form method="get" action="/episodes/">
+								<fieldset class="names">
+									<legend>Hosts</legend>
+									{allHosts.map((h) => (
+										<label>
+											<input type="checkbox" name="host" value={h.slug} checked={chosenHosts.has(h.slug)} />
+											{h.label}
+										</label>
+									))}
+								</fieldset>
+								<fieldset class="match">
+									<legend>Show episodes with</legend>
+									<label>
+										<input type="radio" name="match" value="any" checked={!together} />
+										Any of them
+									</label>
+									<label>
+										<input type="radio" name="match" value="all" checked={together} />
+										All of them together
+									</label>
+								</fieldset>
+								<button type="submit">Show episodes</button>
+							</form>
+						</details>
+					</div>
+				)
+			}
+			{
 				allGuests.length > 0 && (
-					<div class="guests">
+					<div class="people">
 						{guests.length > 0 && (
 							<ul class="chosen" aria-label="Guests chosen">
 								{guests.map((g) => (
@@ -101,7 +162,7 @@ const chosen = new Set(guests.map((g) => g.slug));
 							<summary>{guests.length ? "Change guests" : "Find episodes by guest"}</summary>
 							<form method="get" action="/episodes/">
 								<p class="hint">Pick one or more: you'll see episodes with any of them.</p>
-								<fieldset>
+								<fieldset class="names">
 									<legend class="visually-hidden">Guests</legend>
 									{allGuests.map((g) => (
 										<label>
@@ -122,7 +183,10 @@ const chosen = new Set(guests.map((g) => g.slug));
 	<div class="container list">
 		{
 			episodes.length === 0 ? (
-				<p>{withGuests ? `No episodes with ${withGuests} yet.` : "No episodes yet."}</p>
+				<p>
+					{together ? `No episodes with ${withPeople} together.` : withPeople ? `No episodes with ${withPeople} yet.` : "No episodes yet."}{" "}
+					{together && <a href={href(undefined, [], { together: false })}>Show episodes with any of them</a>}
+				</p>
 			) : (
 				<ol class="episodes">
 					{episodes.map((ep, i) => {
@@ -210,7 +274,7 @@ const chosen = new Set(guests.map((g) => g.slug));
 			flex: none;
 		}
 	}
-	.guests {
+	.people {
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
@@ -262,6 +326,20 @@ const chosen = new Set(guests.map((g) => g.slug));
 		margin: 0;
 		padding: 0;
 		border: 0;
+	}
+	.picker legend {
+		padding: 0;
+		margin-bottom: 6px;
+		color: var(--on-navy-muted);
+		font-size: 15px;
+	}
+	.picker .match {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 24px;
+		margin-top: 16px;
+	}
+	.names {
 		/* A grid, not columns: columns with a capped height grow sideways. */
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

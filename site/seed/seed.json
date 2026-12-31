@@ -208,7 +208,7 @@
 				},
 				{
 					"slug": "active",
-					"label": "Active (shown on the site)",
+					"label": "Active (untick for a former host: moves to Host Emeritus)",
 					"type": "boolean",
 					"defaultValue": true
 				}
@@ -699,6 +699,21 @@
 			"hierarchical": false,
 			"collections": ["episodes"],
 			"terms": []
+		},
+		{
+			"name": "episode_hosts",
+			"label": "Episode hosts",
+			"labelSingular": "Episode host",
+			"hierarchical": false,
+			"collections": ["episodes"],
+			"terms": [
+				{ "slug": "jim-cain", "label": "Jim Cain" },
+				{ "slug": "michael-helbling", "label": "Michael Helbling" },
+				{ "slug": "julie-hoyer", "label": "Julie Hoyer" },
+				{ "slug": "moe-kiss", "label": "Moe Kiss" },
+				{ "slug": "val-kroll", "label": "Val Kroll" },
+				{ "slug": "tim-wilson", "label": "Tim Wilson" }
+			]
 		}
 	],
 	"menus": [

@@ -8,7 +8,7 @@ import HostList from "../components/HostList.astro";
 import ProposeTopicForm from "../components/ProposeTopicForm.astro";
 import Base from "../layouts/Base.astro";
 import { snippet } from "../utils/episodes";
-import { activeHosts } from "../utils/hosts";
+import { showHosts } from "../utils/hosts";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 import { isDateArchive } from "../utils/to-episodes";
 import {
@@ -94,7 +94,7 @@ if (showTopicForm && isPost) {
 	}
 }
 // The hosts are shown under the About page's text.
-const about = slug === "about" ? await activeHosts() : null;
+const about = slug === "about" ? await showHosts() : null;
 if (about && Astro.cache?.enabled) Astro.cache.set(about.cacheHint);
 
 const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
@@ -129,6 +129,7 @@ const ptComponents = { mark: { link: LinkMark }, type: blocks };
 		<PortableText value={page.data.content} components={ptComponents} />
 
 		{about && about.hosts.length > 0 && <HostList hosts={about.hosts} />}
+		{about && about.former.length > 0 && <HostList hosts={about.former} former />}
 
 		{
 			showTopicForm && (

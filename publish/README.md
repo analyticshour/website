@@ -31,6 +31,7 @@ so an early run can create a shell and a later one fill in the rest (below).
 | `slug` | yes | Lowercase letters, digits, hyphens; starts with `<number>-`. Becomes the URL `/YYYY/MM/DD/<slug>/`. Can change until the episode is live, not after (keep the folder's name when it does: a bonus episode is found by its folder). A slug changed in the admin is kept, like any field |
 | `title` | yes | Without "#314:" (the site adds it). A working title is fine early on |
 | `release_date` | yes | `YYYY-MM-DD`. It goes live at 1:05 AM Eastern that day |
+| `hosts` | | The hosts on the episode, by name or slug, e.g. `["Tim Wilson", "Moe Kiss"]` (#93). Only hosts the site has (refused otherwise; a new host: `docs/production.md`, "Hosts: when one joins or leaves"). Someone who only reads an ad isn't on the episode. Left out, the run says so at the end but holds nothing up; the host filter on /episodes/ then misses the episode |
 | `guests` | | Names, e.g. `["Jane Doe"]`. Matched to the site's guests by name or slug; a new name becomes a new guest. Never a host (refused): hosts are hosts on every appearance, and a host's Last Call has `giver_role` "host" |
 | `sponsors` | | `[{"sponsor": "stape", "url": "https://…"}]`. `sponsor` is the sponsor's slug in the admin; `url`, optional, is this episode's own link (Stape's per-episode link). `[]` means no sponsors, on purpose. Leaving the key out fails the check |
 | `audio_url` | | https on libsyn.com |
@@ -76,6 +77,7 @@ WordPress transcripts are. A line that doesn't match stops the run with its numb
   "slug": "314-the-slug-in-words",
   "title": "The Title in Words",
   "release_date": "2027-01-05",
+  "hosts": ["Michael Helbling", "Tim Wilson"],
   "guests": ["Jane Doe"],
   "sponsors": [{ "sponsor": "stape", "url": "https://stape.io/?utm_source=aph314" }, { "sponsor": "ask-y" }],
   "audio_url": "https://traffic.libsyn.com/analyticshour/APH_-_Episode_314_-_….mp3",
@@ -97,7 +99,7 @@ WordPress transcripts are. A line that doesn't match stops the run with its numb
 The same bundle and script work early and late:
 
 1. **Shell**, when the episode is booked: `format`, `episode_number`, `slug`, working
-   `title`, `release_date`, `guests`, `sponsors`. The run creates a draft (the check
+   `title`, `release_date`, `hosts`, `guests`, `sponsors`. The run creates a draft (the check
    fails: no audio yet), so it can't go live.
 2. **Fill in**, after the audio is back: the same folder with the rest added. The run
    updates what changed and keeps what was edited in the admin (only save there;
@@ -111,7 +113,7 @@ For #314 it runs once, at the end.
 2. On staging and production, takes a D1 restore point and prints it. On production
    it first asks Tim to type `publish 314`. A new image is uploaded only after this.
 3. If the episode is scheduled, takes it off the schedule before writing anything (a
-   run that stops partway leaves a draft and says so; the next run carries on). Writes the episode, its guests and topics, its Last Calls and links (each link
+   run that stops partway leaves a draft and says so; the next run carries on). Writes the episode, its hosts, guests and topics, its Last Calls and links (each link
    with its Episode set, a Last Call's links too), and the sponsor links.
    The episode columns of the admin's Links and Last Calls lists are copied onto its
    links and Last Calls at the very end (#111); they never count as admin edits.
@@ -154,8 +156,8 @@ won't touch the episode again; a D1 restore point takes it back along with the c
 | Changed in both | leaves the admin's and lists it; `--force <name>` overwrites |
 
 `<name>` is a field (`slug`, `title`, `audio_url`, `show_notes`, `photo_credit`, `transcript`,
-`featured_image`, `seo.description`, `episode_number`) or `guests`, `topics`, `links`,
-`last_calls`, `sponsor_links`. Guests and topics added in the admin stay; one the
+`featured_image`, `seo.description`, `episode_number`) or `hosts`, `guests`, `topics`, `links`,
+`last_calls`, `sponsor_links`. Hosts, guests and topics added in the admin stay; one the
 script added and the bundle dropped is taken off. A record removed in the admin isn't
 made again unless `--force <links|last_calls|sponsor_links>`; it then comes back from
 the trash. If Tim changes the status in the admin (unschedules it to hold it, or

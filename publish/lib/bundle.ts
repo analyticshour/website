@@ -42,6 +42,8 @@ export type Manifest = {
 	slug: string;
 	title: string;
 	release_date: string;
+	/** The hosts on the episode, by name or slug (#93). */
+	hosts?: string[];
 	guests?: string[];
 	sponsors?: BundleSponsor[];
 	audio_url?: string;
@@ -61,7 +63,7 @@ export type Bundle = {
 };
 
 const KEYS: (keyof Manifest)[] = [
-	"format", "episode_number", "slug", "title", "release_date", "guests", "sponsors", "audio_url", "seo_description",
+	"format", "episode_number", "slug", "title", "release_date", "hosts", "guests", "sponsors", "audio_url", "seo_description",
 	"show_notes_html", "photo_credit_html", "image_alt", "topics", "links", "last_calls",
 ];
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -117,11 +119,12 @@ export function validateManifest(m: unknown): string[] {
 		const d = o.seo_description.trim();
 		if (d.length > SEO_MAX) bad(`seo_description is ${d.length} characters; it must be under 160`);
 	}
-	const names = (k: "guests" | "topics", re?: RegExp) => {
+	const names = (k: "hosts" | "guests" | "topics", re?: RegExp) => {
 		if (o[k] === undefined) return;
 		if (!Array.isArray(o[k]) || (o[k] as unknown[]).some((x) => typeof x !== "string" || !x.trim() || (re && !re.test(x)))) bad(`${k} must be a list of ${re ? "slugs" : "names"}`);
 		else if (new Set(o[k] as string[]).size !== (o[k] as string[]).length) bad(`${k} lists one twice`);
 	};
+	names("hosts");
 	names("guests");
 	names("topics", SLUG_RE);
 	if (Array.isArray(o.guests) && o.guests.some((g) => typeof g === "string" && !slugify(g))) bad("a guest's name has no letters or digits");
