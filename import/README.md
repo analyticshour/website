@@ -23,30 +23,34 @@ Before reading or writing any episode, `transform.ts` checks the target's schema
 
 From the repository root:
 
-```bash
-# 1. A fresh local site booted from site/seed/seed.json (in its own terminal);
-#    the seed already has the links and last_calls collections. ?content=0 leaves
-#    out the seed's topics along with its sample content: the script adds them. The curl
-#    is the local dev setup, no token; the schema script is run from site/
-cd site && rm -rf .wrangler/state && npm run dev
-curl -s "http://localhost:4321/_emdash/api/setup/dev-bypass?content=0"
-../schema/2026-12-12-create-topics-taxonomy.sh http://localhost:4321
-cd ..
-
-# 2. Stage a copy of the raw import: the database of a scratch EmDash site that
-#    ran EmDash's WordPress importer through the EmDash Exporter plugin, not an
-#    .xml upload (docs/production.md, "The import"; here the Dec 11 one;
-#    the older spike backup is ~/aph-spike-backups/data-2026-11-30.db; both
-#    are on Tim's MacBook), plus
-#    that site's media files (its R2 state directory)
-node import/stage.ts ~/aph-spike-backups/wp-import-2026-12-11/d1.sqlite \
-  --media ~/aph-spike-backups/wp-import-2026-12-11/wrangler-state/v3/r2
-
-# 3. Transform; run it twice: the second run should report every episode "unchanged"
-node import/transform.ts --db import/.work/raw.db --url http://localhost:4321 \
-  --source-label "copy of the Dec 11 WordPress import" \
-  --compare import/.work/raw-2026-11-30.db --compare-label "the Nov 30 source"
-```
+1. A fresh local site booted from `site/seed/seed.json`, in its own terminal. The seed
+   already has the links and last_calls collections:
+   ```bash
+   cd site && rm -rf .wrangler/state && npm run dev
+   ```
+   Then, from `site/` in another terminal, the local dev setup (no token; `?content=0`
+   leaves out the seed's topics along with its sample content) and the script that adds
+   the topics:
+   ```bash
+   curl -s "http://localhost:4321/_emdash/api/setup/dev-bypass?content=0"
+   ../schema/2026-12-12-create-topics-taxonomy.sh http://localhost:4321
+   cd ..
+   ```
+2. Stage a copy of the raw import: the database of a scratch EmDash site that ran
+   EmDash's WordPress importer through the EmDash Exporter plugin, not an .xml upload
+   (`docs/production.md`, "The import"; here the Dec 11 one; the older spike backup is
+   `~/aph-spike-backups/data-2026-11-30.db`; both are on Tim's MacBook), plus that
+   site's media files (its R2 state directory):
+   ```bash
+   node import/stage.ts ~/aph-spike-backups/wp-import-2026-12-11/d1.sqlite \
+     --media ~/aph-spike-backups/wp-import-2026-12-11/wrangler-state/v3/r2
+   ```
+3. Transform. Run it twice: the second run should report every episode "unchanged":
+   ```bash
+   node import/transform.ts --db import/.work/raw.db --url http://localhost:4321 \
+     --source-label "copy of the Dec 11 WordPress import" \
+     --compare import/.work/raw-2026-11-30.db --compare-label "the Nov 30 source"
+   ```
 
 To compare with an earlier source, stage that one first and rename the copy (`import/.work/raw-2026-11-30.db` is the Nov 30 one).
 

@@ -25,11 +25,12 @@ the keychain, never typed or printed; see `docs/credentials.md`):
 | `TURNSTILE_SECRET_KEY` | keychain `aph-production-turnstile-secret`, the analyticshour.io widget's secret (since Dec 17) |
 | `STICKER_SLACK_WEBHOOK_URL` | keychain `aph-sticker-slack-webhook`, the Slack incoming webhook for "New sticker request" (#75) |
 
+From `site/`. Each `secret put` deploys the secret by itself: no deploy follows. Each
+value is checked before it is sent, so a missing keychain item can't set an empty
+secret. The first command makes the encryption key, once: generated straight into the
+keychain, never shown.
+
 ```bash
-# from site/. Each `secret put` deploys the secret by itself: no deploy follows.
-# Each value is checked before it is sent, so a missing keychain item can't set
-# an empty secret.
-# The encryption key, once: generated straight into the keychain, never shown
 key="$(npx emdash secrets generate | grep -oE 'emdash_enc_v1_[A-Za-z0-9_-]{43}')" &&
   printf 'add-generic-password -a aph -s aph-production-emdash-encryption-key -w %s\n' "$key" | security -i; unset key
 v="$(security find-generic-password -s aph-production-emdash-encryption-key -w)" && [ -n "$v" ] &&
@@ -59,7 +60,7 @@ npm run deploy:production
 
 The first shows what would run and builds, and changes nothing. The second takes a
 restore point, runs the pending schema scripts and deploys. (Commands here have no
-comment after them: the Mac's Terminal passes a pasted `# …` on to the command.)
+comments in them: the Mac's Terminal passes a pasted `# …` on to the command.)
 
 It stops unless the checkout is a clean main equal to origin/main. (Until
 cutover it also required the workers.dev address to answer with a Cloudflare
