@@ -3,6 +3,7 @@ import { Font } from "astro:assets";
 import { getSiteSettingsWithCacheHint } from "emdash";
 import { EmDashHead, EmDashBodyStart, EmDashBodyEnd } from "emdash/ui";
 import { createPublicPageContext } from "emdash/page";
+import EasterEggs from "../components/EasterEggs.astro";
 import TelltaleBot from "../components/TelltaleBot.astro";
 import WebAnalytics from "../components/WebAnalytics.astro";
 import SiteFooter from "../components/SiteFooter.astro";
@@ -106,6 +107,7 @@ const pageCtx = createPublicPageContext({
 		</main>
 
 		<SiteFooter />
+		<EasterEggs />
 
 		<EmDashBodyEnd page={pageCtx} />
 		<WebAnalytics />
