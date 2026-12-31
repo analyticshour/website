@@ -1,5 +1,5 @@
 {
-	"_comment": "The hosts of each episode up to #315, for import/episode-hosts.ts (#93). #225 on, and the two bonus episodes of 2024: Tim's Master Schedule (Co-Host Planning/Tracking tab). Before that the Sheet has no hosts, so: who speaks in the transcript, or, for the bonus episodes without one, who the episode's description says is on it. Someone heard only in an ad read is not on the episode. A rebroadcast has its original's hosts. Moe, Val, Julie and Jim Cain are hosts on every appearance (Tim, Dec 20); Josh Crowhurst is a guest.",
+	"_comment": "The hosts of each episode up to #315, for import/episode-hosts.ts (#93). #225 on, and the two bonus episodes of 2024: Tim's Master Schedule (Co-Host Planning/Tracking tab). Before that the Sheet has no hosts, so: who speaks in the transcript, or, for the bonus episodes without one, who the episode's description says is on it. Someone heard only in an ad read is not on the episode. A rebroadcast has its original's hosts. Moe, Val and Julie are hosts on every appearance (Tim, Dec 20); Jim Cain is one on #1 to #37, not on his return visit, #200 (Tim, Dec 31); Josh Crowhurst is a guest.",
 	"episodes": {
 		"001-becoming-a-better-digital-analyst": ["jim-cain", "michael-helbling", "tim-wilson"],
 		"002-what-is-a-dashboard": ["jim-cain", "michael-helbling", "tim-wilson"],
@@ -195,7 +195,7 @@
 		"197-did-the-dungeon-master-just-pass-the-turing-test-with-hilary-mason": ["michael-helbling", "moe-kiss", "tim-wilson"],
 		"198-live-from-marketing-analytics-summit": ["michael-helbling", "moe-kiss", "tim-wilson"],
 		"199-media-measurement-revisited-matched-markets-media-mix-and-more-with-john-wallace": ["michael-helbling", "moe-kiss", "tim-wilson"],
-		"200-hey-jim-you-dont-look-a-day-over-200-episodes-with-jim-cain": ["jim-cain", "michael-helbling", "moe-kiss", "tim-wilson"],
+		"200-hey-jim-you-dont-look-a-day-over-200-episodes-with-jim-cain": ["michael-helbling", "moe-kiss", "tim-wilson"],
 		"201-getting-to-clarity-about-statistical-uncertainty-with-dr-rebecca-goldin": ["michael-helbling", "moe-kiss", "tim-wilson"],
 		"202-owning-vs-helping-in-analytics": ["michael-helbling", "moe-kiss", "tim-wilson"],
 		"203-is-analytics-addicted-to-complexity-with-frederik-werner": ["michael-helbling", "tim-wilson"],

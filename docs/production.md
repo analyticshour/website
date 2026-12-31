@@ -552,14 +552,14 @@ After the PR that adds the `episode_hosts` taxonomy is merged. Takes about 5 min
    node import/episode-hosts.ts --url https://analyticshour.io   # rerun: 0 given hosts, 325 already have hosts
    unset EMDASH_TOKEN
    ```
-   Expect 325 episodes given hosts: Jim 38, Michael 279, Tim 295, Moe 213, Val 56,
+   Expect 325 episodes given hosts: Jim 37, Michael 279, Tim 295, Moe 213, Val 56,
    Julie 61. (#314 and #315 are among them; one that isn't on the site by then is listed as
    skipped, the numbers are lower, and its hosts go in its bundle.) The episodes "on the site but not in the file" are those after #315: tick
    their hosts in the admin, or add `hosts` to their bundles. The hosts come from
    `import/data/episode-hosts.json`, which says where each was found; a mistake is
    fixed in the admin (Episodes → the episode → Episode hosts), and a rerun leaves it.
-4. Check `/episodes/?host=jim-cain` (#1 to #37, and #200) and
-   `/episodes/?host=jim-cain&host=moe-kiss&match=all` (only #200).
+4. Check `/episodes/?host=jim-cain` (#1 to #37, not #200) and
+   `/episodes/?host=moe-kiss&host=julie-hoyer&match=all` (only episodes with both).
 
 ## Hosts: when one joins or leaves
 
