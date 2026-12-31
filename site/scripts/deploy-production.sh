@@ -93,6 +93,11 @@ git fetch --quiet origin main
 COMMIT="$(git rev-parse --short HEAD)"
 # The lockfile's dependencies, as Workers Builds gives staging, for both the
 # schema scripts (emdash's client) and the build.
+# An older npm ignores the safety settings in .npmrc without a word (#95).
+NPM_VERSION="$(npm --version)"
+IFS=. read -r NPM_MAJOR NPM_MINOR _ <<<"$NPM_VERSION"
+(( NPM_MAJOR > 11 || (NPM_MAJOR == 11 && NPM_MINOR >= 17) )) ||
+	must "npm is $NPM_VERSION, and site/.npmrc needs 11.17 or later: run npm install -g npm@11.21.3, then try again"
 npm ci --no-audit --no-fund --loglevel=error
 # Before the schema scripts, not only in the build after them: one of the tests
 # refuses a script that could switch site search off.
