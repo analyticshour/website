@@ -107,6 +107,9 @@
 				"TURNSTILE_SITE_KEY": "0x4AAAAAAGxJHFoys-FGbShy",
 				// A token solved anywhere else is refused (#67). Comma-separated.
 				"TURNSTILE_HOSTNAME": "analyticshour.io",
+				// Telltale Bot's tag for this site (#124). Public: both are in every page.
+				"TELLTALE_PATH": "/c/a299774263fd3353c111",
+				"TELLTALE_KEY": "4mjukfzcqenscfdrb5rgnqyknc",
 			},
 			"d1_databases": [
 				{

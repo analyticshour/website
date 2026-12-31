@@ -119,6 +119,27 @@ for the database. The restore doesn't remove files added to R2 since.
    script to the pages. Don't set `WEB_ANALYTICS_TOKEN` as well: every visit would
    count twice.
 
+### Telltale Bot (#124)
+
+Tells people, AI agents and bots apart; reports at https://app.telltale.bot (Tim's
+account, site "Analytics Power Hour"). It blocks nobody.
+
+- The tag is `site/src/components/TelltaleBot.astro`, on production only: it needs
+  `TELLTALE_PATH` and `TELLTALE_KEY`, set in `env.production.vars`. Both are public.
+  To take it off, remove the two vars and deploy.
+- It never loads for anyone signed in to the admin (so not on `/sticker-requests/`,
+  `/link-check/` or drafts), nor on a preview link opened signed out. Hosts' signed-in
+  visits are therefore not in its reports.
+- **Before the promote that ships it** (Tim): the privacy policy, edited in the
+  production admin, names it: what it reads and why, Quantable as processor, the
+  transfer to the US. Any promote after the merge turns the tag on. Also, email
+  support@telltale.bot to opt out of pooled use of our data, and tick "Opt this site
+  out of any published statistics" in its Site settings.
+- After it: open an episode and `/about/` in a private window (signed in, there is no
+  tag). In Telltale, Site settings > General shows "Receiving reports".
+- If Telltale changes its tag, copy the new one from Site settings > Installation
+  into the component, keeping its two changes.
+
 ## The import (rehearsal and cutover)
 
 Done Dec 18; kept as the record of what ran. Don't run it again on production:

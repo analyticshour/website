@@ -1,0 +1,46 @@
+---
+// Telltale Bot (#124): tells people, AI agents and bots apart, and reports them at
+// app.telltale.bot. It blocks nobody. No cookies, but it keeps a random ID in session
+// storage and sends browser details, mouse, scroll and typing timing (not what is
+// typed) and the page address to its maker, Quantable; the privacy policy names it.
+// On only where wrangler.jsonc sets both vars: production. They are public (they are
+// in every page). See docs/production.md, "Telltale Bot".
+//
+// The script below is Telltale's own tag (Site settings, Installation), with two
+// changes: the path and key come from the vars, and dataLayer is null because the
+// site has no tag manager. The verdict still reaches the page as the
+// telltale:verdict event.
+import { env } from "cloudflare:workers";
+
+const { TELLTALE_PATH: path, TELLTALE_KEY: key } = env;
+---
+
+{
+	path && key && (
+		<script is:inline define:vars={{ path, key }}>
+			(function (w, d) {
+				var CONFIG = {
+					script: "https://js.ttbcdn.net/v2/telltale.js",
+					server: "https://in.ttbcdn.net",
+					path: path,
+					key: key,
+					dataLayer: null,
+					account: null,
+				};
+				if (w.__telltaleTag) return; // one collector per page, even if the tag runs twice
+				w.__telltaleTag = true;
+				var h = d.head || d.documentElement, l = d.createElement("link"), s;
+				// connect to the ingest while the script downloads
+				l.rel = "preconnect"; l.href = CONFIG.server; l.crossOrigin = "anonymous";
+				h.appendChild(l);
+				s = d.createElement("script"); s.async = true; s.src = CONFIG.script;
+				s.onload = function () {
+					if (!w.Telltale) return;
+					w.Telltale.create({ reportUrl: CONFIG.server + CONFIG.path + "/ingest",
+						serverKey: CONFIG.key, dataLayer: CONFIG.dataLayer, account: CONFIG.account });
+				};
+				h.appendChild(s);
+			})(window, document);
+		</script>
+	)
+}

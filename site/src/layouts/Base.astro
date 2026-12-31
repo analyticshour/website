@@ -3,6 +3,7 @@ import { Font } from "astro:assets";
 import { getSiteSettingsWithCacheHint } from "emdash";
 import { EmDashHead, EmDashBodyStart, EmDashBodyEnd } from "emdash/ui";
 import { createPublicPageContext } from "emdash/page";
+import TelltaleBot from "../components/TelltaleBot.astro";
 import WebAnalytics from "../components/WebAnalytics.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
@@ -31,6 +32,10 @@ interface Props {
 
 const { title, pageTitle, description, image, canonical, content, designed = false, wide = false, preview = false } =
 	Astro.props;
+// Off for anyone signed in to the admin (drafts, the admin-only pages, and no outside
+// script running with an editor's session), and off preview links opened signed out,
+// whose address carries an access token.
+const telltale = !Astro.locals.user && !preview && !Astro.url.searchParams.has("_preview");
 const settingsResult = await getSiteSettingsWithCacheHint();
 if (Astro.cache?.enabled && !preview) Astro.cache.set(settingsResult.cacheHint);
 
@@ -73,6 +78,7 @@ const pageCtx = createPublicPageContext({
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		{telltale && <TelltaleBot />}
 		<title>{fullTitle}</title>
 		<Font cssVariable="--font-heading" preload={[{ weight: "700" }]} />
 		<Font cssVariable="--font-body" preload={[{ weight: "400", style: "normal" }]} />
