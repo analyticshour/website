@@ -21,6 +21,8 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci
+      # Every package is the one the registry signed (#95).
+      - run: npm audit signatures
       - run: npm run typecheck
       # The publish script's own tests (publish/lib); they use the site's installed HTML converter.
       - run: node --test ../publish/lib/*.test.ts

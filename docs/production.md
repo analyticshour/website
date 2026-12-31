@@ -88,6 +88,28 @@ To undo: `npx wrangler rollback --env production` for code;
 `npx wrangler d1 time-travel restore aph-production --bookmark=<printed bookmark>`
 for the database. The restore doesn't remove files added to R2 since.
 
+## Package updates
+
+What the site is built from is in `site/package.json`; the exact versions are in
+`site/package-lock.json` (#95).
+
+- **Monthly PR.** Dependabot (`.github/dependabot.yml`) opens one PR a month with the
+  minor and patch updates that have been out for a week, and another when a GitHub Action
+  has an update. Check the staging preview, merge, and deploy with the promote above.
+- **Not in it:** EmDash and major versions. Update those by hand, in a PR of their own.
+- **Security alerts.** GitHub checks the lockfile against its list of known problems and
+  emails the repository's admins about new ones; they are listed under the repository's
+  Security tab. When a fixed version can be installed, Dependabot opens a PR for it
+  without waiting for the month. Both are switched on in the repository's settings
+  (Settings, Advanced Security: "Dependabot alerts" and "Dependabot security updates").
+- **Installing.** `site/.npmrc` holds new releases back for three days (EmDash excepted),
+  refuses packages from git addresses, and stops the install if a package that isn't in
+  `allowScripts` (`site/package.json`) wants to run a script. If that happens, find out
+  why it needs one before adding it, as `true` or `false`. A security fix less than three
+  days old has to wait, or be let through with `min-release-age-exclude`.
+- **npm version.** These settings need npm 11.17 or later: an older one ignores them
+  and `npm install` warns. `packageManager` in `package.json` gives Workers Builds its version.
+
 ## One-time setup (Dec 2026)
 
 1. `npm run deploy:production -- --first-deploy`: creates the Worker with
