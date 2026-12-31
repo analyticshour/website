@@ -30,6 +30,7 @@ import {
 import { shareImageUrl } from "../../../../utils/images";
 import { shownDate } from "../../../../utils/episode-path";
 import { episodeSponsors } from "../../../../utils/sponsors";
+import { EPISODE_HOSTS } from "../../../../utils/episode-hosts";
 import { sortGuests, type GuestTerm } from "../../../../utils/guests";
 
 const { entry: episode, cacheHint, isPreview = false } = await findEpisodeByPath(Astro.url.pathname);
@@ -57,9 +58,16 @@ if (Astro.cache?.enabled && cacheHint && !isPreview) {
 const ownTranscript = data.transcript?.length ? data.transcript : null;
 const borrowed = !ownTranscript && original?.transcript?.length ? original : null;
 const transcript = ownTranscript ?? borrowed?.transcript ?? null;
-// Topic links go to the archive, which filters by ?topic=; guest links by ?guest= (#50).
+// Topic links go to the archive, which filters by ?topic=; guest links by ?guest= (#50), host links by ?host= (#93).
 const topics = episode.data.terms?.topics ?? [];
-const guests = sortGuests((episode.data.terms as Record<string, GuestTerm[] | undefined> | undefined)?.guests ?? []);
+const terms = (episode.data.terms ?? {}) as Record<string, GuestTerm[] | undefined>;
+const guests = sortGuests(terms.guests ?? []);
+const hosts = sortGuests(terms[EPISODE_HOSTS] ?? []);
+const people = [
+	// Always shown, even when the title names the guests: it is the link to their other episodes (Tim, Dec 20).
+	{ intro: "With", param: "guest", names: guests },
+	{ intro: hosts.length > 1 ? "Hosts:" : "Host:", param: "host", names: hosts },
+].filter((p) => p.names.length > 0);
 const title = episodeTitle(data);
 const path = episodeUrl(data) ?? Astro.url.pathname;
 const date = formatEpisodeDate(shown.date);
@@ -109,20 +117,17 @@ const photoCreditText = typeof rawCredit === "string" && rawCredit.trim() ? rawC
 					</p>
 				)
 			}
-			{
-				// Always shown, even when the title names the guests: it is the link to their other episodes (Tim, Dec 20).
-				guests.length ? (
-					<p class="guests">
-						With{" "}
-						{guests.map((g, i) => (
-							<Fragment>
-								{i > 0 && (i === guests.length - 1 ? " and " : ", ")}
-								<a href={`/episodes/?guest=${encodeURIComponent(g.slug)}`}>{g.label}</a>
-							</Fragment>
-						))}
-					</p>
-				) : null
-			}
+			{people.map(({ intro, param, names }) => (
+				<p class="people">
+					{intro}{" "}
+					{names.map((n, i) => (
+						<Fragment>
+							{i > 0 && (i === names.length - 1 ? " and " : ", ")}
+							<a href={`/episodes/?${param}=${encodeURIComponent(n.slug)}`}>{n.label}</a>
+						</Fragment>
+					))}
+				</p>
+			))}
 			{
 				topics.length ? (
 					<ul class="topics" aria-label="Topics">
@@ -306,17 +311,20 @@ const photoCreditText = typeof rawCredit === "string" && rawCredit.trim() ? rawC
 		color: var(--aqua);
 	}
 
-	.guests {
+	.people {
 		margin: -6px 0 0;
 		color: var(--on-navy);
 		font-size: 17px;
 	}
-	.guests a {
+	.people + .people {
+		margin-top: -12px;
+	}
+	.people a {
 		color: #fff;
 		text-decoration-color: var(--aqua);
 		text-underline-offset: 3px;
 	}
-	.guests a:hover {
+	.people a:hover {
 		color: var(--aqua);
 	}
 
