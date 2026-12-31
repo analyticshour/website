@@ -574,7 +574,8 @@ the home page) and the taxonomy **Episode hosts** (the names ticked on each epis
 - **Joins:** add them in Hosts first, then in Episode hosts with the same slug. The host
   filter offers them once a published episode has them; without an active entry in Hosts
   it marks them "(emeritus)".
-- **To hide a host altogether,** unpublish their entry in Hosts.
+- **To hide a host altogether,** unpublish their entry in Hosts. The host filter still
+  offers them, as "(emeritus)", while published episodes have them.
 
 ## Sponsors, once
 

@@ -83,7 +83,7 @@ const withPeople = [withHosts, withGuests].filter(Boolean).join(", and with ");
 const heading = topic && withPeople ? `Episodes on ${topic.label} with ${withPeople}` : topic ? `Episodes on ${topic.label}` : withPeople ? `Episodes with ${withPeople}` : "All episodes";
 const title = page > 1 ? `${heading} (page ${page})` : heading;
 const description = withPeople
-	? `Episodes of the Analytics Power Hour with ${withPeople}, newest first, with show notes and transcripts.`
+	? `Episodes of the Analytics Power Hour${topic ? ` on ${topic.label}` : ""} with ${withPeople}, newest first, with show notes and transcripts.`
 	: topic
 		? `Episodes of the Analytics Power Hour on ${topic.label}, newest first, with show notes and transcripts.`
 		: "Every episode of the Analytics Power Hour, newest first, with show notes and transcripts.";
@@ -140,7 +140,7 @@ const chosenHosts = new Set(hostSlugs);
 								</details>
 								{hosts.length > 0 && (
 									<p class="chosen">
-										{hosts.length > 1 && (together ? "All of: " : "Any of: ")}{hosts.map((h) => h.label).join(", ")}
+										{hosts.length > 1 && (together ? "All of: " : "Any of: ")}{hosts.map((h) => h.label).join(", ")}{" "}
 										<a href={href(undefined, [], { hosts: [] })} aria-label="Clear hosts">Clear</a>
 									</p>
 								)}
@@ -170,7 +170,7 @@ const chosenHosts = new Set(hostSlugs);
 								</details>
 								{guests.length > 0 && (
 									<p class="chosen">
-										{guests.length > 1 && "Any of: "}{guests.map((g) => g.label).join(", ")}
+										{guests.length > 1 && "Any of: "}{guests.map((g) => g.label).join(", ")}{" "}
 										<a href={href(undefined, [], { guests: [] })} aria-label="Clear guest">Clear</a>
 									</p>
 								)}
@@ -531,9 +531,15 @@ const chosenHosts = new Set(hostSlugs);
 	import { nameMatches } from "../../utils/guests";
 
 	const boxes = [...document.querySelectorAll<HTMLDetailsElement>(".people details")];
-	document.addEventListener("click", (e) => {
+	// (pointerdown: an iPhone sends no click for a tap on plain page.)
+	document.addEventListener("pointerdown", (e) => {
 		for (const d of boxes) if (d.open && !d.contains(e.target as Node)) d.open = false;
 	});
+	// Tabbing on from an open box closes it, so it can't cover what has the focus.
+	for (const d of boxes)
+		d.addEventListener("focusout", (e) => {
+			if (e.relatedTarget && !d.contains(e.relatedTarget as Node)) d.open = false;
+		});
 	document.addEventListener("keydown", (e) => {
 		const open = e.key === "Escape" && boxes.find((d) => d.open);
 		if (!open) return;
