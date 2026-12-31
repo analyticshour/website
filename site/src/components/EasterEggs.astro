@@ -1,0 +1,47 @@
+---
+// Easter eggs (#97), on every public page, for a keyboard only (Tim, Dec 31):
+// hold P, I and E for a ridiculous pie chart, until one is let go; type "rockflag"
+// for the "Rock Flag and Eagle" clip. This script only listens for the keys;
+// each egg is a file of its own, fetched the first time someone finds it.
+// Nothing is stored. Renders nothing itself.
+---
+
+<script>
+	import { eggKeys } from "../utils/egg-keys";
+
+	const keys = eggKeys();
+	let endPie: (() => void) | null = null;
+	const stop = () => {
+		endPie?.();
+		endPie = null;
+	};
+	const reset = () => {
+		keys.clear();
+		stop();
+	};
+
+	document.addEventListener("keydown", (e) => {
+		if (e.key === "Meta" || e.key === "Control" || e.key === "Alt" || e.key === "Escape") return reset();
+		if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+		// Not while someone is typing in a box, nor with the clip already up.
+		if ((e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable], dialog")) return;
+		const egg = keys.down(e.key);
+		if (egg === "rockflag") {
+			reset();
+			import("../utils/egg-rockflag").then((m) => m.rockFlag(), () => {});
+		} else if (egg === "pie" && !endPie) {
+			import("../utils/egg-pie").then(
+				(m) => {
+					if (keys.pieHeld() && !endPie) endPie = m.showPie();
+				},
+				() => {},
+			);
+		}
+	});
+	document.addEventListener("keyup", (e) => {
+		keys.up(e.key);
+		if (!keys.pieHeld()) stop();
+	});
+	window.addEventListener("blur", reset);
+	document.addEventListener("visibilitychange", reset);
+</script>
