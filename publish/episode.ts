@@ -944,7 +944,7 @@ if (!dry) {
 	}
 }
 console.log(`\n${label}: ${result}${dry ? "\ndry run: nothing written" : `\nwrite record: ${recKey} (${store.where})`}`);
-if (!dry) console.log(`Preview it: admin → Episodes → ${facts.title ?? m.title} → Preview (${url}/_emdash/admin)`);
+if (!dry) console.log(`Preview it: ${url}/_emdash/admin/content/${EPISODES}/${encodeURIComponent(record.entryId)} (${facts.title ?? m.title}), then Preview`);
 if (heldDespite) {
 	const bar = "!".repeat(78);
 	console.error(`\n${bar}\n${label} STAYS SCHEDULED for ${heldDespite}, because it was scheduled in the admin,\nbut ${failed} check(s) FAIL:`);

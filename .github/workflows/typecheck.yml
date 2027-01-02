@@ -26,3 +26,5 @@ jobs:
       - run: npm run typecheck
       # The publish script's own tests (publish/lib); they use the site's installed HTML converter.
       - run: node --test ../publish/lib/*.test.ts
+      # The backup's: a copy and a full restore of a database made by the installed EmDash.
+      - run: node --test ../backup/lib/*.test.ts
