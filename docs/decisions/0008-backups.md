@@ -42,7 +42,9 @@ paid plan's), and nothing at all for the media files (#136).
 ## Consequences
 
 - The copies hold personal data: sticker requests' names and home addresses, topic
-  submissions, admin accounts. The folder must never be shared. A request deleted on the
+  submissions, admin accounts. The folder must never be shared with anyone else. The one
+  exception is Tim's own other Google account, which Claude's Drive connector uses for the
+  weekly check (Tim, Jan 2). A request deleted on the
   site stays in old copies for up to 30 days, then in Drive's trash for up to 30 more.
 - It depends on the Mini being on with Tim signed in. A missed night is made up when it is back.
 - A failure sends Tim a Slack message, but a Mini that is off can't, nor can one whose Drive

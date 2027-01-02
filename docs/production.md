@@ -402,7 +402,9 @@ they run out of memory, and on the schedule they take the publishing job down wi
    ```
 
    A new Mac also needs `aph-sticker-slack-webhook` in the keychain, for the Slack message.
-3. In My Drive, make a folder `Website backups` and share it with nobody.
+3. In My Drive, make a folder `APH website backups`. Share it, as Viewer, only with
+   your own other Google account, the one Claude's Drive connector uses: the weekly check
+   needs it. Share it with nobody else.
 4. From the repo's main folder, a first backup by hand, with the folder's real path
    (drag the folder into Terminal to get it):
 
