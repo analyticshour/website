@@ -386,8 +386,8 @@ and stop with an error if it worked and no longer does. To check it yourself, wi
 
 Decision: `docs/decisions/0008-backups.md`. Every night at 4:30 AM Eastern the Mac Mini
 copies the database and the media files to a private folder in Tim's Google Drive
-(`backup/backup.ts`). A failed night tries again every hour and sends Tim one Slack
-message. Leave EmDash's own backups off (Settings → Backups), and don't use "Back up now":
+(`backup/backup.ts`). Whatever failed is tried again every hour, and Tim gets one Slack
+message a day. Leave EmDash's own backups off (Settings → Backups), and don't use "Back up now":
 they run out of memory, and on the schedule they take the publishing job down with them.
 
 **Set it up** (also on a new Mac, after cloning the repo; it needs Node 22.18 or later, and no `npm install`):
@@ -398,7 +398,7 @@ they run out of memory, and on the schedule they take the publishing job down wi
 2. In Terminal. It asks for the token; paste it there, nowhere else:
 
    ```bash
-   security add-generic-password -a aph -s aph-backup-token -w
+   security add-generic-password -a aph -s aph-backup-token -U -w
    ```
 
    A new Mac also needs `aph-sticker-slack-webhook` in the keychain, for the Slack message.
@@ -417,8 +417,13 @@ they run out of memory, and on the schedule they take the publishing job down wi
    node backup/backup.ts --to "<folder>" --install
    ```
 
-   Run it again if the folder, the repo or Node moves. `--uninstall` turns it off. The log
+   The Mini's checkout must be on main. Run it again if the folder, the repo or Node moves. `--uninstall` turns it off. The log
    is `~/Library/Logs/aph-backup.log`.
+
+**Check it once a week**, in Google Drive in the browser, not on the Mini: the newest file in
+`database/` is from today or yesterday. Claude does this with its Monday check of the
+packages. The script can't tell whether Drive uploaded the file, and some failures send no
+message: the Mini off, the keychain locked, Node or the checkout broken.
 
 **Restore:**
 
@@ -427,26 +432,31 @@ they run out of memory, and on the schedule they take the publishing job down wi
 - *Something older, or one record:* unpack a copy and look in it (never in the Drive folder):
 
   ```bash
-  gunzip -c "<folder>/database/aph-production-2027-01-05.sqlite.gz" > /tmp/aph.sqlite
+  (umask 077; gunzip -c "<folder>/database/aph-production-2027-01-05.sqlite.gz" > /tmp/aph.sqlite)
   sqlite3 /tmp/aph.sqlite "SELECT title FROM ec_episodes WHERE episode_number = 314"
   ```
 
-- *One image:* it is in `media/` under its storage key. Upload it again in the admin.
-- *The whole database:* make a new D1 database, then, from `site/`:
+- *One image:* it is in `media/` under its storage key (an earlier version, if the file changed,
+  ends in `.replaced-` and a date). Upload it again in the admin.
+- *The whole database*, into a new one. From `site/`:
 
   ```bash
+  export CLOUDFLARE_API_TOKEN="$(security find-generic-password -s aph-cloudflare-production-token -w)"
+  npx wrangler d1 create <new database>
   node ../backup/restore.ts --from "<copy>" --sql /tmp/aph-restore.sql
   npx wrangler d1 execute <new database> --remote --file /tmp/aph-restore.sql
   node ../backup/restore.ts --from "<copy>" --compare <new database's id>
+  unset CLOUDFLARE_API_TOKEN
   ```
 
   The last one reads it back: "all N tables are the same". Then put the new name and id in
   `site/wrangler.jsonc` (a PR) and deploy. Search needs nothing: the SQL fills its index.
   The Free plan allows 100,000 row writes a day, index entries included, so a full restore
   may need the paid plan ($5) for a month. Delete `/tmp/aph*` afterward: personal data.
-- *The media bucket:* make the bucket, then upload what it lacks (try `--dry-run` first):
+- *The media bucket:* make it (with the token as above), then upload what it lacks (try `--dry-run` first):
 
   ```bash
+  npx wrangler r2 bucket create <bucket>
   node ../backup/restore.ts --from "<copy>" --media "<folder>/media" --bucket <bucket>
   ```
 

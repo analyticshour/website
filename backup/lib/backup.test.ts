@@ -74,23 +74,34 @@ test("a copy has every row, and a restore from it is the same, search included",
 	assert.deepEqual(fingerprint(restored, tables), fingerprint(source, tables));
 });
 
-test("a page D1 finds too large is asked for again in smaller ones", async () => {
-	const live = new DatabaseSync(source, { readOnly: true });
-	const plain = api(live);
+test("pages stay small: no jump after small rows, and a smaller one after any failure", async () => {
+	const big = join(dir, "big.db");
+	const db = new DatabaseSync(big);
+	db.exec("CREATE TABLE ec_episodes (status, deleted_at); INSERT INTO ec_episodes VALUES ('published', NULL); CREATE TABLE revisions (data); CREATE INDEX i ON revisions (data)");
+	const add = db.prepare("INSERT INTO revisions VALUES (?)");
+	for (let i = 0; i < 400; i++) add.run("x".repeat(i < 40 ? 5 : 150_000));
+	const plain = api(db);
+	let largest = 0;
 	let refused = 0;
 	const run: Run = async (sql, params) => {
-		if (/ec_episodes.*LIMIT (\d+)/.test(sql) && Number(RegExp.$1) > 5 && ++refused) throw new Error("D1: response exceeded the maximum response size");
-		return plain(sql, params);
+		const rows = await plain(sql, params);
+		const size = JSON.stringify(rows).length;
+		if (size > 8_000_000 && ++refused) throw new Error("D1 DB exceeded its memory limit and was reset");
+		largest = Math.max(largest, size);
+		return rows;
 	};
-	assert.equal((await copyDatabase(run, join(dir, "small.sqlite"))).get("ec_episodes"), 59);
-	assert.ok(refused > 0);
-	live.close();
+	assert.equal((await copyDatabase(run, join(dir, "small.sqlite"))).get("revisions"), 400);
+	assert.ok(refused <= 2 && largest < 8_000_000, `${refused} refused, largest ${largest}`);
+	db.close();
 });
 
-test("a copy that loses rows, or isn't the site's, is refused", async () => {
+test("a copy that loses rows, even a small table's, or isn't the site's, is refused", async () => {
 	const live = new DatabaseSync(source, { readOnly: true });
 	const plain = api(live);
-	await assert.rejects(copyDatabase(async (sql, p) => (/SELECT rowid.*ec_episodes/.test(sql) ? (await plain(sql, p)).slice(0, 3) : plain(sql, p)), join(dir, "lost.sqlite")), /copied 3 of 59/);
+	await assert.rejects(copyDatabase(async (sql, p) => (/SELECT rowid.*"odd"/.test(sql) || /SELECT .*"odd".*ORDER BY/.test(sql) ? [] : plain(sql, p)), join(dir, "lost.sqlite")), /odd: copied 0 of 2/);
+	// Once is bad luck: the table is copied again.
+	let empty = 1;
+	assert.equal((await copyDatabase(async (sql, p) => (/"odd".*ORDER BY/.test(sql) && empty-- > 0 ? [] : plain(sql, p)), join(dir, "again.sqlite"))).get("odd"), 2);
 	await assert.rejects(copyDatabase(async () => [], join(dir, "empty.sqlite")), /no tables/);
 	live.close();
 });
@@ -108,14 +119,14 @@ test("text is cut between characters and comes back whole", () => {
 	assert.ok(parts.every((p) => Buffer.byteLength(p.replaceAll("'", "''")) <= 1000 && p.isWellFormed()));
 });
 
-test("due from 4:30 AM Eastern until the day's copy exists, in winter and summer", () => {
-	const due = (iso: string, names: string[] = []) => isDue("db", names, new Date(iso));
+test("due from 4:30 AM Eastern until the day's is done, in winter and summer", () => {
+	const due = (iso: string, done?: string) => isDue(done, new Date(iso));
 	assert.equal(due("2027-01-05T09:29:00Z"), false);
 	assert.equal(due("2027-01-05T09:30:00Z"), true);
 	assert.equal(due("2027-01-05T06:05:00Z"), false); // 1:05 AM, an episode's time
 	assert.equal(due("2027-07-05T08:30:00Z"), true);
-	assert.equal(due("2027-01-06T04:30:00Z", ["db-2027-01-05.sqlite.gz"]), false); // 11:30 PM the same day
-	assert.equal(due("2027-01-06T09:30:00Z", ["db-2027-01-05.sqlite.gz"]), true);
+	assert.equal(due("2027-01-06T04:30:00Z", "2027-01-05"), false); // 11:30 PM the same day
+	assert.equal(due("2027-01-06T09:30:00Z", "2027-01-05"), true);
 	assert.equal(eastern(new Date("2027-01-05T05:10:00Z")).minute, 10);
 });
 
@@ -145,11 +156,17 @@ test("media: pages of the list, only what's missing, nothing deleted, and back a
 	}) as unknown as typeof fetch;
 	const bucket = { accountId: "x", name: "b", token: "t", fetcher, waitMs: 1 };
 	const folder = join(dir, "media");
-	assert.deepEqual(await copyFiles(bucket, folder), { total: 2, copied: 2 });
+	assert.deepEqual(await copyFiles(bucket, folder, "2027-01-05"), { total: 2, copied: 2, failed: [] });
 	assert.equal(readFileSync(join(folder, "sub/b c.jpg"), "utf8"), "bb");
 	assert.ok(!existsSync(join(folder, "backups")));
 	store.delete("a.png");
-	assert.deepEqual(await copyFiles(bucket, folder), { total: 1, copied: 0 });
+	store.set("sub/b c.jpg", "changed"); // the old copy stays beside it
+	store.set("../out.png", "x"); // one bad file doesn't stop the rest
+	store.set("z.png", "z");
+	const again = await copyFiles(bucket, folder, "2027-01-06");
+	assert.deepEqual([again.total, again.copied, again.failed.length], [3, 2, 1]);
+	assert.equal(readFileSync(join(folder, "sub/b c.jpg"), "utf8"), "changed");
+	assert.equal(readFileSync(join(folder, "sub/b c.jpg.replaced-2027-01-06"), "utf8"), "bb");
 	assert.ok(existsSync(join(folder, "a.png")));
 	writeFileSync(join(folder, ".DS_Store"), "x");
 	assert.deepEqual(await putBack(bucket, folder, () => "image/png", true), ["a.png"]);

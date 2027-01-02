@@ -18,7 +18,8 @@ export const OBJECTS = "_backup_objects";
 const ROWID = "__backup_rowid";
 /** How much text to ask for at a time. D1 refuses an answer over 50 MB. */
 const PAGE_CHARS = 4_000_000;
-const MAX_PAGE_ROWS = 2000;
+const FIRST_PAGE_ROWS = 20;
+const MAX_PAGE_ROWS = 500;
 
 export const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const isVirtual = (t: Thing) => /^\s*CREATE\s+VIRTUAL\s+TABLE/i.test(t.sql ?? "");
@@ -48,6 +49,39 @@ function fromD1(v: unknown, where: string): Value {
 
 const sizeOf = (row: Record<string, unknown>) => Object.values(row).reduce<number>((n, v) => n + (typeof v === "string" ? v.length : Array.isArray(v) ? v.length * 4 : 8), 0);
 
+const columnsOf = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_xinfo(${q(table)})`).all() as { name: string; hidden: number }[]).filter((c) => !c.hidden).map((c) => c.name);
+
+/** Pages through one table until a page comes back empty. */
+async function copyTable(run: Run, db: DatabaseSync, table: string, columns: string[]): Promise<number> {
+	const insert = db.prepare(`INSERT INTO ${q(table)} (rowid, ${columns.map(q).join(", ")}) VALUES (?${", ?".repeat(columns.length)})`);
+	let after: number | null = null;
+	let limit = FIRST_PAGE_ROWS;
+	let largest = 1;
+	let n = 0;
+	for (;;) {
+		let page: Record<string, unknown>[];
+		try {
+			page = await run(`SELECT rowid AS ${ROWID}, ${columns.map(q).join(", ")} FROM ${q(table)} ${after === null ? "" : `WHERE rowid > ${after} `}ORDER BY rowid LIMIT ${limit}`, []);
+		} catch (e) {
+			// Whatever the reason, a smaller page is kinder to the site.
+			if (limit === 1) throw e;
+			limit = Math.ceil(limit / 4);
+			continue;
+		}
+		if (!page.length) return n;
+		db.exec("BEGIN");
+		for (const row of page) {
+			after = fromD1(row[ROWID], table) as number;
+			insert.run(after, ...columns.map((c) => fromD1(row[c], `${table}.${c}`)));
+			largest = Math.max(largest, sizeOf(row));
+		}
+		db.exec("COMMIT");
+		n += page.length;
+		// Sized from the largest row so far, and at most twice the last page: later rows may be larger.
+		limit = Math.min(MAX_PAGE_ROWS, limit * 2, Math.max(1, Math.floor(PAGE_CHARS / largest)));
+	}
+}
+
 /** Copies every table into `file` (a new one) and checks it. Returns each table's rows. */
 export async function copyDatabase(run: Run, file: string): Promise<Map<string, number>> {
 	const { tables, objects } = sortSchema((await run("SELECT type, name, tbl_name, sql FROM sqlite_master", [])) as unknown as Thing[]);
@@ -57,35 +91,18 @@ export async function copyDatabase(run: Run, file: string): Promise<Map<string, 
 	try {
 		for (const t of tables) {
 			db.exec(t.sql!);
-			const before = Number((await run(`SELECT count(*) AS n FROM ${q(t.name)}`, []))[0].n);
-			const columns = (db.prepare(`PRAGMA table_xinfo(${q(t.name)})`).all() as { name: string; hidden: number }[]).filter((c) => !c.hidden).map((c) => c.name);
-			const insert = db.prepare(`INSERT INTO ${q(t.name)} (rowid, ${columns.map(q).join(", ")}) VALUES (?${", ?".repeat(columns.length)})`);
-			let after: number | null = null;
-			let limit = 20;
-			let largest = 1;
+			const columns = columnsOf(db, t.name);
+			const count = async () => Number((await run(`SELECT count(*) AS n FROM ${q(t.name)}`, []))[0]?.n ?? NaN);
 			let n = 0;
-			for (;;) {
-				let page: Record<string, unknown>[];
-				try {
-					page = await run(`SELECT rowid AS ${ROWID}, ${columns.map(q).join(", ")} FROM ${q(t.name)} ${after === null ? "" : `WHERE rowid > ${after} `}ORDER BY rowid LIMIT ${limit}`, []);
-				} catch (e: any) {
-					if (limit === 1 || !/maximum response size|too large/i.test(e.message)) throw e;
-					limit = Math.ceil(limit / 2);
-					continue;
-				}
-				db.exec("BEGIN");
-				for (const row of page) {
-					after = fromD1(row[ROWID], t.name) as number;
-					insert.run(after, ...columns.map((c) => fromD1(row[c], `${t.name}.${c}`)));
-					largest = Math.max(largest, sizeOf(row));
-				}
-				db.exec("COMMIT");
-				n += page.length;
-				if (page.length < limit) break;
-				limit = Math.min(MAX_PAGE_ROWS, Math.max(1, Math.floor(PAGE_CHARS / largest)));
+			// Rows may come or go meanwhile, but a copy never has fewer than both counts. Once more, then give up.
+			for (let attempt = 1; ; attempt++) {
+				const before = await count();
+				n = await copyTable(run, db, t.name, columns);
+				const least = Math.min(before, await count());
+				if (n >= least) break;
+				if (attempt === 2 || Number.isNaN(least)) throw new Error(`${t.name}: copied ${n} of ${least} rows`);
+				db.exec(`DELETE FROM ${q(t.name)}`);
 			}
-			// A few rows may go while the copy runs; more than that is a copy gone wrong.
-			if (n < before - Math.max(20, before * 0.02)) throw new Error(`${t.name}: copied ${n} of ${before} rows`);
 			rows.set(t.name, n);
 		}
 		db.exec(`CREATE TABLE ${OBJECTS} (type TEXT, name TEXT, tbl_name TEXT, sql TEXT)`);
@@ -158,7 +175,7 @@ export function* restoreSql(file: string): Generator<string> {
 		const tables = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name <> ?").all(OBJECTS) as { name: string; sql: string }[];
 		for (const t of tables) yield `${t.sql};`;
 		for (const t of tables) {
-			const columns = (db.prepare(`PRAGMA table_xinfo(${q(t.name)})`).all() as { name: string; hidden: number }[]).filter((c) => !c.hidden).map((c) => c.name);
+			const columns = columnsOf(db, t.name);
 			const into = `INSERT INTO ${q(t.name)} (rowid, ${columns.map(q).join(", ")}) VALUES (`;
 			for (const row of db.prepare(`SELECT rowid AS ${ROWID}, ${columns.map(q).join(", ")} FROM ${q(t.name)} ORDER BY rowid`).iterate() as Iterable<Row>) {
 				const later: string[] = [];
@@ -184,13 +201,17 @@ export function* restoreSql(file: string): Generator<string> {
 		const search = objects.filter(isVirtual);
 		const keepsSearch = (o: Thing) => o.type === "trigger" && search.some((s) => o.sql!.includes(s.name));
 		// Search first: EmDash's trigger indexes a row when its language changes, so change it
-		// and change it back while no other trigger is there.
+		// and change it back while no other trigger is there. A few rows at a time: transcripts are long.
 		for (const s of search) yield `${s.sql};`;
 		const searchTriggers = objects.filter(keepsSearch);
 		for (const t of searchTriggers) yield `${t.sql};`;
 		for (const table of new Set(searchTriggers.map((t) => t.tbl_name))) {
-			yield `UPDATE ${q(table)} SET locale = locale || '~';`;
-			yield `UPDATE ${q(table)} SET locale = substr(locale, 1, length(locale) - 1);`;
+			const ids = (db.prepare(`SELECT rowid AS id FROM ${q(table)} ORDER BY rowid`).all() as { id: number }[]).map((r) => r.id);
+			for (let i = 0; i < ids.length; i += 20) {
+				const some = `rowid BETWEEN ${ids[i]} AND ${ids[Math.min(i + 19, ids.length - 1)]}`;
+				yield `UPDATE ${q(table)} SET locale = locale || '~' WHERE ${some};`;
+				yield `UPDATE ${q(table)} SET locale = substr(locale, 1, length(locale) - 1) WHERE ${some};`;
+			}
 		}
 		for (const type of ["index", "view", "trigger"]) for (const o of objects.filter((x) => x.type === type && !keepsSearch(x))) yield `${o.sql};`;
 	} finally {

@@ -12,12 +12,12 @@
 // (docs/credentials.md) straight into memory, never printed. The copies hold personal data
 // (names, email and postal addresses): the folder must be private.
 //
-// Installed, macOS starts it every hour with --if-due: it runs from 4:30 AM Eastern until
-// the day's copy exists. If it fails, Tim gets one Slack message a day.
+// Installed, macOS starts it every hour with --if-due: from 4:30 AM Eastern it makes what
+// that day still lacks (database, media). If it fails, Tim gets one Slack message a day.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +35,9 @@ const SITES = {
 const LABEL = "io.analyticshour.backup";
 const plist = join(homedir(), "Library/LaunchAgents", `${LABEL}.plist`);
 const log = join(homedir(), "Library/Logs/aph-backup.log");
-const stateFile = join(homedir(), "Library/Application Support/aph-backup/alerted.txt");
+// The Eastern dates of the last good database copy, media copy and Slack message. Losing it costs one extra backup.
+type State = { to?: string; database?: string; media?: string; alerted?: string };
+const stateFile = join(homedir(), "Library/Application Support/aph-backup/state.json");
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "site");
 
 const die = (msg: string): never => {
@@ -51,7 +53,7 @@ const { values: args } = parseArgs({
 
 function keychain(service: string): string {
 	try {
-		return execFileSync("security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+		return execFileSync("security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30_000 }).trim();
 	} catch {
 		return "";
 	}
@@ -78,7 +80,9 @@ if (args.install) {
 	if (args.site !== "production") die("only production's backup is scheduled");
 	if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) die(`there is no folder ${folder}. Make it first, in Drive, and keep it private`);
 	const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-	const command = [process.execPath, fileURLToPath(import.meta.url), "--to", folder, "--if-due"];
+	// Homebrew's own path for node names its version, and goes with the next upgrade.
+	const node = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].find((p) => statSync(p, { throwIfNoEntry: false }) && realpathSync(p) === realpathSync(process.execPath)) ?? process.execPath;
+	const command = [node, fileURLToPath(import.meta.url), "--to", folder, "--if-due"];
 	mkdirSync(dirname(plist), { recursive: true });
 	writeFileSync(
 		plist,
@@ -95,9 +99,32 @@ if (args.install) {
 `,
 	);
 	stop();
-	launchctl("bootstrap", `gui/${process.getuid!()}`, plist);
-	console.log(`The nightly backup is on. It starts now if today's copy isn't there yet: if macOS asks whether "node" may use files in Google Drive, allow it.\nIts log: ${log}`);
+	// The old job may take a moment to go, and until then macOS refuses the new one.
+	for (let attempt = 1; ; attempt++) {
+		try {
+			launchctl("bootstrap", `gui/${process.getuid!()}`, plist);
+			break;
+		} catch (e: any) {
+			if (attempt === 10) die(`macOS didn't start the nightly backup, so it is OFF: ${String(e.stderr ?? e.message).trim()}. Run this again`);
+			await new Promise((r) => setTimeout(r, 1000));
+		}
+	}
+	console.log(`The nightly backup is on. It starts now if today's isn't done yet and it is past 4:30 AM: if macOS asks whether "node" may use files in Google Drive, allow it.\nIts log: ${log}`);
 	process.exit();
+}
+
+const now = new Date();
+const today = eastern(now).date;
+let state: State = {};
+try {
+	const saved = JSON.parse(readFileSync(stateFile, "utf8")) as State;
+	if (saved.to === folder) state = saved;
+} catch {} // the first run
+function done(what: "database" | "media" | "alerted"): void {
+	if (args.site !== "production") return;
+	state = { ...state, to: folder, [what]: today };
+	mkdirSync(dirname(stateFile), { recursive: true });
+	writeFileSync(stateFile, JSON.stringify(state));
 }
 
 async function slack(text: string): Promise<void> {
@@ -105,37 +132,41 @@ async function slack(text: string): Promise<void> {
 	if (!hook) return say("no Slack message: the keychain has no aph-sticker-slack-webhook");
 	const res = await fetch(hook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(10_000) }).catch((e: Error) => e);
 	if (res instanceof Error || !res.ok) return say(`the Slack message failed: ${res instanceof Error ? res.name : `HTTP ${res.status}`}`);
-	// Only a message that arrived counts: with the network down, the next hour tries again.
-	mkdirSync(dirname(stateFile), { recursive: true });
-	writeFileSync(stateFile, eastern(new Date()).date);
+	done("alerted"); // only one that arrived counts: with the network down, the next hour tries again
 }
 
-async function backUpFiles(token: string): Promise<void> {
+async function backUpMedia(token: string): Promise<void> {
 	const { accountId } = d1Ids(siteDir, site.d1);
-	const { total, copied } = await copyFiles({ accountId, name: site.bucket, token }, join(folder, "media"));
-	say(`media: ${total} files, ${copied} new or changed`);
+	const { total, copied, failed } = await copyFiles({ accountId, name: site.bucket, token }, join(folder, "media"), today);
+	say(`media: ${total} files, ${copied} new or changed, ${failed.length} failed`);
+	for (const f of failed) say(`  ${f}`);
+	if (failed.length) throw new Error(`${failed.length} of ${total} files couldn't be copied, first ${failed[0]}`);
 }
 
 async function backUpDatabase(token: string): Promise<void> {
-	const start = Date.now();
 	const { accountId, databaseId } = d1Ids(siteDir, site.d1);
+	const dir = join(folder, "database");
+	mkdirSync(dir, { recursive: true });
+	// Left by a run that was cut off. They hold personal data, so they don't stay.
+	for (const name of readdirSync(dir)) if (name.startsWith(`${site.d1}-`) && name.endsWith(".partial")) rmSync(join(dir, name));
+	for (const name of readdirSync(tmpdir())) {
+		const at = name.startsWith("aph-backup-") && statSync(join(tmpdir(), name), { throwIfNoEntry: false });
+		if (at && Date.now() - at.mtimeMs > 6 * 3_600_000) rmSync(join(tmpdir(), name), { recursive: true, force: true });
+	}
 	const work = mkdtempSync(join(tmpdir(), "aph-backup-")); // only this user can read it
 	try {
 		const file = join(work, "copy.sqlite");
-		const rows = await copyDatabase(d1Run(accountId, databaseId, site.d1, token), file);
+		const rows = await copyDatabase(d1Run(accountId, databaseId, site.d1, token), file); // checks it too
 		const plain = readFileSync(file);
 		const packed = gzipSync(plain);
-		const dir = join(folder, "database");
-		mkdirSync(dir, { recursive: true });
-		const to = join(dir, fileName(site.d1, eastern(new Date()).date));
+		const to = join(dir, fileName(site.d1, today));
 		writeFileSync(`${to}.partial`, packed, { mode: 0o600 });
 		const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 		if (sha(gunzipSync(readFileSync(`${to}.partial`))) !== sha(plain)) throw new Error("the copy in the backup folder reads back differently");
 		renameSync(`${to}.partial`, to);
-		const { publicEpisodes } = checkCopy(file);
 		const total = [...rows.values()].reduce((a, b) => a + b, 0);
-		say(`database: ${rows.size} tables, ${total} rows, ${publicEpisodes} published episodes; ${mb(plain.length)}, ${mb(packed.length)} compressed, in ${((Date.now() - start) / 1000).toFixed(0)} s: ${to}`);
-		for (const old of expired(site.d1, readdirSync(dir), new Date())) {
+		say(`database: ${rows.size} tables, ${total} rows, ${checkCopy(file).publicEpisodes} published episodes; ${mb(plain.length)}, ${mb(packed.length)} compressed, in ${((Date.now() - now.getTime()) / 1000).toFixed(0)} s: ${to}`);
+		for (const old of expired(site.d1, readdirSync(dir), now)) {
 			rmSync(join(dir, old));
 			say(`removed ${old}`);
 		}
@@ -144,22 +175,28 @@ async function backUpDatabase(token: string): Promise<void> {
 	}
 }
 
-const failures: string[] = [];
-try {
-	if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`there is no folder ${folder} (is Google Drive running?)`);
-	const dir = join(folder, "database");
-	if (args["if-due"] && !isDue(site.d1, existsSync(dir) ? readdirSync(dir) : [], new Date())) process.exit();
-	const token = keychain("aph-backup-token");
-	if (!token) throw new Error("the keychain has no aph-backup-token, or is locked (docs/credentials.md)");
-	// The database last: its file is what says the day is done. Each is tried even if the other fails.
-	for (const [what, step] of [["media files", backUpFiles], ["database", backUpDatabase]] as const) await step(token).catch((e: Error) => failures.push(`${what}: ${e.message}`));
-} catch (e: any) {
-	failures.push(e.message);
-}
-if (failures.length) {
+const steps = ([["database", backUpDatabase], ["media", backUpMedia]] as const).filter(([what]) => !args["if-due"] || isDue(state[what], now));
+if (!steps.length) process.exit();
+
+async function fail(failures: string[]): Promise<void> {
 	for (const f of failures) say(`FAILED ${f}`);
-	const today = eastern(new Date()).date;
-	const alerted = existsSync(stateFile) ? readFileSync(stateFile, "utf8").trim() : "";
-	if (args["if-due"] && alerted !== today) await slack(`The website backup failed. ${failures.join(". ")}. The log on the Mini: ~/Library/Logs/aph-backup.log`);
+	if (args["if-due"] && state.alerted !== today) await slack(`The website backup failed. ${failures.join(". ")}. It tries again every hour. The log on the Mini: ~/Library/Logs/aph-backup.log`);
 	process.exitCode = 1;
 }
+// While one run hangs, macOS starts no other.
+setTimeout(() => void fail(["it was still running after two hours, so it was stopped"]).finally(() => process.exit(1)), 2 * 3_600_000).unref();
+
+const failures: string[] = [];
+const there = () => statSync(folder, { throwIfNoEntry: false })?.isDirectory();
+// After a restart, Google Drive takes a while to appear.
+for (let i = 0; i < 20 && args["if-due"] && !there(); i++) await new Promise((r) => setTimeout(r, 15_000));
+const token = keychain("aph-backup-token");
+if (!there()) failures.push(`there is no folder ${folder} (is Google Drive running?)`);
+else if (!token) failures.push("the keychain has no aph-backup-token, or is locked (docs/credentials.md)");
+else
+	for (const [what, step] of steps)
+		await step(token).then(
+			() => done(what),
+			(e: Error) => failures.push(`${what}: ${e.message}`), // and still try the other
+		);
+if (failures.length) await fail(failures);

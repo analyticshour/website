@@ -18,7 +18,9 @@ paid plan's), and nothing at all for the media files (#136).
 - The Mac Mini copies **the whole database and every media file** to a private folder in
   Tim's own Google Drive, every night at 4:30 AM Eastern: `backup/backup.ts`, started by
   macOS (launchd). No deploy, no new service, no cost.
-- Database copies are kept **30 days**. Media files are added, never deleted.
+- Database copies are kept **30 days**. Media files are added, never deleted; when one
+  changes size, the old copy is kept beside it. (One replaced under the same name at exactly
+  the same size isn't noticed.)
 - EmDash's own backups stay off.
 - The Cloudflare token it uses can only read.
 
@@ -30,7 +32,8 @@ paid plan's), and nothing at all for the media files (#136).
   The price: the copy is made over a minute or so, not in one instant, so an edit saved
   at 4:30 AM may be only partly in that night's copy.
 - **A copy counts only when it has been checked:** row counts, SQLite's integrity check,
-  published episodes present, and the file read back from the Drive folder.
+  published episodes present, and the file read back from the Drive folder. That is the
+  folder on the Mini: whether Google has it, only a look at Drive itself can tell.
 - **GitHub Actions** would put a key to the production database in GitHub, and its run
   files on a public repo can be downloaded by others. **A second R2 bucket** is in the
   same account. **The paid plan** alone gives 30 days of Time Travel, but doesn't cover
@@ -42,7 +45,7 @@ paid plan's), and nothing at all for the media files (#136).
   submissions, admin accounts. The folder must never be shared. A request deleted on the
   site stays in old copies for up to 30 days, then in Drive's trash for up to 30 more.
 - It depends on the Mini being on with Tim signed in. A missed night is made up when it is back.
-- A failure sends Tim a Slack message, but a Mini that is off can't. So something else has
-  to check now and then that the newest copy is recent.
+- A failure sends Tim a Slack message, but a Mini that is off can't, nor can one whose Drive
+  has stopped uploading. So Claude's Monday check looks in Google Drive for a recent copy.
 - The restore is tested on every pull request, on a database made by the installed
   EmDash (`backup/lib/backup.test.ts`).

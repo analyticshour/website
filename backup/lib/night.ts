@@ -17,10 +17,10 @@ export function dateOf(database: string, name: string): string | null {
 	return name.startsWith(`${database}-`) ? (/^(\d{4}-\d{2}-\d{2})\.sqlite\.gz$/.exec(name.slice(database.length + 1))?.[1] ?? null) : null;
 }
 
-/** Started every hour: due from 4:30 AM until today's copy exists, so a missed or failed run is tried again. */
-export function isDue(database: string, names: string[], now: Date): boolean {
+/** Started every hour: due from 4:30 AM until that day's is done, so a missed or failed run is tried again. */
+export function isDue(lastDone: string | undefined, now: Date): boolean {
 	const { date, minute } = eastern(now);
-	return minute >= DUE_MINUTE && !names.includes(fileName(database, date));
+	return minute >= DUE_MINUTE && lastDone !== date;
 }
 
 /** The copies more than KEEP_DAYS old. Anything else in the folder is left alone. */
