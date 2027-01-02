@@ -99,6 +99,9 @@ if (args.install) {
 `,
 	);
 	stop();
+	// Forget today's, so that the first run under macOS is a full one, while someone is there to
+	// allow it into Google Drive: that permission is separate from Terminal's.
+	rmSync(stateFile, { force: true });
 	// The old job may take a moment to go, and until then macOS refuses the new one.
 	for (let attempt = 1; ; attempt++) {
 		try {
@@ -109,7 +112,7 @@ if (args.install) {
 			await new Promise((r) => setTimeout(r, 1000));
 		}
 	}
-	console.log(`The nightly backup is on. It starts now if today's isn't done yet and it is past 4:30 AM: if macOS asks whether "node" may use files in Google Drive, allow it.\nIts log: ${log}`);
+	console.log(`The nightly backup is on. Past 4:30 AM Eastern, a full run starts now: if macOS asks whether "node" may use files in Google Drive, allow it. In a few minutes the log has a "database:" and a "media:" line:\n${log}`);
 	process.exit();
 }
 

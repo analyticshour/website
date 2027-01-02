@@ -417,7 +417,9 @@ they run out of memory, and on the schedule they take the publishing job down wi
    node backup/backup.ts --to "<folder>" --install
    ```
 
-   The Mini's checkout must be on main. Run it again if the folder, the repo or Node moves. `--uninstall` turns it off. The log
+   It makes a full backup again at once (do this after 4:30 AM): macOS asks separately for a
+   job it starts itself, so allow "node" into Google Drive, and check that the log then has a
+   `database:` and a `media:` line. The Mini's checkout must be on main. Run it again if the folder, the repo or Node moves. `--uninstall` turns it off. The log
    is `~/Library/Logs/aph-backup.log`.
 
 **Check it once a week**, in Google Drive in the browser, not on the Mini: the newest file in
