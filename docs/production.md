@@ -9,10 +9,10 @@ The reasoning is in `docs/decisions/0002-production-promote.md`.
 |---|---|---|
 | Worker | `aph-site-production` | `env.production` in `site/wrangler.jsonc`. Not connected to Workers Builds |
 | Address | https://analyticshour.io | Custom domain since Dec 18. The workers.dev address is off (until cutover it was behind Cloudflare Access) |
-| D1 | `aph-production` | `7cca3f28-1ec9-46ad-97aa-41505703eb91`. Time Travel: 30 days |
-| R2 | `aph-media-production` | Media, and EmDash's backups under `backups/` |
+| D1 | `aph-production` | `7cca3f28-1ec9-46ad-97aa-41505703eb91`. Time Travel: 7 days (Workers Free; 30 on the paid plan) |
+| R2 | `aph-media-production` | Media. Under `backups/`, two old EmDash backups (Dec 15 and 16) |
 | KV | `aph-production-session` | Astro sessions |
-| Cron | every minute | EmDash maintenance and backups; Propose a Topic retries |
+| Cron | every minute | EmDash maintenance (its own backups are off: see "Backups"); Propose a Topic retries |
 | Cron | every two minutes, `1-59/2 * * * *` | The monthly link check (#18), nothing else; production only |
 
 Worker secrets (`wrangler secret put <NAME> --env production`, value piped from
@@ -129,7 +129,7 @@ What the site is built from is in `site/package.json`; the exact versions are in
    keychain `aph-production-access-id` / `-secret`); then turn workers.dev on.
 4. The EmDash setup wizard at the workers.dev address, before any other
    promote. Leave sample content off: the topics come from the schema script.
-   Then Settings → Backups on, with staging's retention. The wizard must run on
+   Leave Settings → Backups off ("Backups", below). The wizard must run on
    the build from `--first-deploy`: `seed` scripts are those in that build's
    seed.json (`SEED_BASELINE` in the promote script). If a schema script merges
    before the wizard runs, redeploy first and update `SEED_BASELINE` in a PR.
@@ -381,6 +381,77 @@ recorded as applied and won't run again. The imports keep the index current; not
 redo after them. The promote, `transform.ts` and `pages.ts` check search before and after,
 and stop with an error if it worked and no longer does. To check it yourself, with
 `EMDASH_HEADERS` set as in step 5 of the import: `node site/scripts/check-search.ts $PROD`.
+
+## Backups
+
+Decision: `docs/decisions/0008-backups.md`. Every night at 4:30 AM Eastern the Mac Mini
+copies the database and the media files to a private folder in Tim's Google Drive
+(`backup/backup.ts`). A failed night tries again every hour and sends Tim one Slack
+message. Leave EmDash's own backups off (Settings → Backups), and don't use "Back up now":
+they run out of memory, and on the schedule they take the publishing job down with them.
+
+**Set it up** (also on a new Mac, after cloning the repo; it needs Node 22.18 or later, and no `npm install`):
+
+1. In Cloudflare: Manage account → Account API tokens → Create token → Custom token,
+   named `aph-backup`, with Account permissions **D1: Read** and **Workers R2 Storage: Read**
+   and nothing else, for the Analytics Power Hour account.
+2. In Terminal. It asks for the token; paste it there, nowhere else:
+
+   ```bash
+   security add-generic-password -a aph -s aph-backup-token -w
+   ```
+
+   A new Mac also needs `aph-sticker-slack-webhook` in the keychain, for the Slack message.
+3. In My Drive, make a folder `Website backups` and share it with nobody.
+4. From the repo's main folder, a first backup by hand, with the folder's real path
+   (drag the folder into Terminal to get it):
+
+   ```bash
+   node backup/backup.ts --to "<folder>"
+   ```
+
+   If macOS asks whether Terminal or node may use files in Google Drive, allow it.
+5. Turn on the nightly one:
+
+   ```bash
+   node backup/backup.ts --to "<folder>" --install
+   ```
+
+   Run it again if the folder, the repo or Node moves. `--uninstall` turns it off. The log
+   is `~/Library/Logs/aph-backup.log`.
+
+**Restore:**
+
+- *A bad edit or script, noticed within 7 days:* D1 Time Travel, as above. It takes back
+  everything saved since.
+- *Something older, or one record:* unpack a copy and look in it (never in the Drive folder):
+
+  ```bash
+  gunzip -c "<folder>/database/aph-production-2027-01-05.sqlite.gz" > /tmp/aph.sqlite
+  sqlite3 /tmp/aph.sqlite "SELECT title FROM ec_episodes WHERE episode_number = 314"
+  ```
+
+- *One image:* it is in `media/` under its storage key. Upload it again in the admin.
+- *The whole database:* make a new D1 database, then, from `site/`:
+
+  ```bash
+  node ../backup/restore.ts --from "<copy>" --sql /tmp/aph-restore.sql
+  npx wrangler d1 execute <new database> --remote --file /tmp/aph-restore.sql
+  node ../backup/restore.ts --from "<copy>" --compare <new database's id>
+  ```
+
+  The last one reads it back: "all N tables are the same". Then put the new name and id in
+  `site/wrangler.jsonc` (a PR) and deploy. Search needs nothing: the SQL fills its index.
+  The Free plan allows 100,000 row writes a day, index entries included, so a full restore
+  may need the paid plan ($5) for a month. Delete `/tmp/aph*` afterward: personal data.
+- *The media bucket:* make the bucket, then upload what it lacks (try `--dry-run` first):
+
+  ```bash
+  node ../backup/restore.ts --from "<copy>" --media "<folder>/media" --bucket <bucket>
+  ```
+
+- *The Cloudflare account:* all of the above in a new one, with `account_id` changed in
+  `site/wrangler.jsonc` first, then the secrets (`docs/credentials.md`) and DNS.
 
 ## Publishing an episode (#11)
 
@@ -845,9 +916,9 @@ no content: both are code pages.
   admin, by hand.
 - The Google Form is closed at launch step 8. Its responses stay: they're Tim's.
 - The list is at /sticker-requests/, for admins only. Delete a request when
-  its sender asks. A deleted request is gone from the site at once; D1 Time
-  Travel keeps the database's history for 30 days, and EmDash's own backups
-  don't copy this table.
+  its sender asks. A deleted request is gone from the site at once. Older copies
+  still have it for a while: D1 Time Travel for 7 days, the nightly backups for 30
+  (and then Google Drive's trash, for up to 30 more).
 
 ### Link check, once (#18)
 

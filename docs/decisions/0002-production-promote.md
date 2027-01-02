@@ -87,9 +87,9 @@ deploy must never carry content.
   production`), never a var in `wrangler.jsonc` or a dashboard Text variable:
   a deploy deletes dashboard variables. Production has its own
   `EMDASH_ENCRYPTION_KEY`.
-- **Backups:** EmDash's daily backups (Settings → Backups, on), stored in
-  `aph-media-production` under `backups/`, run by the cron trigger, as on
-  staging. D1 Time Travel gives restore points for the last 30 days.
+- **Backups:** nightly copies outside Cloudflare (0008, Jan 2, 2027; it replaces
+  EmDash's daily backups, which are off). D1 Time Travel gives restore points for
+  the last 7 days (Workers Free).
 
 ## Consequences
 

@@ -26,6 +26,7 @@ Names only. Never put a value in the repo, a PR, a log or a chat.
 | `aph-production-access-secret` | Its secret. Sent in `EMDASH_HEADERS` as `CF-Access-Client-Secret` |
 | `aph-form-webhook-secret` | As on staging: also a Worker secret on production (same Topic Manager, same secret) |
 | `aph-production-turnstile-secret` | The analyticshour.io Turnstile widget's secret key: the Worker secret `TURNSTILE_SECRET_KEY` on production (since Dec 17) |
-| `aph-sticker-slack-webhook` | As on staging: also the Worker secret `STICKER_SLACK_WEBHOOK_URL` on production, where the monthly link check (#18) uses it too |
+| `aph-sticker-slack-webhook` | As on staging: also the Worker secret `STICKER_SLACK_WEBHOOK_URL` on production, where the monthly link check (#18) uses it too. The nightly backup reads it from the keychain, to say a backup failed |
+| `aph-backup-token` | Cloudflare API token that can only read (D1: Read, Workers R2 Storage: Read): the nightly backup on the Mini, `backup/backup.ts`, and `backup/restore.ts --compare`. Set up in docs/production.md, "Backups". It needs no copy: make a new one |
 
 Read them with `security find-generic-password -s <name> -w`, straight into the environment variable.
